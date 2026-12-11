@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>GEO AR 0.2 — Demo</title>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>GEO AR 0.3 — Demo</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#111;color:#fff;font:15px system-ui;overflow:hidden}video,canvas{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}canvas{pointer-events:none}section{position:fixed;z-index:2;left:14px;right:14px;padding:18px;border:1px solid #fff3;border-radius:22px;background:#121715eb;backdrop-filter:blur(16px)}#setup{top:12%;max-width:440px;margin:auto}h1{font-size:26px;margin:0}p{line-height:1.45;color:#c1cac4}label{display:block;margin:10px 0 4px;color:#c1cac4}input,button{font:inherit;width:100%;border:0;border-radius:12px;padding:13px}input{background:#292f2b;color:#fff}button{background:#baff76;color:#152017;font-weight:700;margin-top:12px}button:disabled{opacity:.5}#status{top:max(12px,env(safe-area-inset-top));padding:12px;font-size:12px;line-height:1.5}#controls{bottom:max(15px,env(safe-area-inset-bottom));display:flex;gap:8px;padding:8px}#controls button{margin:0;font-size:12px;padding:12px 5px} #smooth[aria-pressed="false"]{background:#414b45;color:white} [hidden]{display:none!important}#err{color:#ffb5a5}strong{color:#baff76}
+*{box-sizing:border-box}body{margin:0;background:#111;color:#fff;font:15px system-ui;overflow:hidden}video,canvas{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}canvas{pointer-events:none}section{position:fixed;z-index:2;left:14px;right:14px;padding:18px;border:1px solid #fff3;border-radius:22px;background:#121715eb;backdrop-filter:blur(16px)}#setup{top:12%;max-width:440px;margin:auto}h1{font-size:26px;margin:0}p{line-height:1.45;color:#c1cac4}label{display:block;margin:10px 0 4px;color:#c1cac4}input,button{font:inherit;width:100%;border:0;border-radius:12px;padding:13px}input{background:#292f2b;color:#fff}button{background:#baff76;color:#152017;font-weight:700;margin-top:12px}button:disabled{opacity:.5}#status{top:max(12px,env(safe-area-inset-top));padding:12px;font-size:12px;line-height:1.5}#controls{bottom:max(15px,env(safe-area-inset-bottom));display:flex;gap:8px;padding:8px}#controls{flex-wrap:wrap}#controls button{margin:0;font-size:12px;padding:12px 5px;flex:1 1 43%} #smooth[aria-pressed="false"],#visual[aria-pressed="false"]{background:#414b45;color:white} [hidden]{display:none!important}#err{color:#ffb5a5}strong{color:#baff76}
 </style></head><body><video id="video" autoplay muted playsinline></video><canvas id="canvas"></canvas>
-<section id="setup"><h1>GEO AR<span style="color:#baff76">.</span> <small style="font-size:12px;color:#baff76">0.2</small></h1><p>Один цифровой объект в городе. Оставь координаты пустыми для теста: бабл закрепится в 150 метрах к северу от первой позиции.</p><label>Широта объекта</label><input id="lat" inputmode="decimal" placeholder="58.…"><label>Долгота объекта</label><input id="lon" inputmode="decimal" placeholder="31.…"><label>Высота относительно уровня камеры, м</label><input id="height" type="number" value="18" min="-20" max="100"><button id="start">Открыть камеру</button><p id="err" role="alert"></p></section>
-<section id="status" hidden></section><section id="controls" hidden><button id="cal">На север</button><button id="smooth" aria-pressed="true">Фильтр: ВКЛ</button><button id="reset">Новый тест</button></section>
+<section id="setup"><h1>GEO AR<span style="color:#baff76">.</span> <small style="font-size:12px;color:#baff76">0.3</small></h1><p>Один цифровой объект в городе. Оставь координаты пустыми для теста: бабл закрепится в 150 метрах к северу от первой позиции.</p><label>Широта объекта</label><input id="lat" inputmode="decimal" placeholder="58.…"><label>Долгота объекта</label><input id="lon" inputmode="decimal" placeholder="31.…"><label>Высота относительно уровня камеры, м</label><input id="height" type="number" value="18" min="-20" max="100"><button id="start">Открыть камеру</button><p id="err" role="alert"></p></section>
+<section id="status" hidden></section><section id="controls" hidden><button id="cal">На север</button><button id="smooth" aria-pressed="true">Фильтр: ВКЛ</button><button id="visual" aria-pressed="false">Визуал: ВЫКЛ</button><button id="reset">Новый тест</button></section>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), v=$('video'), c=$('canvas'), x=c.getContext('2d'), R=6371000, D=Math.PI/180;
@@ -77,21 +77,137 @@ function roundRect(x0,y0,ww,hh,r){x.beginPath();x.roundRect(x0,y0,ww,hh,r);}
 function bubble(px,py,size,t){const scale=size/260;x.save();x.translate(px,py);x.scale(scale,scale);x.translate(-130,-60);
 x.shadowColor='#9bff6d';x.shadowBlur=22;x.fillStyle='#13241e';x.strokeStyle='#baff76';x.lineWidth=1.5;roundRect(1,1,258,118,25);x.fill();x.stroke();x.shadowBlur=0;
 x.font='42px system-ui';x.textAlign='center';x.fillText('🍔',45,75);x.textAlign='left';x.fillStyle='#baff76';x.font='bold 11px system-ui';x.fillText('DEMO · BURGER BAR',82,32);x.fillStyle='#fff';x.font='bold 24px system-ui';x.fillText('2 по цене 1',82,64);x.font='12px system-ui';x.fillStyle='#d3e2d5';x.fillText('Тестовое предложение',82,87);x.restore();}
+
+function grayFeatures(im,W,H,region,max=24){
+ const a=[]; const l=Math.max(22,Math.ceil(region.x0)),rr=Math.min(W-23,Math.floor(region.x1)),top=Math.max(22,Math.ceil(region.y0)),bot=Math.min(H-23,Math.floor(region.y1));
+ for(let y=top;y<bot;y+=3)for(let x=l;x<rr;x+=3){
+ let xx=0,yy=0,xy=0;
+ for(let j=-2;j<=2;j+=2)for(let i=-2;i<=2;i+=2){const p=(y+j)*W+x+i,gx=im[p+1]-im[p-1],gy=im[p+W]-im[p-W];xx+=gx*gx;yy+=gy*gy;xy+=gx*gy;}
+ const score=(xx+yy-Math.sqrt((xx-yy)**2+4*xy*xy))/2;
+ if(score>180)a.push({x,y,score});
+ }
+ a.sort((a,b)=>b.score-a.score);const out=[];
+ for(const p of a){if(out.every(q=>(q.x-p.x)**2+(q.y-p.y)**2>100))out.push(p);if(out.length>=max)break;}
+ return out;
+}
+function patchSearch(a,b,W,H,x,y,guessX=x,guessY=y,range=14){
+ x=Math.round(x);y=Math.round(y);guessX=Math.round(guessX);guessY=Math.round(guessY);
+ if(x<5||x>=W-5||y<5||y>=H-5)return null;
+ const template=[];let mean=0;
+ for(let j=-4;j<=4;j+=2)for(let i=-4;i<=4;i+=2){let v=a[(y+j)*W+x+i];template.push(v);mean+=v;}mean/=25;
+ let energy=0;for(let i=0;i<25;i++){template[i]-=mean;energy+=template[i]**2;}if(energy<450)return null;
+ function cost(u,v){if(u<5||u>=W-5||v<5||v>=H-5)return Infinity;let sum=0,sq=0,cross=0,k=0;for(let j=-4;j<=4;j+=2)for(let i=-4;i<=4;i+=2){const z=b[(v+j)*W+u+i];sum+=z;sq+=z*z;cross+=z*template[k++];}const en=sq-sum*sum/25;return en<250?Infinity:1-cross/Math.sqrt(en*energy);}
+ let best=Infinity,bx=guessX,by=guessY;
+ // Full integer search: avoids missing a one-pixel shift on high-frequency edges.
+ for(let v=guessY-range;v<=guessY+range;v++)for(let u=guessX-range;u<=guessX+range;u++){const val=cost(u,v);if(val<best){best=val;bx=u;by=v;}}
+ if(best>.24)return null;
+ const sub=(l,m,r)=>{const denom=l+r-2*m;return Number.isFinite(denom)&&denom>1e-6?Math.max(-.5,Math.min(.5,(l-r)/(2*denom))):0;};
+ return {x:bx+sub(cost(bx-1,by),best,cost(bx+1,by)),y:by+sub(cost(bx,by-1),best,cost(bx,by+1)),error:best};
+}
+function robustMotion(pairs){
+ if(pairs.length<5)return null;
+ const project=(m,p)=>({x:m.a*p.x-m.b*p.y+m.tx,y:m.b*p.x+m.a*p.y+m.ty});
+ const inliers=m=>pairs.filter(p=>{const q=project(m,p);return Math.hypot(q.x-p.u,q.y-p.v)<2.4;});
+ let best=[];
+ for(let i=0;i<pairs.length;i++)for(let j=i+1;j<pairs.length;j++){
+  const p=pairs[i],q=pairs[j],dx=q.x-p.x,dy=q.y-p.y,du=q.u-p.u,dv=q.v-p.v,d=dx*dx+dy*dy;if(d<225)continue;
+  const a=(dx*du+dy*dv)/d,b=(dx*dv-dy*du)/d,scale=Math.hypot(a,b);
+  if(scale<.87||scale>1.15||Math.abs(Math.atan2(b,a))>.17)continue;
+  const m={a,b,tx:p.u-a*p.x+b*p.y,ty:p.v-b*p.x-a*p.y};const ok=inliers(m);if(ok.length>best.length)best=ok;
+ }
+ if(best.length<Math.max(5,Math.ceil(pairs.length*.55)))return null;
+ const n=best.length;let x=0,y=0,u=0,v=0;for(const p of best){x+=p.x/n;y+=p.y/n;u+=p.u/n;v+=p.v/n;}
+ let aa=0,bb=0,d=0;for(const p of best){const dx=p.x-x,dy=p.y-y,du=p.u-u,dv=p.v-v;aa+=dx*du+dy*dv;bb+=dx*dv-dy*du;d+=dx*dx+dy*dy;}
+ if(d<100)return null;const a=aa/d,b=bb/d,scale=Math.hypot(a,b);
+ if(scale<.87||scale>1.15||Math.abs(Math.atan2(b,a))>.17)return null;
+ return {a,b,tx:u-a*x+b*y,ty:v-b*x-a*y,scale,points:best.map(p=>({x:p.u,y:p.v})),count:n};
+}
+const visionCanvas=document.createElement('canvas'), visionCtx=visionCanvas.getContext('2d',{willReadFrequently:true});
+let visual=false, lock=null, pendingTap=null, visionLost=false, visionMessage='ВЫКЛ', lastVisionTime=-Infinity, lastVideoTime=-1, geoView=null, badFrames=0;
+function resetVision(reason='Наведи на здание'){
+ lock=null;pendingTap=null;visionLost=false;badFrames=0;lastVisionTime=-Infinity;lastVideoTime=-1;visionMessage=reason;
+}
+function captureGray(){
+ if(!v.videoWidth||!v.videoHeight||!w||!h)return null;
+ const k=Math.min(1,240/w,420/h),W=Math.round(w*k),H=Math.round(h*k);
+ if(visionCanvas.width!==W||visionCanvas.height!==H){visionCanvas.width=W;visionCanvas.height=H;}
+ // Match the exact object-fit: cover crop of the displayed video.
+ const cover=Math.max(W/v.videoWidth,H/v.videoHeight),dw=v.videoWidth*cover,dh=v.videoHeight*cover;
+ visionCtx.drawImage(v,(W-dw)/2,(H-dh)/2,dw,dh);
+ const rgba=visionCtx.getImageData(0,0,W,H).data,gray=new Uint8Array(W*H);
+ for(let i=0,j=0;i<gray.length;i++,j+=4)gray[i]=(rgba[j]*77+rgba[j+1]*150+rgba[j+2]*29)>>8;
+ return {gray,W,H,kx:W/w,ky:H/h};
+}
+function trackRegion(ref,size,W,H){
+ const radius=Math.max(35,Math.min(83,size*.75));
+ return {x0:ref.x-radius,x1:ref.x+radius,y0:ref.y-25,y1:ref.y+Math.max(45,radius)};
+}
+function updateVision(t,geo){
+ if(!visual||visionLost)return;
+ if(t-lastVisionTime<65||v.currentTime===lastVideoTime)return;
+ lastVisionTime=t;lastVideoTime=v.currentTime;
+ if(!lock&&!pendingTap&&!geo.visible){visionMessage='Наведи на здание';return;}
+ try{
+ const f=captureGray();if(!f)return;
+ const {gray,W,H,kx,ky}=f;
+ if(!lock||pendingTap){
+  const tap=pendingTap;pendingTap=null;
+  const anchor=tap?{x:tap.x*kx,y:(tap.y-Math.max(30,geo.size*.32))*ky}:{x:geo.px*kx,y:geo.py*ky};
+  const ref=tap?{x:tap.x*kx,y:tap.y*ky}:{x:anchor.x,y:anchor.y+Math.max(22,geo.size*ky*.65)};
+  const size=geo.size*kx;
+  const points=grayFeatures(gray,W,H,trackRegion(ref,size,W,H));
+  if(points.length<7){visionMessage='Мало деталей — наведи на фасад';return;}
+  lock={anchor,ref,size,gray,points,W,H,kx,ky,count:points.length};badFrames=0;visionMessage='ЗАХВАТ · '+points.length+' точек';return;
+ }
+ if(lock.W!==W||lock.H!==H){resetVision('Поворот экрана — новый захват');return;}
+ const pairs=[];
+ for(const p of lock.points){
+  const q=patchSearch(lock.gray,gray,W,H,p.x,p.y);if(!q)continue;
+  const back=patchSearch(gray,lock.gray,W,H,q.x,q.y,p.x,p.y,5);
+  if(back&&Math.hypot(back.x-p.x,back.y-p.y)<1.9)pairs.push({x:p.x,y:p.y,u:q.x,v:q.y});
+ }
+ const m=robustMotion(pairs);
+ if(!m){
+  if(++badFrames>=2){lock=null;visionLost=true;visionMessage='ПОТЕРЯН · нажми на фасад';}
+  else visionMessage='Слабый захват…';
+  return;
+ }
+ badFrames=0;
+ const project=p=>({x:m.a*p.x-m.b*p.y+m.tx,y:m.b*p.x+m.a*p.y+m.ty});
+ const anchor=project(lock.anchor),ref=project(lock.ref),size=clamp(lock.size*m.scale,12,440*kx);
+ if(ref.x<8||ref.x>W-8||ref.y<8||ref.y>H-8){lock=null;visionLost=true;visionMessage='ВНЕ КАДРА · нажми на фасад';return;}
+ let points=m.points;
+ if(points.length<14){
+  const fresh=grayFeatures(gray,W,H,trackRegion(ref,size,W,H));
+  for(const p of fresh){if(points.every(q=>Math.hypot(q.x-p.x,q.y-p.y)>9))points.push(p);if(points.length>=24)break;}
+ }
+ lock={anchor,ref,size,gray,points,W,H,kx,ky,count:m.count};visionMessage='ЗАХВАТ · '+m.count+' точек';
+ }catch(e){lock=null;visionLost=true;visionMessage='Ошибка визуального захвата';console.warn(e);}
+}
+function setVisual(value){visual=value;resetVision(value?'Наведи на здание':'ВЫКЛ');$('visual').textContent='Визуал: '+(value?'ВКЛ':'ВЫКЛ');$('visual').setAttribute('aria-pressed',String(value));lastStatus=-Infinity;}
+$('visual').onclick=()=>setVisual(!visual);
+v.addEventListener('click',e=>{if(!visual||!active||!geoView)return;resetVision('Захват фасада…');pendingTap={x:e.clientX,y:e.clientY};});
+
 function frame(t){if(!active)return;requestAnimationFrame(frame);updateFilters(t);x.clearRect(0,0,w,h);
-if(!pos||!target||!rotation){$('status').innerHTML='<strong>GEO AR 0.2 · DEMO</strong><br>'+(gpsError||(!pos?'Ожидаем GPS…':'Ожидаем датчики ориентации…'));return;}
+if(!pos||!target||!rotation){$('status').innerHTML='<strong>GEO AR 0.3 · DEMO</strong><br>'+(gpsError||(!pos?'Ожидаем GPS…':'Ожидаем датчики ориентации…'));return;}
 const q=delta(), dist=Math.hypot(q[0],q[1]), b=basis(), head=az(b.forward[0],b.forward[1]), dest=az(q[0],q[1]);q[2]+=Math.sin(t/900)*.65;
 const z=dot(q,b.forward), f=w/(2*Math.tan(65*D/2)), px=w/2+f*dot(q,b.right)/Math.max(z,.01),py=h/2-f*dot(q,b.up)/Math.max(z,.01);
 const size=Math.min(440,Math.max(28,f*24/Math.max(z,.01)));
 let visible=z>1&&px>-size/2&&px<w+size/2&&py>-size/2&&py<h+size/2;
-if(visible)bubble(px,py,size,t);else{const diff=((dest-head+540)%360)-180;x.fillStyle='#152017d9';roundRect(w/2-92,h*.72,184,38,19);x.fill();x.fillStyle='#baff76';x.font='bold 14px system-ui';x.textAlign='center';x.fillText(Math.abs(diff)<12?'Подними / опусти камеру':diff>0?'Повернись вправо →':'← Повернись влево',w/2,h*.72+24);}
+geoView={px,py,size,visible};
+updateVision(t,geoView);
+if(visual&&lock){
+ const ax=lock.anchor.x/lock.kx,ay=lock.anchor.y/lock.ky,ss=lock.size/lock.kx;
+ if(ax>-ss/2&&ax<w+ss/2&&ay>-ss/2&&ay<h+ss/2)bubble(ax,ay,ss,t);
+}else if(visible)bubble(px,py,size,t);else{const diff=((dest-head+540)%360)-180;x.fillStyle='#152017d9';roundRect(w/2-92,h*.72,184,38,19);x.fill();x.fillStyle='#baff76';x.font='bold 14px system-ui';x.textAlign='center';x.fillText(Math.abs(diff)<12?'Подними / опусти камеру':diff>0?'Повернись вправо →':'← Повернись влево',w/2,h*.72+24);}
 if(t-lastStatus>250){
  lastStatus=t;
  const rawBasis=basis(rawRotation), rawHead=az(rawBasis.forward[0],rawBasis.forward[1]);
  const drift=separation(rawPos,displayPos);
- $('status').innerHTML='<strong>GEO AR 0.2 · '+(smoothing?'ФИЛЬТР':'БЕЗ ФИЛЬТРА')+'</strong><br>Объект: '+Math.round(dist)+' м · азимут '+Math.round(dest)+'°<br>Камера: '+Math.round(head)+'° · датчик: '+Math.round(rawHead)+'°<br>GPS ±'+Math.round(rawPos.accuracy)+' м · разница позиций '+drift.toFixed(1)+' м<br>Отброшено GPS: '+rejected+' · '+(visible?'В кадре':'Вне кадра')+'<br>'+sensorNote;
+ $('status').innerHTML='<strong>GEO AR 0.3 · '+(smoothing?'ФИЛЬТР':'БЕЗ ФИЛЬТРА')+'</strong><br>Объект: '+Math.round(dist)+' м · азимут '+Math.round(dest)+'°<br>Камера: '+Math.round(head)+'° · датчик: '+Math.round(rawHead)+'°<br>GPS ±'+Math.round(rawPos.accuracy)+' м · разница позиций '+drift.toFixed(1)+' м<br>Отброшено GPS: '+rejected+' · '+(visible?'В кадре':'Вне кадра')+'<br>'+sensorNote+'<br><strong>Визуал: '+visionMessage+'</strong>'+(visual?'<br>Тап по фасаду — новая привязка':'');
 }
 }
-$('cal').onclick=()=>{if(!rotation)return;const b=basis();const yaw=Math.atan2(b.forward[0],b.forward[1]);correction+=yaw;};
+$('cal').onclick=()=>{if(!rotation)return;if(visual)resetVision();const b=basis();const yaw=Math.atan2(b.forward[0],b.forward[1]);correction+=yaw;};
 $('smooth').onclick=()=>{smoothing=!smoothing;$('smooth').textContent='Фильтр: '+(smoothing?'ВКЛ':'ВЫКЛ');$('smooth').setAttribute('aria-pressed',String(smoothing));lastStatus=-Infinity;};
 $('reset').onclick=()=>location.reload();
 $('start').onclick=async()=>{const a=$('lat').value.trim(),b=$('lon').value.trim(),la=Number(a.replace(',','.')),lo=Number(b.replace(',','.'));height=Number($('height').value);if(!!a!==!!b||(a&&(!Number.isFinite(la)||!Number.isFinite(lo)||Math.abs(la)>85||Math.abs(lo)>180))||!Number.isFinite(height)||height<-20||height>100){$('err').textContent='Проверь координаты и высоту';return;}fixed=!!a;if(fixed)target={lat:la,lon:lo};if(!isSecureContext){$('err').textContent='Нужен HTTPS';return;}$('start').disabled=true;
@@ -99,5 +215,5 @@ try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEven
 addEventListener('deviceorientationabsolute',orientation,true);addEventListener('deviceorientation',orientation,true);
 stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});v.srcObject=stream;await v.play();watch=navigator.geolocation.watchPosition(gps,e=>{gpsError='GPS: '+e.message},{enableHighAccuracy:true,maximumAge:1000,timeout:20000});$('setup').hidden=true;$('status').hidden=false;$('controls').hidden=false;active=true;requestAnimationFrame(frame);
 }catch(e){if(stream)stream.getTracks().forEach(t=>t.stop());$('err').textContent='Ошибка запуска: '+e.message;$('start').disabled=false;}};
-addEventListener('pagehide',()=>{active=false;if(watch!==null)navigator.geolocation.clearWatch(watch);if(stream)stream.getTracks().forEach(t=>t.stop());});
+addEventListener('pagehide',()=>{active=false;resetVision();if(watch!==null)navigator.geolocation.clearWatch(watch);if(stream)stream.getTracks().forEach(t=>t.stop());});
 </script></body></html>
