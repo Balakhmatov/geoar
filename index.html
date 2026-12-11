@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>GEO AR 0.5 — Demo</title>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>GEO AR 0.6 — Demo</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#111;color:#fff;font:15px system-ui;overflow:hidden}video,canvas{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}canvas{pointer-events:none}section{position:fixed;z-index:2;left:14px;right:14px;padding:18px;border:1px solid #fff3;border-radius:22px;background:#121715eb;backdrop-filter:blur(16px)}#setup{top:max(12px,env(safe-area-inset-top));max-width:440px;margin:auto;max-height:calc(100dvh - 28px);overflow:auto}#refPreview{position:relative;display:block;width:100%;height:auto;max-height:none;object-fit:contain;inset:auto;pointer-events:auto;border-radius:10px}#refHint{font-size:12px;margin:6px 0}#refList{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:8px 0}#refList button{padding:5px;margin:0;font-size:11px;background:#292f2b;color:white}#refList img{display:block;width:100%;height:55px;object-fit:cover;border-radius:6px}#refActions{display:flex;gap:7px}#refActions button{font-size:12px;padding:10px}#refCount{font-size:13px;color:#baff76}#photo{padding:9px}h1{font-size:26px;margin:0}p{line-height:1.45;color:#c1cac4}label{display:block;margin:10px 0 4px;color:#c1cac4}input,button{font:inherit;width:100%;border:0;border-radius:12px;padding:13px}input{background:#292f2b;color:#fff}button{background:#baff76;color:#152017;font-weight:700;margin-top:12px}button:disabled{opacity:.5}#status{top:max(12px,env(safe-area-inset-top));padding:12px;font-size:12px;line-height:1.5}#controls{bottom:max(15px,env(safe-area-inset-bottom));display:flex;gap:8px;padding:8px}#controls{flex-wrap:wrap}#controls button{margin:0;font-size:12px;padding:12px 5px;flex:1 1 43%} #smooth[aria-pressed="false"],#visual[aria-pressed="false"]{background:#414b45;color:white} [hidden]{display:none!important}#err{color:#ffb5a5}strong{color:#baff76}
 </style></head><body><video id="video" autoplay muted playsinline></video><canvas id="canvas"></canvas>
-<section id="setup"><h1>GEO AR<span style="color:#baff76">.</span> <small style="font-size:12px;color:#baff76">0.5</small></h1><p>Один цифровой объект в городе. Оставь координаты пустыми для теста: бабл закрепится в 150 метрах к северу от первой позиции.</p><label>Широта объекта</label><input id="lat" inputmode="decimal" placeholder="58.…"><label>Долгота объекта</label><input id="lon" inputmode="decimal" placeholder="31.…"><label>Высота относительно уровня камеры, м</label><input id="height" type="number" value="18" min="-20" max="100"><label>Радиус видимости, м</label><input id="radius" type="number" value="300" min="10" max="1000"><label>Эталонные фото здания (необязательно)</label><input id="photo" type="file" accept="image/*"><div id="refCount">Эталонов: 0 / 6</div><p id="refHint">Добавь фото, выдели фасад двумя нажатиями и поставь бабл третьим.</p><div id="refList"></div><canvas id="refPreview" hidden></canvas><div id="refActions" hidden><button id="saveRef" disabled>Сохранить эталон</button><button id="cancelRef">Отмена</button><button id="deleteRef" hidden>Удалить</button></div><button id="clearRefs" hidden>Удалить все эталоны</button><button id="start">Открыть камеру</button><p id="err" role="alert"></p></section>
+<section id="setup"><h1>GEO AR<span style="color:#baff76">.</span> <small style="font-size:12px;color:#baff76">0.6</small></h1><p>Один цифровой объект в городе. Оставь координаты пустыми для теста: бабл закрепится в 150 метрах к северу от первой позиции.</p><label>Широта объекта</label><input id="lat" inputmode="decimal" placeholder="58.…"><label>Долгота объекта</label><input id="lon" inputmode="decimal" placeholder="31.…"><label>Высота относительно уровня камеры, м</label><input id="height" type="number" value="18" min="-20" max="100"><label>Радиус видимости, м</label><input id="radius" type="number" value="300" min="10" max="1000"><label>Эталонные фото здания (необязательно)</label><input id="photo" type="file" accept="image/*"><div id="refCount">Эталонов: 0 / 6</div><p id="refHint">Добавь фото, выдели фасад двумя нажатиями и поставь бабл третьим.</p><div id="refList"></div><canvas id="refPreview" hidden></canvas><div id="refActions" hidden><button id="saveRef" disabled>Сохранить эталон</button><button id="cancelRef">Отмена</button><button id="deleteRef" hidden>Удалить</button></div><button id="clearRefs" hidden>Удалить все эталоны</button><button id="start">Открыть камеру</button><p id="err" role="alert"></p></section>
 <section id="status" hidden></section><section id="controls" hidden><button id="cal">На север</button><button id="smooth" aria-pressed="true">Фильтр: ВКЛ</button><button id="visual" aria-pressed="false">Визуал: ВЫКЛ</button><button id="reset">К эталонам</button></section>
 <script>
 'use strict';
@@ -125,7 +125,7 @@ function robustMotion(pairs){
 const visionCanvas=document.createElement('canvas'), visionCtx=visionCanvas.getContext('2d',{willReadFrequently:true});
 let radius=300,visual=false, lock=null, pendingTap=null, visionLost=false, visionMessage='ВЫКЛ', lastVisionTime=-Infinity, lastVideoTime=-1, geoView=null, badFrames=0;
 function resetVision(reason='Наведи на здание'){
- lock=null;pendingTap=null;visionLost=false;badFrames=0;lastVisionTime=-Infinity;lastVideoTime=-1;visionMessage=reason;lastReference=-Infinity;refCandidate=null;lastPhotoConfirm=-Infinity;correctionCandidate=null;
+ lock=null;pendingTap=null;visionLost=false;badFrames=0;lastVisionTime=-Infinity;lastVideoTime=-1;visionMessage=reason;lastReference=-Infinity;refCandidate=null;lastPhotoConfirm=-Infinity;correctionCandidate=null;if(typeof cvConfirmed!=='undefined')cvConfirmed=null;
 }
 function captureGray(){
  if(!v.videoWidth||!v.videoHeight||!w||!h)return null;
@@ -237,9 +237,9 @@ function drawEditor(){
 }
 function openPhoto(src,old=null,revoke=false){
  const token=++photoToken,img=new Image();$('start').disabled=true;
- img.onload=()=>{try{if(token!==photoToken)return;const k=Math.min(1,320/img.naturalWidth,420/img.naturalHeight);refCanvas.width=Math.max(1,Math.round(img.naturalWidth*k));refCanvas.height=Math.max(1,Math.round(img.naturalHeight*k));refCtx.drawImage(img,0,0,refCanvas.width,refCanvas.height);
- const photo=old?old.photo:refCanvas.toDataURL('image/jpeg',.78);
- editing={id:old?old.id:null,gray:grayFrom(refCtx,refCanvas.width,refCanvas.height),image:refCtx.getImageData(0,0,refCanvas.width,refCanvas.height),photo,region:old?{...old.region}:null,points:old?old.points:null,anchor:old?{...old.anchor}:null};
+ img.onload=()=>{try{if(token!==photoToken)return;const k=Math.min(1,960/img.naturalWidth,1280/img.naturalHeight);refCanvas.width=Math.max(1,Math.round(img.naturalWidth*k));refCanvas.height=Math.max(1,Math.round(img.naturalHeight*k));refCtx.drawImage(img,0,0,refCanvas.width,refCanvas.height);
+ const photo=old?old.photo:refCanvas.toDataURL('image/jpeg',.90);
+ editing={id:old?old.id:null,photoW:refCanvas.width,photoH:refCanvas.height,gray:grayFrom(refCtx,refCanvas.width,refCanvas.height),image:refCtx.getImageData(0,0,refCanvas.width,refCanvas.height),photo,region:old?{...old.region}:null,points:old?old.points:null,anchor:old?{...old.anchor}:null};
  refCorner=null;refCanvas.hidden=false;$('refActions').hidden=false;$('deleteRef').hidden=!editing.id;$('saveRef').disabled=!editing.anchor;drawEditor();$('refHint').textContent=old?'Нажми новое место бабла и сохрани.':'Нажми верхний левый, затем нижний правый угол фасада.';
  }catch(e){if(token===photoToken){closeEditor();$('refHint').textContent='Не удалось обработать фото.';}}finally{if(revoke)URL.revokeObjectURL(src);}};
  img.onerror=()=>{if(revoke)URL.revokeObjectURL(src);if(token===photoToken){closeEditor();$('refHint').textContent='Не удалось открыть фото. Попробуй JPEG или скриншот.';}};img.src=src;
@@ -264,14 +264,14 @@ refCanvas.onclick=e=>{
 };
 $('saveRef').onclick=()=>{
  if(!editing||!editing.anchor||!editing.points)return;
- const r={id:editing.id||++refId,points:editing.points,region:editing.region,anchor:editing.anchor,size:(editing.region.x1-editing.region.x0)*.65,photo:editing.photo};
+ const r={id:editing.id||++refId,points:editing.points,region:editing.region,anchor:editing.anchor,size:(editing.region.x1-editing.region.x0)*.65,photo:editing.photo,photoW:editing.photoW,photoH:editing.photoH};
  const i=references.findIndex(q=>q.id===r.id);if(i>=0)references[i]=r;else references.push(r);
  closeEditor();const ok=persistRefs();refreshRefs();$('refHint').textContent=ok?'Эталон сохранён. Можно добавить другой ракурс или открыть камеру.':'Эталон доступен в текущем тесте, но не сохранён на устройстве.';
 };
 loadScope();
 function transformPoint(m,p){return {x:m.a*p.x-m.b*p.y+m.tx,y:m.b*p.x+m.a*p.y+m.ty};}
 function transformRegion(m,r){const corners=[{x:r.x0,y:r.y0},{x:r.x1,y:r.y0},{x:r.x0,y:r.y1},{x:r.x1,y:r.y1}].map(p=>transformPoint(m,p));return {x0:Math.min(...corners.map(p=>p.x)),y0:Math.min(...corners.map(p=>p.y)),x1:Math.max(...corners.map(p=>p.x)),y1:Math.max(...corners.map(p=>p.y))};}
-function recognize(f,t,geo){
+function recognizeLegacy(f,t,geo){
  if(t-lastReference<850)return null;lastReference=t;
  const {gray,W,H,kx,ky}=f;
  const live=detectReference(gray,W,H,{x0:0,y0:0,x1:W,y1:H},140);
@@ -289,6 +289,134 @@ function recognize(f,t,geo){
  }
  refCandidate=null;return best;
 }
+
+
+let cvEngine=null,cvState='не загружен',cvCache=new Map(),cvStarted=false,cvDiag='',cvLastMs=0,cvSearchTime=-Infinity,cvConfirmed=null;
+const searchCanvas=document.createElement('canvas'),searchCtx=searchCanvas.getContext('2d',{willReadFrequently:true});
+function setCvState(text){cvState=text;lastStatus=-Infinity;}
+function initCv(){
+ if(cvStarted)return;cvStarted=true;setCvState('загрузка OpenCV…');
+ const ready=async()=>{
+  try{
+   let lib=window.cv;
+   if(lib&&typeof lib.then==='function')lib=await lib;
+   if(!lib||!lib.Mat||!lib.ORB||!lib.findHomography)return false;
+   const detector=new lib.ORB();detector.delete();
+   cvEngine=lib;setCvState('ORB готов');return true;
+  }catch(e){setCvState('OpenCV: '+String(e.message||e).slice(0,90));return false;}
+ };
+ const tag=document.createElement('script');tag.async=true;tag.src='https://docs.opencv.org/4.10.0/opencv.js';
+ tag.onerror=()=>setCvState('не загрузился OpenCV — старый поиск');
+ tag.onload=async()=>{if(await ready())return;
+  let tries=0;const timer=setInterval(async()=>{if(await ready()){clearInterval(timer);}else if(++tries>=30){clearInterval(timer);setCvState('ORB недоступен — старый поиск');}},400);
+ };
+ document.head.append(tag);
+ setTimeout(()=>{if(!cvEngine&&cvState==='загрузка OpenCV…')setCvState('OpenCV не отвечает — старый поиск');},18000);
+}
+function getFeatures(ctx,W,H,region=null){
+ const cv=cvEngine,rgba=cv.matFromImageData(ctx.getImageData(0,0,W,H)),gray=new cv.Mat(),mask=region?cv.Mat.zeros(H,W,cv.CV_8UC1):new cv.Mat(),kp=new cv.KeyPointVector(),des=new cv.Mat(),orb=new cv.ORB();
+ try{
+  cv.cvtColor(rgba,gray,cv.COLOR_RGBA2GRAY);
+  if(region){
+   const x0=Math.max(0,Math.floor(region.x0)),x1=Math.min(W,Math.ceil(region.x1)),y0=Math.max(0,Math.floor(region.y0)),y1=Math.min(H,Math.ceil(region.y1));
+   for(let y=y0;y<y1;y++)mask.data.fill(255,y*W+x0,y*W+x1);
+  }
+  if(orb.setMaxFeatures)orb.setMaxFeatures(1400);
+  if(orb.setFastThreshold)orb.setFastThreshold(9);
+  orb.detectAndCompute(gray,mask,kp,des);
+  const pts=[];
+  for(let i=0;i<kp.size();i++){const k=kp.get(i),p=k.pt;pts.push({x:p.x,y:p.y});if(k.delete)k.delete();}
+  return {pts,des:des.clone()};
+ }finally{orb.delete();kp.delete();des.delete();rgba.delete();gray.delete();mask.delete();}
+}
+function prepareCvRefs(){
+ if(!cvEngine)return;
+ for(const [key,item] of cvCache){if(!references.some(r=>r===key)){if(item.features)item.features.des.delete();cvCache.delete(key);}}
+ for(const ref of references){
+  if(cvCache.has(ref))continue;
+  const item={loading:true};cvCache.set(ref,item);
+  const im=new Image();im.onload=()=>{
+   try{
+    if(!cvCache.has(ref))return;
+    const W=im.naturalWidth,H=im.naturalHeight,ca=document.createElement('canvas');ca.width=W;ca.height=H;
+    const co=ca.getContext('2d',{willReadFrequently:true});co.drawImage(im,0,0);
+    item.features=getFeatures(co,W,H,ref.region);item.loading=false;
+   }catch(e){item.loading=false;item.error=String(e.message||e).slice(0,70);}
+  };im.onerror=()=>{item.loading=false;item.error='фото не прочитано';};im.src=ref.photo;
+ }
+}
+function captureSearch(){
+ if(!v.videoWidth||!v.videoHeight)return null;
+ const k=Math.min(1,720/w,960/h),W=Math.round(w*k),H=Math.round(h*k);
+ if(searchCanvas.width!==W||searchCanvas.height!==H){searchCanvas.width=W;searchCanvas.height=H;}
+ const cover=Math.max(W/v.videoWidth,H/v.videoHeight),dw=v.videoWidth*cover,dh=v.videoHeight*cover;
+ searchCtx.drawImage(v,(W-dw)/2,(H-dh)/2,dw,dh);
+ return {W,H,kx:W/w,ky:H/h,features:getFeatures(searchCtx,W,H)};
+}
+function matchCv(ref,rf,live,f,hi){
+ const cv=cvEngine;let matcher=null,knn=null,src=null,dst=null,mask=null,hm=null;
+ try{
+  if(rf.des.rows<10||live.des.rows<10)return null;
+  matcher=new cv.BFMatcher(cv.NORM_HAMMING,false);knn=new cv.DMatchVectorVector();
+  matcher.knnMatch(rf.des,live.des,knn,2);
+  const candidates=[];
+  for(let i=0;i<knn.size();i++){
+   const row=knn.get(i);
+   try{if(row.size()<2)continue;const a=row.get(0),b=row.get(1);
+    if(a.distance<68&&a.distance<.79*b.distance)candidates.push({i:a.queryIdx,j:a.trainIdx,d:a.distance});
+   }finally{row.delete();}
+  }
+  candidates.sort((a,b)=>a.d-b.d);const used=new Set(),pairs=[];
+  for(const p of candidates){if(used.has(p.j))continue;used.add(p.j);pairs.push(p);if(pairs.length>=180)break;}
+  cvDiag.bestPairs=Math.max(cvDiag.bestPairs,pairs.length);
+  if(pairs.length<9)return null;
+  src=cv.matFromArray(pairs.length,1,cv.CV_32FC2,pairs.flatMap(p=>[rf.pts[p.i].x,rf.pts[p.i].y]));
+  dst=cv.matFromArray(pairs.length,1,cv.CV_32FC2,pairs.flatMap(p=>[live.pts[p.j].x,live.pts[p.j].y]));
+  mask=new cv.Mat();hm=cv.findHomography(src,dst,cv.RANSAC,4,mask,1500,.995);
+  if(!hm||hm.empty())return null;
+  const a=Array.from(hm.data64F&&hm.data64F.length===9?hm.data64F:hm.data32F);
+  if(a.length!==9||a.some(n=>!Number.isFinite(n)))return null;
+  const accepted=pairs.filter((p,i)=>mask.data[i]);cvDiag.bestInliers=Math.max(cvDiag.bestInliers,accepted.length);
+  if(accepted.length<9||accepted.length/pairs.length<.28)return null;
+  const xs=accepted.map(p=>rf.pts[p.i].x),ys=accepted.map(p=>rf.pts[p.i].y),r=ref.region;
+  if(Math.max(...xs)-Math.min(...xs)<(r.x1-r.x0)*.20||Math.max(...ys)-Math.min(...ys)<(r.y1-r.y0)*.17)return null;
+  const project=p=>{const z=a[6]*p.x+a[7]*p.y+a[8];if(Math.abs(z)<1e-8)return {x:Infinity,y:Infinity};return {x:(a[0]*p.x+a[1]*p.y+a[2])/z*f.W/hi.W,y:(a[3]*p.x+a[4]*p.y+a[5])/z*f.H/hi.H};};
+  const corners=[{x:r.x0,y:r.y0},{x:r.x1,y:r.y0},{x:r.x1,y:r.y1},{x:r.x0,y:r.y1}].map(project);
+  if(corners.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)))return null;
+  const cross=corners.map((p,i)=>{const q=corners[(i+1)%4],z=corners[(i+2)%4];return(q.x-p.x)*(z.y-q.y)-(q.y-p.y)*(z.x-q.x);});
+  if(!cross.every(n=>n>0))return null;
+  const area=Math.abs(corners.reduce((sum,p,i)=>{const q=corners[(i+1)%4];return sum+p.x*q.y-q.x*p.y;},0))/2;
+  if(area<300||area>f.W*f.H*2)return null;
+  const region={x0:Math.min(...corners.map(p=>p.x)),y0:Math.min(...corners.map(p=>p.y)),x1:Math.max(...corners.map(p=>p.x)),y1:Math.max(...corners.map(p=>p.y))};
+  const anchor=project(ref.anchor),refPoint=project({x:(r.x0+r.x1)/2,y:(r.y0+r.y1)/2});
+  if(!Number.isFinite(anchor.x)||!Number.isFinite(anchor.y)||refPoint.x<5||refPoint.x>f.W-5||refPoint.y<5||refPoint.y>f.H-5)return null;
+  const points=[];for(const p of accepted){const q=live.pts[p.j],x=q.x*f.W/hi.W,y=q.y*f.H/hi.H;if(points.every(k=>Math.hypot(k.x-x,k.y-y)>7))points.push({x,y});if(points.length>=24)break;}
+  if(points.length<10){for(const p of grayFeatures(f.gray,f.W,f.H,region)){if(points.every(q=>Math.hypot(q.x-p.x,q.y-p.y)>7))points.push(p);if(points.length>=24)break;}}
+  if(points.length<5)return null;
+  return {anchor,ref:refPoint,region,size:clamp((region.x1-region.x0)*.65,12,440*f.kx),gray:f.gray,points,W:f.W,H:f.H,kx:f.kx,ky:f.ky,count:accepted.length,referenceId:ref.id,engine:'ORB'};
+ }finally{for(const obj of [hm,mask,dst,src,knn,matcher])if(obj)obj.delete();}
+}
+function recognize(f,t,geo){
+ if(!cvEngine){initCv();if(cvState.includes('старый поиск'))return recognizeLegacy(f,t,geo);return null;}
+ prepareCvRefs();
+ if(t-lastReference<650)return null;lastReference=t;
+ const started=performance.now();cvDiag={bestPairs:0,bestInliers:0,live:0,refs:0};let hi=null,best=null;
+ try{
+  if(![...cvCache.values()].some(e=>e.features))return null;
+  hi=captureSearch();if(!hi)return null;cvDiag.live=hi.features.pts.length;
+  for(const ref of references){const rf=cvCache.get(ref)?.features;if(!rf)continue;cvDiag.refs+=rf.pts.length;
+   const result=matchCv(ref,rf,hi.features,f,hi);if(result&&(!best||result.count>best.count))best=result;
+  }
+  if(!best){cvConfirmed=null;return null;}
+  if(!lock&&best.count<18){
+   const prev=cvConfirmed;cvConfirmed={id:best.referenceId,anchor:best.anchor,t};
+   if(!prev||prev.id!==best.referenceId||t-prev.t>3500||Math.hypot(best.anchor.x-prev.anchor.x,best.anchor.y-prev.anchor.y)>Math.max(30,best.size*.5))return null;
+  }
+  cvConfirmed=null;return best;
+ }catch(e){cvDiag.error=String(e.message||e).slice(0,100);console.warn(e);return null;}
+ finally{if(hi)hi.features.des.delete();cvLastMs=Math.round(performance.now()-started);}
+}
+function cvStatus(){if(!cvEngine)return cvState;return cvState+' · точки '+(cvDiag.refs||0)+' / '+(cvDiag.live||0)+' · пары '+(cvDiag.bestPairs||0)+' · подтверждено '+(cvDiag.bestInliers||0)+' · '+cvLastMs+' мс'+(cvDiag.error?' · ошибка '+cvDiag.error:'');}
 
 function updateVision(t,geo){
  if(!visual)return;
@@ -359,7 +487,7 @@ $('visual').onclick=()=>setVisual(!visual);
 v.addEventListener('click',e=>{if(!visual||!active||!geoView||references.length)return;resetVision('Захват фасада…');pendingTap={x:e.clientX,y:e.clientY};});
 
 function frame(t){if(!active)return;requestAnimationFrame(frame);updateFilters(t);x.clearRect(0,0,w,h);
-if(!pos||!target||!rotation){$('status').innerHTML='<strong>GEO AR 0.5 · DEMO</strong><br>'+(gpsError||(!pos?'Ожидаем GPS…':'Ожидаем датчики ориентации…'));return;}
+if(!pos||!target||!rotation){$('status').innerHTML='<strong>GEO AR 0.6 · DEMO</strong><br>'+(gpsError||(!pos?'Ожидаем GPS…':'Ожидаем датчики ориентации…'));return;}
 const q=delta(), dist=Math.hypot(q[0],q[1]), b=basis(), head=az(b.forward[0],b.forward[1]), dest=az(q[0],q[1]);// Fixed height for repeatable comparison; no artificial bobbing.
 const z=dot(q,b.forward), f=w/(2*Math.tan(65*D/2)), px=w/2+f*dot(q,b.right)/Math.max(z,.01),py=h/2-f*dot(q,b.up)/Math.max(z,.01);
 const size=Math.min(440,Math.max(28,f*24/Math.max(z,.01)));
@@ -374,7 +502,7 @@ if(t-lastStatus>250){
  lastStatus=t;
  const rawBasis=basis(rawRotation), rawHead=az(rawBasis.forward[0],rawBasis.forward[1]);
  const drift=separation(rawPos,displayPos);
- $('status').innerHTML='<strong>GEO AR 0.5 · '+(smoothing?'ФИЛЬТР':'БЕЗ ФИЛЬТРА')+'</strong><br>Объект: '+Math.round(dist)+' м · азимут '+Math.round(dest)+'°<br>Камера: '+Math.round(head)+'° · датчик: '+Math.round(rawHead)+'°<br>GPS ±'+Math.round(rawPos.accuracy)+' м · разница позиций '+drift.toFixed(1)+' м<br>Отброшено GPS: '+rejected+' · '+(shown?'Бабл в кадре':'Бабл скрыт')+'<br>'+sensorNote+'<br><strong>Источник: '+(visual?(lock?(lock.referenceId?'ФОТО #'+(references.findIndex(r=>r.id===lock.referenceId)+1)+' + ТРЕКЕР':'ТРЕКЕР БЕЗ ФОТО'):(references.length?'ПОИСК ФОТО':'GPS + КОМПАС')):'GPS + КОМПАС')+'</strong><br>Визуал: '+visionMessage+'<br>Эталонов: '+references.length+' · радиус '+radius+' м';
+ $('status').innerHTML='<strong>GEO AR 0.6 · '+(smoothing?'ФИЛЬТР':'БЕЗ ФИЛЬТРА')+'</strong><br>Объект: '+Math.round(dist)+' м · азимут '+Math.round(dest)+'°<br>Камера: '+Math.round(head)+'° · датчик: '+Math.round(rawHead)+'°<br>GPS ±'+Math.round(rawPos.accuracy)+' м · разница позиций '+drift.toFixed(1)+' м<br>Отброшено GPS: '+rejected+' · '+(shown?'Бабл в кадре':'Бабл скрыт')+'<br>'+sensorNote+'<br><strong>Источник: '+(visual?(lock?(lock.referenceId?'ФОТО #'+(references.findIndex(r=>r.id===lock.referenceId)+1)+' + ТРЕКЕР':'ТРЕКЕР БЕЗ ФОТО'):(references.length?'ПОИСК ФОТО':'GPS + КОМПАС')):'GPS + КОМПАС')+'</strong><br>Визуал: '+visionMessage+'<br>Эталонов: '+references.length+' · радиус '+radius+' м'+(references.length?'<br>'+cvStatus():'');
 }
 }
 $('cal').onclick=()=>{if(!rotation)return;if(visual)resetVision();const b=basis();const yaw=Math.atan2(b.forward[0],b.forward[1]);correction+=yaw;};
@@ -383,7 +511,7 @@ $('reset').onclick=()=>{const u=new URL(location.href);for(const id of ['lat','l
 $('start').onclick=async()=>{loadScope();if(editing)return;const a=$('lat').value.trim(),b=$('lon').value.trim(),la=Number(a.replace(',','.')),lo=Number(b.replace(',','.'));height=Number($('height').value);radius=Number($('radius').value);if(!Number.isFinite(radius)||radius<10||radius>1000){$('err').textContent='Радиус от 10 до 1000 м';return;}if(!!a!==!!b||(a&&(!Number.isFinite(la)||!Number.isFinite(lo)||Math.abs(la)>85||Math.abs(lo)>180))||!Number.isFinite(height)||height<-20||height>100){$('err').textContent='Проверь координаты и высоту';return;}fixed=!!a;if(fixed)target={lat:la,lon:lo};if(!isSecureContext){$('err').textContent='Нужен HTTPS';return;}$('start').disabled=true;
 try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){const perm=await DeviceOrientationEvent.requestPermission();if(perm!=='granted')throw Error('Разреши доступ к датчикам движения');}
 addEventListener('deviceorientationabsolute',orientation,true);addEventListener('deviceorientation',orientation,true);
-stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});v.srcObject=stream;await v.play();watch=navigator.geolocation.watchPosition(gps,e=>{gpsError='GPS: '+e.message},{enableHighAccuracy:true,maximumAge:1000,timeout:20000});$('setup').hidden=true;$('status').hidden=false;$('controls').hidden=false;active=true;if(references.length)setVisual(true);requestAnimationFrame(frame);
+stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});v.srcObject=stream;await v.play();watch=navigator.geolocation.watchPosition(gps,e=>{gpsError='GPS: '+e.message},{enableHighAccuracy:true,maximumAge:1000,timeout:20000});$('setup').hidden=true;$('status').hidden=false;$('controls').hidden=false;active=true;if(references.length){initCv();setVisual(true);}requestAnimationFrame(frame);
 }catch(e){if(stream)stream.getTracks().forEach(t=>t.stop());$('err').textContent='Ошибка запуска: '+e.message;$('start').disabled=false;}};
 addEventListener('pagehide',()=>{active=false;resetVision();if(watch!==null)navigator.geolocation.clearWatch(watch);if(stream)stream.getTracks().forEach(t=>t.stop());});
 </script></body></html>
