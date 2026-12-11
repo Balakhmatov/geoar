@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>GEO AR — Demo</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111;color:#fff;font:15px system-ui;overflow:hidden}video,canvas{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}canvas{pointer-events:none}section{position:fixed;z-index:2;left:14px;right:14px;padding:18px;border:1px solid #fff3;border-radius:22px;background:#121715eb;backdrop-filter:blur(16px)}#setup{top:12%;max-width:440px;margin:auto}h1{font-size:26px;margin:0}p{line-height:1.45;color:#c1cac4}label{display:block;margin:10px 0 4px;color:#c1cac4}input,button{font:inherit;width:100%;border:0;border-radius:12px;padding:13px}input{background:#292f2b;color:#fff}button{background:#baff76;color:#152017;font-weight:700;margin-top:12px}button:disabled{opacity:.5}#status{top:max(12px,env(safe-area-inset-top));padding:12px;font-size:12px;line-height:1.5}#controls{bottom:max(15px,env(safe-area-inset-bottom));display:flex;gap:8px;padding:8px}#controls button{margin:0;font-size:13px} [hidden]{display:none!important}#err{color:#ffb5a5}strong{color:#baff76}
+</style></head><body><video id="video" autoplay muted playsinline></video><canvas id="canvas"></canvas>
+<section id="setup"><h1>GEO AR<span style="color:#baff76">.</span></h1><p>Один цифровой объект в городе. Оставь координаты пустыми для теста: бабл закрепится в 150 метрах к северу от первой позиции.</p><label>Широта объекта</label><input id="lat" inputmode="decimal" placeholder="58.…"><label>Долгота объекта</label><input id="lon" inputmode="decimal" placeholder="31.…"><label>Высота относительно уровня камеры, м</label><input id="height" type="number" value="18" min="-20" max="100"><button id="start">Открыть камеру</button><p id="err" role="alert"></p></section>
+<section id="status" hidden></section><section id="controls" hidden><button id="cal">Калибровать на север</button><button id="reset">Новый тест</button></section>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), v=$('video'), c=$('canvas'), x=c.getContext('2d'), R=6371000, D=Math.PI/180;
+let pos=null, target=null, rotation=null, fixed=false, height=18, gpsError='', sensorNote='', correction=0, stream=null, watch=null, active=false, w=0,h=0;
+const params=new URLSearchParams(location.search);for(const k of ['lat','lon','height'])if(params.has(k))$(k).value=params.get(k);
+function resize(){const d=Math.min(devicePixelRatio||1,2);w=innerWidth;h=innerHeight;c.width=w*d;c.height=h*d;x.setTransform(d,0,0,d,0,0)}addEventListener('resize',resize);resize();
+function orientation(e){if(e.alpha==null||e.beta==null||e.gamma==null)return;
+let a=e.alpha*D,b=e.beta*D,g=e.gamma*D;
+if(Number.isFinite(e.webkitCompassHeading)&&e.webkitCompassHeading>=0){a=(360-e.webkitCompassHeading)*D;sensorNote='Компас iOS';}else{sensorNote=e.absolute?'Абсолютная ориентация':'Относительная ориентация: может требоваться калибровка';}
+if(rotation&&rotation.absolute&&!e.absolute&&!Number.isFinite(e.webkitCompassHeading))return;
+rotation={a,b,g,absolute:!!e.absolute||Number.isFinite(e.webkitCompassHeading)};
+}
+function basis(){const {a,b,g}=rotation;const A=a+correction,ca=Math.cos(A),sa=Math.sin(A),cb=Math.cos(b),sb=Math.sin(b),cg=Math.cos(g),sg=Math.sin(g);
+// Device-to-world matrix: Rz(alpha) Rx(beta) Ry(gamma), world axes east, north, up.
+return {right:[ca*cg-sa*sb*sg,sa*cg+ca*sb*sg,-cb*sg],up:[-sa*cb,ca*cb,sb],forward:[-ca*sg-sa*sb*cg,-sa*sg+ca*sb*cg,-cb*cg]};}
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+function delta(){const phi=(pos.latitude+target.lat)*D/2;return [(target.lon-pos.longitude)*D*R*Math.cos(phi),(target.lat-pos.latitude)*D*R,height];}
+function az(e,n){return (Math.atan2(e,n)/D+360)%360;}
+function gps(p){pos=p.coords;gpsError='';if(!target)target={lat:pos.latitude+150/R/D,lon:pos.longitude};}
+function roundRect(x0,y0,ww,hh,r){x.beginPath();x.roundRect(x0,y0,ww,hh,r);}
+function bubble(px,py,size,t){const scale=size/260;x.save();x.translate(px,py);x.scale(scale,scale);x.translate(-130,-60);
+x.shadowColor='#9bff6d';x.shadowBlur=22;x.fillStyle='#13241e';x.strokeStyle='#baff76';x.lineWidth=1.5;roundRect(1,1,258,118,25);x.fill();x.stroke();x.shadowBlur=0;
+x.font='42px system-ui';x.textAlign='center';x.fillText('🍔',45,75);x.textAlign='left';x.fillStyle='#baff76';x.font='bold 11px system-ui';x.fillText('DEMO · BURGER BAR',82,32);x.fillStyle='#fff';x.font='bold 24px system-ui';x.fillText('2 по цене 1',82,64);x.font='12px system-ui';x.fillStyle='#d3e2d5';x.fillText('Тестовое предложение',82,87);x.restore();}
+function frame(t){if(!active)return;requestAnimationFrame(frame);x.clearRect(0,0,w,h);
+if(!pos||!target||!rotation){$('status').innerHTML='<strong>GEO AR · DEMO</strong><br>'+(gpsError||(!pos?'Ожидаем GPS…':'Ожидаем датчики ориентации…'));return;}
+const q=delta(), dist=Math.hypot(q[0],q[1]), b=basis(), head=az(b.forward[0],b.forward[1]), dest=az(q[0],q[1]);q[2]+=Math.sin(t/900)*.65;
+const z=dot(q,b.forward), f=w/(2*Math.tan(65*D/2)), px=w/2+f*dot(q,b.right)/Math.max(z,.01),py=h/2-f*dot(q,b.up)/Math.max(z,.01);
+const size=Math.min(440,Math.max(28,f*24/Math.max(z,.01)));
+let visible=z>1&&px>-size/2&&px<w+size/2&&py>-size/2&&py<h+size/2;
+if(visible)bubble(px,py,size,t);else{const diff=((dest-head+540)%360)-180;x.fillStyle='#152017d9';roundRect(w/2-92,h*.72,184,38,19);x.fill();x.fillStyle='#baff76';x.font='bold 14px system-ui';x.textAlign='center';x.fillText(Math.abs(diff)<12?'Подними / опусти камеру':diff>0?'Повернись вправо →':'← Повернись влево',w/2,h*.72+24);}
+$('status').innerHTML='<strong>GEO AR · DEMO</strong><br>Объект: '+Math.round(dist)+' м · азимут '+Math.round(dest)+'° · камера '+Math.round(head)+'°<br>GPS ±'+Math.round(pos.accuracy)+' м · '+(visible?'В кадре':'Вне кадра')+'<br>'+sensorNote;
+}
+$('cal').onclick=()=>{if(!rotation)return;const b=basis();const yaw=Math.atan2(b.forward[0],b.forward[1]);correction+=yaw;};
+$('reset').onclick=()=>location.reload();
+$('start').onclick=async()=>{const a=$('lat').value.trim(),b=$('lon').value.trim(),la=Number(a.replace(',','.')),lo=Number(b.replace(',','.'));height=Number($('height').value);if(!!a!==!!b||(a&&(!Number.isFinite(la)||!Number.isFinite(lo)||Math.abs(la)>85||Math.abs(lo)>180))||!Number.isFinite(height)||height<-20||height>100){$('err').textContent='Проверь координаты и высоту';return;}fixed=!!a;if(fixed)target={lat:la,lon:lo};if(!isSecureContext){$('err').textContent='Нужен HTTPS';return;}$('start').disabled=true;
+try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){const perm=await DeviceOrientationEvent.requestPermission();if(perm!=='granted')throw Error('Разреши доступ к датчикам движения');}
+addEventListener('deviceorientationabsolute',orientation,true);addEventListener('deviceorientation',orientation,true);
+stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});v.srcObject=stream;await v.play();watch=navigator.geolocation.watchPosition(gps,e=>{gpsError='GPS: '+e.message},{enableHighAccuracy:true,maximumAge:1000,timeout:20000});$('setup').hidden=true;$('status').hidden=false;$('controls').hidden=false;active=true;requestAnimationFrame(frame);
+}catch(e){if(stream)stream.getTracks().forEach(t=>t.stop());$('err').textContent='Ошибка запуска: '+e.message;$('start').disabled=false;}};
+addEventListener('pagehide',()=>{active=false;if(watch!==null)navigator.geolocation.clearWatch(watch);if(stream)stream.getTracks().forEach(t=>t.stop());});
+</script></body></html>
