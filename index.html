@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>GEO AR 0.6 — Demo</title>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>GEO AR 0.7 — Demo</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#111;color:#fff;font:15px system-ui;overflow:hidden}video,canvas{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}canvas{pointer-events:none}section{position:fixed;z-index:2;left:14px;right:14px;padding:18px;border:1px solid #fff3;border-radius:22px;background:#121715eb;backdrop-filter:blur(16px)}#setup{top:max(12px,env(safe-area-inset-top));max-width:440px;margin:auto;max-height:calc(100dvh - 28px);overflow:auto}#refPreview{position:relative;display:block;width:100%;height:auto;max-height:none;object-fit:contain;inset:auto;pointer-events:auto;border-radius:10px}#refHint{font-size:12px;margin:6px 0}#refList{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:8px 0}#refList button{padding:5px;margin:0;font-size:11px;background:#292f2b;color:white}#refList img{display:block;width:100%;height:55px;object-fit:cover;border-radius:6px}#refActions{display:flex;gap:7px}#refActions button{font-size:12px;padding:10px}#refCount{font-size:13px;color:#baff76}#photo{padding:9px}h1{font-size:26px;margin:0}p{line-height:1.45;color:#c1cac4}label{display:block;margin:10px 0 4px;color:#c1cac4}input,button{font:inherit;width:100%;border:0;border-radius:12px;padding:13px}input{background:#292f2b;color:#fff}button{background:#baff76;color:#152017;font-weight:700;margin-top:12px}button:disabled{opacity:.5}#status{top:max(12px,env(safe-area-inset-top));padding:12px;font-size:12px;line-height:1.5}#controls{bottom:max(15px,env(safe-area-inset-bottom));display:flex;gap:8px;padding:8px}#controls{flex-wrap:wrap}#controls button{margin:0;font-size:12px;padding:12px 5px;flex:1 1 43%} #smooth[aria-pressed="false"],#visual[aria-pressed="false"]{background:#414b45;color:white} [hidden]{display:none!important}#err{color:#ffb5a5}strong{color:#baff76}
 </style></head><body><video id="video" autoplay muted playsinline></video><canvas id="canvas"></canvas>
-<section id="setup"><h1>GEO AR<span style="color:#baff76">.</span> <small style="font-size:12px;color:#baff76">0.6</small></h1><p>Один цифровой объект в городе. Оставь координаты пустыми для теста: бабл закрепится в 150 метрах к северу от первой позиции.</p><label>Широта объекта</label><input id="lat" inputmode="decimal" placeholder="58.…"><label>Долгота объекта</label><input id="lon" inputmode="decimal" placeholder="31.…"><label>Высота относительно уровня камеры, м</label><input id="height" type="number" value="18" min="-20" max="100"><label>Радиус видимости, м</label><input id="radius" type="number" value="300" min="10" max="1000"><label>Эталонные фото здания (необязательно)</label><input id="photo" type="file" accept="image/*"><div id="refCount">Эталонов: 0 / 6</div><p id="refHint">Добавь фото, выдели фасад двумя нажатиями и поставь бабл третьим.</p><div id="refList"></div><canvas id="refPreview" hidden></canvas><div id="refActions" hidden><button id="saveRef" disabled>Сохранить эталон</button><button id="cancelRef">Отмена</button><button id="deleteRef" hidden>Удалить</button></div><button id="clearRefs" hidden>Удалить все эталоны</button><button id="start">Открыть камеру</button><p id="err" role="alert"></p></section>
+<section id="setup"><h1>GEO AR<span style="color:#baff76">.</span> <small style="font-size:12px;color:#baff76">0.7</small></h1><p>Один цифровой объект в городе. Оставь координаты пустыми для теста: бабл закрепится в 150 метрах к северу от первой позиции.</p><label>Широта объекта</label><input id="lat" inputmode="decimal" placeholder="58.…"><label>Долгота объекта</label><input id="lon" inputmode="decimal" placeholder="31.…"><label>Высота относительно уровня камеры, м</label><input id="height" type="number" value="18" min="-20" max="100"><label>Радиус видимости, м</label><input id="radius" type="number" value="300" min="10" max="1000"><label>Эталонные фото здания (необязательно)</label><input id="photo" type="file" accept="image/*"><div id="refCount">Эталонов: 0 / 6</div><p id="refHint">Добавь фото, выдели фасад двумя нажатиями и поставь бабл третьим.</p><div id="refList"></div><canvas id="refPreview" hidden></canvas><div id="refActions" hidden><button id="saveRef" disabled>Сохранить эталон</button><button id="cancelRef">Отмена</button><button id="deleteRef" hidden>Удалить</button></div><button id="clearRefs" hidden>Удалить все эталоны</button><button id="start">Открыть камеру</button><p id="err" role="alert"></p></section>
 <section id="status" hidden></section><section id="controls" hidden><button id="cal">На север</button><button id="smooth" aria-pressed="true">Фильтр: ВКЛ</button><button id="visual" aria-pressed="false">Визуал: ВЫКЛ</button><button id="reset">К эталонам</button></section>
 <script>
 'use strict';
@@ -125,7 +125,7 @@ function robustMotion(pairs){
 const visionCanvas=document.createElement('canvas'), visionCtx=visionCanvas.getContext('2d',{willReadFrequently:true});
 let radius=300,visual=false, lock=null, pendingTap=null, visionLost=false, visionMessage='ВЫКЛ', lastVisionTime=-Infinity, lastVideoTime=-1, geoView=null, badFrames=0;
 function resetVision(reason='Наведи на здание'){
- lock=null;pendingTap=null;visionLost=false;badFrames=0;lastVisionTime=-Infinity;lastVideoTime=-1;visionMessage=reason;lastReference=-Infinity;refCandidate=null;lastPhotoConfirm=-Infinity;correctionCandidate=null;if(typeof cvConfirmed!=='undefined')cvConfirmed=null;
+ lock=null;pendingTap=null;visionLost=false;badFrames=0;lastVisionTime=-Infinity;lastVideoTime=-1;visionMessage=reason;lastReference=-Infinity;refCandidate=null;lastPhotoConfirm=-Infinity;correctionCandidate=null;if(typeof workerGeneration!=='undefined')resetWorkerSearch();
 }
 function captureGray(){
  if(!v.videoWidth||!v.videoHeight||!w||!h)return null;
@@ -291,139 +291,94 @@ function recognizeLegacy(f,t,geo){
 }
 
 
-let cvEngine=null,cvState='не загружен',cvCache=new Map(),cvStarted=false,cvDiag='',cvLastMs=0,cvSearchTime=-Infinity,cvConfirmed=null;
+
+let cvState='не запущен',cvDiag={},cvLastMs=0,cvConfirmed=null,visionWorker=null,workerReady=false,refsReady=false,workerGeneration=0,workerJob=0,workerPending=null,workerResult=null,workerBootTimer=null,workerJobTimer=null,workerMode='',lastQueued=-Infinity;
 const searchCanvas=document.createElement('canvas'),searchCtx=searchCanvas.getContext('2d',{willReadFrequently:true});
+const workerSource="\n'use strict';\nlet cvEngine=null,cvDiag={},mode='loading',refs=[];\nconst clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));\nfunction grayFeatures(im,W,H,region,max=24){\n const a=[]; const l=Math.max(22,Math.ceil(region.x0)),rr=Math.min(W-23,Math.floor(region.x1)),top=Math.max(22,Math.ceil(region.y0)),bot=Math.min(H-23,Math.floor(region.y1));\n for(let y=top;y<bot;y+=3)for(let x=l;x<rr;x+=3){\n let xx=0,yy=0,xy=0;\n for(let j=-2;j<=2;j+=2)for(let i=-2;i<=2;i+=2){const p=(y+j)*W+x+i,gx=im[p+1]-im[p-1],gy=im[p+W]-im[p-W];xx+=gx*gx;yy+=gy*gy;xy+=gx*gy;}\n const score=(xx+yy-Math.sqrt((xx-yy)**2+4*xy*xy))/2;\n if(score>180)a.push({x,y,score});\n }\n a.sort((a,b)=>b.score-a.score);const out=[];\n for(const p of a){if(out.every(q=>(q.x-p.x)**2+(q.y-p.y)**2>100))out.push(p);if(out.length>=max)break;}\n return out;\n}\n\nfunction detectReference(im,W,H,region,max=100){\n const list=[],l=Math.max(19,Math.ceil(region.x0)),rr=Math.min(W-19,Math.floor(region.x1)),top=Math.max(19,Math.ceil(region.y0)),bot=Math.min(H-19,Math.floor(region.y1));\n for(let y=top;y<bot;y+=2)for(let x=l;x<rr;x+=2){\n let xx=0,yy=0,xy=0;\n for(let j=-2;j<=2;j+=2)for(let i=-2;i<=2;i+=2){const p=(y+j)*W+x+i,gx=im[p+1]-im[p-1],gy=im[p+W]-im[p-W];xx+=gx*gx;yy+=gy*gy;xy+=gx*gy;}\n const score=(xx+yy-Math.sqrt((xx-yy)**2+4*xy*xy))/2;if(score>220)list.push({x,y,score});\n }\n list.sort((a,b)=>b.score-a.score);const out=[];\n for(const p of list){if(out.every(q=>(q.x-p.x)**2+(q.y-p.y)**2>49)){out.push(p);if(out.length>=max)break;}}\n return out.map(p=>({...p,descs:[7,11,16].map(rad=>descriptor(im,W,H,p.x,p.y,rad)).filter(Boolean)})).filter(p=>p.descs.length);\n}\nfunction descriptor(im,W,H,x,y,rad){\n const d=[];let avg=0,energy=0;\n for(let j=0;j<8;j++)for(let i=0;i<8;i++){\n const u=Math.round(x+(i-3.5)*rad/3.5),v=Math.round(y+(j-3.5)*rad/3.5);\n if(u<0||u>=W||v<0||v>=H)return null;\n const n=im[v*W+u];d.push(n);avg+=n/64;\n }\n for(let i=0;i<64;i++){d[i]-=avg;energy+=d[i]*d[i];}\n if(energy<1700)return null;const norm=Math.sqrt(energy);return d.map(n=>n/norm);\n}\nfunction descriptorDistance(a,b){let best=2;for(const x of a.descs)for(const y of b.descs){let c=0;for(let i=0;i<64;i++)c+=x[i]*y[i];best=Math.min(best,Math.max(0,1-c));}return best;}\nfunction referencePairs(ref,live){\n const proposals=[];\n for(const p of ref){\n let best=2,second=2,q=null;\n for(const v of live){const d=descriptorDistance(p,v);if(d<best){second=best;best=d;q=v;}else if(d<second)second=d;}\n if(q&&best<.24&&best<second*.78)proposals.push({x:p.x,y:p.y,u:q.x,v:q.y,cost:best});\n }\n proposals.sort((a,b)=>a.cost-b.cost);const out=[];\n for(const p of proposals)if(out.every(q=>Math.hypot(p.u-q.u,p.v-q.v)>4))out.push(p);\n return out;\n}\nfunction referenceTransform(pairs){\n if(pairs.length<8)return null;\n const project=(m,p)=>({x:m.a*p.x-m.b*p.y+m.tx,y:m.b*p.x+m.a*p.y+m.ty});\n const inliers=m=>pairs.filter(p=>{const q=project(m,p);return Math.hypot(q.x-p.u,q.y-p.v)<4;});\n let best=[],bestM=null;\n for(let i=0;i<pairs.length;i++)for(let j=i+1;j<pairs.length;j++){\n const p=pairs[i],q=pairs[j],dx=q.x-p.x,dy=q.y-p.y,du=q.u-p.u,dv=q.v-p.v,d=dx*dx+dy*dy;if(d<400)continue;\n const a=(dx*du+dy*dv)/d,b=(dx*dv-dy*du)/d,scale=Math.hypot(a,b);\n if(scale<.35||scale>3||Math.abs(Math.atan2(b,a))>.65)continue;\n const m={a,b,tx:p.u-a*p.x+b*p.y,ty:p.v-b*p.x-a*p.y};\n const ok=inliers(m);if(ok.length>best.length){best=ok;bestM=m;}\n }\n if(best.length<Math.max(8,Math.ceil(pairs.length*.4)))return null;\n const n=best.length;let x=0,y=0,u=0,v=0;for(const p of best){x+=p.x/n;y+=p.y/n;u+=p.u/n;v+=p.v/n;}\n let aa=0,bb=0,d=0;for(const p of best){const dx=p.x-x,dy=p.y-y,du=p.u-u,dv=p.v-v;aa+=dx*du+dy*dv;bb+=dx*dv-dy*du;d+=dx*dx+dy*dy;}\n if(d/n<120)return null;\n const a=aa/d,b=bb/d,scale=Math.hypot(a,b);\n if(scale<.35||scale>3||Math.abs(Math.atan2(b,a))>.65)return null;\n const m={a,b,tx:u-a*x+b*y,ty:v-b*x-a*y,scale};\n const ok=inliers(m);if(ok.length<Math.max(8,Math.ceil(pairs.length*.4)))return null;\n return {...m,count:ok.length,points:ok.map(p=>({x:p.u,y:p.v}))};\n}\n\nfunction getFeatures(ctx,W,H,region=null){\n const cv=cvEngine,rgba=cv.matFromImageData(ctx.getImageData(0,0,W,H)),gray=new cv.Mat(),mask=region?cv.Mat.zeros(H,W,cv.CV_8UC1):new cv.Mat(),kp=new cv.KeyPointVector(),des=new cv.Mat(),orb=new cv.ORB();\n try{\n  cv.cvtColor(rgba,gray,cv.COLOR_RGBA2GRAY);\n  if(region){\n   const x0=Math.max(0,Math.floor(region.x0)),x1=Math.min(W,Math.ceil(region.x1)),y0=Math.max(0,Math.floor(region.y0)),y1=Math.min(H,Math.ceil(region.y1));\n   for(let y=y0;y<y1;y++)mask.data.fill(255,y*W+x0,y*W+x1);\n  }\n  if(orb.setMaxFeatures)orb.setMaxFeatures(1400);\n  if(orb.setFastThreshold)orb.setFastThreshold(9);\n  orb.detectAndCompute(gray,mask,kp,des);\n  const pts=[];\n  for(let i=0;i<kp.size();i++){const k=kp.get(i),p=k.pt;pts.push({x:p.x,y:p.y});if(k.delete)k.delete();}\n  return {pts,des:des.clone()};\n }finally{orb.delete();kp.delete();des.delete();rgba.delete();gray.delete();mask.delete();}\n}\n\nfunction matchCv(ref,rf,live,f,hi){\n const cv=cvEngine;let matcher=null,knn=null,src=null,dst=null,mask=null,hm=null;\n try{\n  if(rf.des.rows<10||live.des.rows<10)return null;\n  matcher=new cv.BFMatcher(cv.NORM_HAMMING,false);knn=new cv.DMatchVectorVector();\n  matcher.knnMatch(rf.des,live.des,knn,2);\n  const candidates=[];\n  for(let i=0;i<knn.size();i++){\n   const row=knn.get(i);\n   try{if(row.size()<2)continue;const a=row.get(0),b=row.get(1);\n    if(a.distance<75&&a.distance<.82*b.distance)candidates.push({i:a.queryIdx,j:a.trainIdx,d:a.distance});\n   }finally{row.delete();}\n  }\n  candidates.sort((a,b)=>a.d-b.d);const used=new Set(),pairs=[];\n  for(const p of candidates){if(used.has(p.j))continue;used.add(p.j);pairs.push(p);if(pairs.length>=180)break;}\n  cvDiag.bestPairs=Math.max(cvDiag.bestPairs,pairs.length);\n  if(pairs.length<9)return null;\n  src=cv.matFromArray(pairs.length,1,cv.CV_32FC2,pairs.flatMap(p=>[rf.pts[p.i].x,rf.pts[p.i].y]));\n  dst=cv.matFromArray(pairs.length,1,cv.CV_32FC2,pairs.flatMap(p=>[live.pts[p.j].x,live.pts[p.j].y]));\n  mask=new cv.Mat();hm=cv.findHomography(src,dst,cv.RANSAC,4,mask,1500,.995);\n  if(!hm||hm.empty())return null;\n  const a=Array.from(hm.data64F&&hm.data64F.length===9?hm.data64F:hm.data32F);\n  if(a.length!==9||a.some(n=>!Number.isFinite(n)))return null;\n  const accepted=pairs.filter((p,i)=>mask.data[i]);cvDiag.bestInliers=Math.max(cvDiag.bestInliers,accepted.length);\n  if(accepted.length<9||accepted.length/pairs.length<.28)return null;\n  const xs=accepted.map(p=>rf.pts[p.i].x),ys=accepted.map(p=>rf.pts[p.i].y),r=ref.region;\n  if(Math.max(...xs)-Math.min(...xs)<(r.x1-r.x0)*.20||Math.max(...ys)-Math.min(...ys)<(r.y1-r.y0)*.17)return null;\n  const project=p=>{const z=a[6]*p.x+a[7]*p.y+a[8];if(Math.abs(z)<1e-8)return {x:Infinity,y:Infinity};return {x:(a[0]*p.x+a[1]*p.y+a[2])/z*f.W/hi.W,y:(a[3]*p.x+a[4]*p.y+a[5])/z*f.H/hi.H};};\n  const corners=[{x:r.x0,y:r.y0},{x:r.x1,y:r.y0},{x:r.x1,y:r.y1},{x:r.x0,y:r.y1}].map(project);\n  if(corners.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)))return null;\n  const cross=corners.map((p,i)=>{const q=corners[(i+1)%4],z=corners[(i+2)%4];return(q.x-p.x)*(z.y-q.y)-(q.y-p.y)*(z.x-q.x);});\n  if(!cross.every(n=>n>0))return null;\n  const area=Math.abs(corners.reduce((sum,p,i)=>{const q=corners[(i+1)%4];return sum+p.x*q.y-q.x*p.y;},0))/2;\n  if(area<300||area>f.W*f.H*2)return null;\n  const region={x0:Math.min(...corners.map(p=>p.x)),y0:Math.min(...corners.map(p=>p.y)),x1:Math.max(...corners.map(p=>p.x)),y1:Math.max(...corners.map(p=>p.y))};\n  const anchor=project(ref.anchor),refPoint=project({x:(r.x0+r.x1)/2,y:(r.y0+r.y1)/2});\n  if(!Number.isFinite(anchor.x)||!Number.isFinite(anchor.y)||refPoint.x<5||refPoint.x>f.W-5||refPoint.y<5||refPoint.y>f.H-5)return null;\n  const points=[];for(const p of accepted){const q=live.pts[p.j],x=q.x*f.W/hi.W,y=q.y*f.H/hi.H;if(points.every(k=>Math.hypot(k.x-x,k.y-y)>7))points.push({x,y});if(points.length>=24)break;}\n  if(points.length<10){for(const p of grayFeatures(f.gray,f.W,f.H,region)){if(points.every(q=>Math.hypot(q.x-p.x,q.y-p.y)>7))points.push(p);if(points.length>=24)break;}}\n  if(points.length<5)return null;\n  return {anchor,ref:refPoint,region,size:clamp((region.x1-region.x0)*.65,12,440*f.kx),gray:f.gray,points,W:f.W,H:f.H,kx:f.kx,ky:f.ky,count:accepted.length,referenceId:ref.id,engine:'ORB'};\n }finally{for(const obj of [hm,mask,dst,src,knn,matcher])if(obj)obj.delete();}\n}\n\nfunction grayOf(rgba,W,H){const g=new Uint8Array(W*H);for(let i=0,j=0;i<g.length;i++,j+=4)g[i]=(rgba[j]*77+rgba[j+1]*150+rgba[j+2]*29)>>8;return g;}\nfunction reduce(g,W,H,capW,capH){const k=Math.min(1,capW/W,capH/H),w=Math.max(1,Math.round(W*k)),h=Math.max(1,Math.round(H*k)),out=new Uint8Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){let u=Math.min(W-1,Math.floor((x+.5)*W/w)),v=Math.min(H-1,Math.floor((y+.5)*H/h));out[y*w+x]=g[v*W+u];}return {gray:out,W:w,H:h,sx:w/W,sy:h/H};}\nfunction ctxOf(item){return {getImageData(){return {data:new Uint8ClampedArray(item.rgba),width:item.W,height:item.H};}};}\nfunction clearRefs(){for(const r of refs)if(r.features)r.features.des.delete();refs=[];}\nfunction setRefs(items){\n clearRefs();\n for(const r of items){\n  if(mode==='ORB'){\n   const features=getFeatures(ctxOf(r),r.W,r.H,r.region);\n   refs.push({...r,rgba:null,features});\n  }else{\n   const f=reduce(grayOf(new Uint8ClampedArray(r.rgba),r.W,r.H),r.W,r.H,320,420);\n   const region={x0:r.region.x0*f.sx,x1:r.region.x1*f.sx,y0:r.region.y0*f.sy,y1:r.region.y1*f.sy};\n   const points=detectReference(f.gray,f.W,f.H,region,150);\n   refs.push({...r,rgba:null,region,points,anchor:{x:r.anchor.x*f.sx,y:r.anchor.y*f.sy},size:r.size*f.sx});\n  }\n }\n}\nfunction fallbackFind(f){\n const live=detectReference(f.gray,f.W,f.H,{x0:0,y0:0,x1:f.W,y1:f.H},160);\n cvDiag.live=live.length;let best=null;\n for(const r of refs){\n  cvDiag.refs+=r.points.length;const pairs=referencePairs(r.points,live);cvDiag.bestPairs=Math.max(cvDiag.bestPairs,pairs.length);\n  const m=referenceTransform(pairs);if(!m)continue;cvDiag.bestInliers=Math.max(cvDiag.bestInliers,m.count);\n  const p=q=>({x:m.a*q.x-m.b*q.y+m.tx,y:m.b*q.x+m.a*q.y+m.ty}),a=p(r.anchor),rr=r.region;\n  const corners=[p({x:rr.x0,y:rr.y0}),p({x:rr.x1,y:rr.y0}),p({x:rr.x0,y:rr.y1}),p({x:rr.x1,y:rr.y1})];\n  const region={x0:Math.min(...corners.map(p=>p.x)),y0:Math.min(...corners.map(p=>p.y)),x1:Math.max(...corners.map(p=>p.x)),y1:Math.max(...corners.map(p=>p.y))};\n  const ref=p({x:(rr.x0+rr.x1)/2,y:(rr.y0+rr.y1)/2});if(ref.x<5||ref.x>f.W-5||ref.y<5||ref.y>f.H-5)continue;\n  const result={anchor:a,ref,region,size:clamp(r.size*m.scale,12,440*f.kx),points:m.points.slice(0,24),count:m.count,referenceId:r.id,engine:'JS'};\n  if(!best||result.count>best.count)best=result;\n }return best;\n}\nasync function boot(legacy){\n if(!legacy){\n  try{\n   const base='https://docs.opencv.org/4.9.0/';\n   self.Module={locateFile:p=>base+p};\n   importScripts(base+'opencv.js');\n   let lib=self.cv;\n   if(lib&&typeof lib.then==='function'&&!lib.Mat){\n     // Some builds expose a native Promise, others a runtime object.\n     lib=await Promise.race([new Promise((resolve,reject)=>lib.then(resolve,reject)),new Promise((_,reject)=>setTimeout(()=>reject(Error('runtime timeout')),9000))]);\n   }\n   for(let i=0;i<30&&!(lib&&lib.Mat&&lib.ORB&&lib.findHomography);i++){await new Promise(r=>setTimeout(r,150));lib=self.cv||lib;}\n   if(!lib||!lib.Mat||!lib.ORB||!lib.findHomography)throw Error('ORB unavailable');\n   const detector=new lib.ORB();detector.delete();cvEngine=lib;mode='ORB';\n  }catch(e){mode='JS';postMessage({type:'notice',message:'OpenCV недоступен: '+String(e.message||e).slice(0,80)});}\n }else mode='JS';\n postMessage({type:'ready',mode});\n}\nself.onmessage=async e=>{\n const m=e.data;\n if(m.type==='init'){await boot(m.legacy);return;}\n if(m.type==='refs'){\n  try{setRefs(m.items);postMessage({type:'refs',generation:m.generation,count:refs.length,features:refs.reduce((n,r)=>n+(r.features?r.features.pts.length:r.points.length),0)});}\n  catch(e){postMessage({type:'error',generation:m.generation,message:String(e.message||e).slice(0,160)});}\n  return;\n }\n if(m.type!=='search')return;\n const t=performance.now();cvDiag={bestPairs:0,bestInliers:0,refs:0,live:0};let best=null,hi=null;\n try{\n  const f={...m.f,gray:new Uint8Array(m.f.gray)};\n  if(mode==='ORB'){\n   hi=getFeatures(ctxOf(m.hi),m.hi.W,m.hi.H);cvDiag.live=hi.pts.length;\n   for(const r of refs){cvDiag.refs+=r.features.pts.length;const found=matchCv(r,r.features,hi,f,m.hi);if(found&&(!best||found.count>best.count))best=found;}\n  }else best=fallbackFind(f);\n  if(best){delete best.gray;delete best.W;delete best.H;delete best.kx;delete best.ky;}\n  postMessage({type:'result',id:m.id,generation:m.generation,best,diag:cvDiag,ms:Math.round(performance.now()-t),mode});\n }catch(e){postMessage({type:'result',id:m.id,generation:m.generation,best:null,diag:{...cvDiag,error:String(e.message||e).slice(0,120)},ms:Math.round(performance.now()-t),mode});}\n finally{if(hi)hi.des.delete();}\n};\n";
 function setCvState(text){cvState=text;lastStatus=-Infinity;}
-function initCv(){
- if(cvStarted)return;cvStarted=true;setCvState('загрузка OpenCV…');
- const ready=async()=>{
-  try{
-   let lib=window.cv;
-   if(lib&&typeof lib.then==='function')lib=await lib;
-   if(!lib||!lib.Mat||!lib.ORB||!lib.findHomography)return false;
-   const detector=new lib.ORB();detector.delete();
-   cvEngine=lib;setCvState('ORB готов');return true;
-  }catch(e){setCvState('OpenCV: '+String(e.message||e).slice(0,90));return false;}
- };
- const tag=document.createElement('script');tag.async=true;tag.src='https://docs.opencv.org/4.10.0/opencv.js';
- tag.onerror=()=>setCvState('не загрузился OpenCV — старый поиск');
- tag.onload=async()=>{if(await ready())return;
-  let tries=0;const timer=setInterval(async()=>{if(await ready()){clearInterval(timer);}else if(++tries>=30){clearInterval(timer);setCvState('ORB недоступен — старый поиск');}},400);
- };
- document.head.append(tag);
- setTimeout(()=>{if(!cvEngine&&cvState==='загрузка OpenCV…')setCvState('OpenCV не отвечает — старый поиск');},18000);
+function stopWorker(){if(visionWorker)visionWorker.terminate();visionWorker=null;clearTimeout(workerBootTimer);clearTimeout(workerJobTimer);workerReady=false;refsReady=false;workerPending=null;workerResult=null;lastQueued=-Infinity;}
+function resetWorkerSearch(){workerGeneration++;workerResult=null;cvConfirmed=null;lastQueued=-Infinity;}
+// Keep the worker alive when turning visual tracking off; ignore stale results.
+function loadWorkerRefs(){
+ if(!workerReady||!visionWorker)return;
+ const owner=visionWorker,gen=workerGeneration;
+ Promise.all(references.map(ref=>new Promise((resolve,reject)=>{
+  const im=new Image();im.onload=()=>{try{const ca=document.createElement('canvas');ca.width=im.naturalWidth;ca.height=im.naturalHeight;const ctx=ca.getContext('2d',{willReadFrequently:true});ctx.drawImage(im,0,0);resolve({id:ref.id,W:ca.width,H:ca.height,rgba:ctx.getImageData(0,0,ca.width,ca.height).data.buffer,region:ref.region,anchor:ref.anchor,size:ref.size});}catch(e){reject(e);}};im.onerror=()=>reject(Error('Фото не прочитано'));im.src=ref.photo;
+ }))).then(items=>{if(visionWorker!==owner)return;owner.postMessage({type:'refs',items,generation:gen},items.map(r=>r.rgba));}).catch(e=>setCvState('Ошибка эталона: '+e.message));
 }
-function getFeatures(ctx,W,H,region=null){
- const cv=cvEngine,rgba=cv.matFromImageData(ctx.getImageData(0,0,W,H)),gray=new cv.Mat(),mask=region?cv.Mat.zeros(H,W,cv.CV_8UC1):new cv.Mat(),kp=new cv.KeyPointVector(),des=new cv.Mat(),orb=new cv.ORB();
- try{
-  cv.cvtColor(rgba,gray,cv.COLOR_RGBA2GRAY);
-  if(region){
-   const x0=Math.max(0,Math.floor(region.x0)),x1=Math.min(W,Math.ceil(region.x1)),y0=Math.max(0,Math.floor(region.y0)),y1=Math.min(H,Math.ceil(region.y1));
-   for(let y=y0;y<y1;y++)mask.data.fill(255,y*W+x0,y*W+x1);
+function initCv(legacy=false){
+ if(visionWorker)return;
+ const url=URL.createObjectURL(new Blob([workerSource],{type:'text/javascript'}));
+ try{visionWorker=new Worker(url);}catch(e){setCvState('Worker недоступен: '+e.message);return;}finally{URL.revokeObjectURL(url);}
+ const owner=visionWorker;setCvState(legacy?'Запуск лёгкого поиска…':'Загрузка OpenCV в Worker…');
+ owner.onmessage=e=>{
+  if(visionWorker!==owner)return;const m=e.data;
+  if(m.type==='notice'){setCvState(m.message);return;}
+  if(m.type==='ready'){clearTimeout(workerBootTimer);workerReady=true;workerMode=m.mode;setCvState(m.mode+' · подготовка фото');loadWorkerRefs();return;}
+  if(m.type==='refs'){refsReady=true;cvDiag.refs=m.features;setCvState(workerMode+' готов');return;}
+  if(m.type==='error'){setCvState('Ошибка: '+m.message);return;}
+  if(m.type==='result'){
+   clearTimeout(workerJobTimer);const job=workerPending;workerPending=null;
+   if(!job||m.id!==job.id||m.generation!==workerGeneration)return;
+   cvDiag=m.diag;cvLastMs=m.ms;
+   if(m.best)workerResult={...m.best,frame:job.frame,received:performance.now()};
+   else{workerResult=null;cvConfirmed=null;}
+   lastStatus=-Infinity;
   }
-  if(orb.setMaxFeatures)orb.setMaxFeatures(1400);
-  if(orb.setFastThreshold)orb.setFastThreshold(9);
-  orb.detectAndCompute(gray,mask,kp,des);
-  const pts=[];
-  for(let i=0;i<kp.size();i++){const k=kp.get(i),p=k.pt;pts.push({x:p.x,y:p.y});if(k.delete)k.delete();}
-  return {pts,des:des.clone()};
- }finally{orb.delete();kp.delete();des.delete();rgba.delete();gray.delete();mask.delete();}
-}
-function prepareCvRefs(){
- if(!cvEngine)return;
- for(const [key,item] of cvCache){if(!references.some(r=>r===key)){if(item.features)item.features.des.delete();cvCache.delete(key);}}
- for(const ref of references){
-  if(cvCache.has(ref))continue;
-  const item={loading:true};cvCache.set(ref,item);
-  const im=new Image();im.onload=()=>{
-   try{
-    if(!cvCache.has(ref))return;
-    const W=im.naturalWidth,H=im.naturalHeight,ca=document.createElement('canvas');ca.width=W;ca.height=H;
-    const co=ca.getContext('2d',{willReadFrequently:true});co.drawImage(im,0,0);
-    item.features=getFeatures(co,W,H,ref.region);item.loading=false;
-   }catch(e){item.loading=false;item.error=String(e.message||e).slice(0,70);}
-  };im.onerror=()=>{item.loading=false;item.error='фото не прочитано';};im.src=ref.photo;
- }
+ };
+ owner.onerror=e=>{if(visionWorker!==owner)return;stopWorker();setCvState('Worker: '+(e.message||'ошибка'));if(!legacy)initCv(true);};
+ workerBootTimer=setTimeout(()=>{if(visionWorker===owner&&!workerReady){stopWorker();if(!legacy)initCv(true);else setCvState('Лёгкий поиск не запустился');}},12000);
+ owner.postMessage({type:'init',legacy});
 }
 function captureSearch(){
  if(!v.videoWidth||!v.videoHeight)return null;
- const k=Math.min(1,720/w,960/h),W=Math.round(w*k),H=Math.round(h*k);
+ // Limit the analysis image, not the camera preview.
+ const k=Math.min(1,640/w,960/h),W=Math.round(w*k),H=Math.round(h*k);
  if(searchCanvas.width!==W||searchCanvas.height!==H){searchCanvas.width=W;searchCanvas.height=H;}
  const cover=Math.max(W/v.videoWidth,H/v.videoHeight),dw=v.videoWidth*cover,dh=v.videoHeight*cover;
  searchCtx.drawImage(v,(W-dw)/2,(H-dh)/2,dw,dh);
- return {W,H,kx:W/w,ky:H/h,features:getFeatures(searchCtx,W,H)};
+ return {W,H,rgba:searchCtx.getImageData(0,0,W,H).data.buffer};
 }
-function matchCv(ref,rf,live,f,hi){
- const cv=cvEngine;let matcher=null,knn=null,src=null,dst=null,mask=null,hm=null;
- try{
-  if(rf.des.rows<10||live.des.rows<10)return null;
-  matcher=new cv.BFMatcher(cv.NORM_HAMMING,false);knn=new cv.DMatchVectorVector();
-  matcher.knnMatch(rf.des,live.des,knn,2);
-  const candidates=[];
-  for(let i=0;i<knn.size();i++){
-   const row=knn.get(i);
-   try{if(row.size()<2)continue;const a=row.get(0),b=row.get(1);
-    if(a.distance<68&&a.distance<.79*b.distance)candidates.push({i:a.queryIdx,j:a.trainIdx,d:a.distance});
-   }finally{row.delete();}
-  }
-  candidates.sort((a,b)=>a.d-b.d);const used=new Set(),pairs=[];
-  for(const p of candidates){if(used.has(p.j))continue;used.add(p.j);pairs.push(p);if(pairs.length>=180)break;}
-  cvDiag.bestPairs=Math.max(cvDiag.bestPairs,pairs.length);
-  if(pairs.length<9)return null;
-  src=cv.matFromArray(pairs.length,1,cv.CV_32FC2,pairs.flatMap(p=>[rf.pts[p.i].x,rf.pts[p.i].y]));
-  dst=cv.matFromArray(pairs.length,1,cv.CV_32FC2,pairs.flatMap(p=>[live.pts[p.j].x,live.pts[p.j].y]));
-  mask=new cv.Mat();hm=cv.findHomography(src,dst,cv.RANSAC,4,mask,1500,.995);
-  if(!hm||hm.empty())return null;
-  const a=Array.from(hm.data64F&&hm.data64F.length===9?hm.data64F:hm.data32F);
-  if(a.length!==9||a.some(n=>!Number.isFinite(n)))return null;
-  const accepted=pairs.filter((p,i)=>mask.data[i]);cvDiag.bestInliers=Math.max(cvDiag.bestInliers,accepted.length);
-  if(accepted.length<9||accepted.length/pairs.length<.28)return null;
-  const xs=accepted.map(p=>rf.pts[p.i].x),ys=accepted.map(p=>rf.pts[p.i].y),r=ref.region;
-  if(Math.max(...xs)-Math.min(...xs)<(r.x1-r.x0)*.20||Math.max(...ys)-Math.min(...ys)<(r.y1-r.y0)*.17)return null;
-  const project=p=>{const z=a[6]*p.x+a[7]*p.y+a[8];if(Math.abs(z)<1e-8)return {x:Infinity,y:Infinity};return {x:(a[0]*p.x+a[1]*p.y+a[2])/z*f.W/hi.W,y:(a[3]*p.x+a[4]*p.y+a[5])/z*f.H/hi.H};};
-  const corners=[{x:r.x0,y:r.y0},{x:r.x1,y:r.y0},{x:r.x1,y:r.y1},{x:r.x0,y:r.y1}].map(project);
-  if(corners.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)))return null;
-  const cross=corners.map((p,i)=>{const q=corners[(i+1)%4],z=corners[(i+2)%4];return(q.x-p.x)*(z.y-q.y)-(q.y-p.y)*(z.x-q.x);});
-  if(!cross.every(n=>n>0))return null;
-  const area=Math.abs(corners.reduce((sum,p,i)=>{const q=corners[(i+1)%4];return sum+p.x*q.y-q.x*p.y;},0))/2;
-  if(area<300||area>f.W*f.H*2)return null;
-  const region={x0:Math.min(...corners.map(p=>p.x)),y0:Math.min(...corners.map(p=>p.y)),x1:Math.max(...corners.map(p=>p.x)),y1:Math.max(...corners.map(p=>p.y))};
-  const anchor=project(ref.anchor),refPoint=project({x:(r.x0+r.x1)/2,y:(r.y0+r.y1)/2});
-  if(!Number.isFinite(anchor.x)||!Number.isFinite(anchor.y)||refPoint.x<5||refPoint.x>f.W-5||refPoint.y<5||refPoint.y>f.H-5)return null;
-  const points=[];for(const p of accepted){const q=live.pts[p.j],x=q.x*f.W/hi.W,y=q.y*f.H/hi.H;if(points.every(k=>Math.hypot(k.x-x,k.y-y)>7))points.push({x,y});if(points.length>=24)break;}
-  if(points.length<10){for(const p of grayFeatures(f.gray,f.W,f.H,region)){if(points.every(q=>Math.hypot(q.x-p.x,q.y-p.y)>7))points.push(p);if(points.length>=24)break;}}
-  if(points.length<5)return null;
-  return {anchor,ref:refPoint,region,size:clamp((region.x1-region.x0)*.65,12,440*f.kx),gray:f.gray,points,W:f.W,H:f.H,kx:f.kx,ky:f.ky,count:accepted.length,referenceId:ref.id,engine:'ORB'};
- }finally{for(const obj of [hm,mask,dst,src,knn,matcher])if(obj)obj.delete();}
+function alignResult(result,f){
+ const old=result.frame;
+ if(old.W!==f.W||old.H!==f.H)return null;
+ const pairs=[];
+ for(const p of result.points.slice(0,24)){
+  const q=patchSearch(old.gray,f.gray,f.W,f.H,p.x,p.y,p.x,p.y,16);
+  if(q)pairs.push({x:p.x,y:p.y,u:q.x,v:q.y});
+ }
+ const m=robustMotion(pairs);if(!m)return null;
+ const p=q=>({x:m.a*q.x-m.b*q.y+m.tx,y:m.b*q.x+m.a*q.y+m.ty});
+ return {...result,frame:undefined,anchor:p(result.anchor),ref:p(result.ref),region:transformRegion(m,result.region),size:result.size*m.scale,points:m.points,W:f.W,H:f.H,kx:f.kx,ky:f.ky,gray:f.gray};
 }
 function recognize(f,t,geo){
- if(!cvEngine){initCv();if(cvState.includes('старый поиск'))return recognizeLegacy(f,t,geo);return null;}
- prepareCvRefs();
- if(t-lastReference<650)return null;lastReference=t;
- const started=performance.now();cvDiag={bestPairs:0,bestInliers:0,live:0,refs:0};let hi=null,best=null;
- try{
-  if(![...cvCache.values()].some(e=>e.features))return null;
-  hi=captureSearch();if(!hi)return null;cvDiag.live=hi.features.pts.length;
-  for(const ref of references){const rf=cvCache.get(ref)?.features;if(!rf)continue;cvDiag.refs+=rf.pts.length;
-   const result=matchCv(ref,rf,hi.features,f,hi);if(result&&(!best||result.count>best.count))best=result;
+ if(!visionWorker)initCv();
+ let result=null;
+ if(workerResult){const incoming=workerResult;workerResult=null;if(performance.now()-incoming.received<1200)result=alignResult(incoming,f);}
+ if(workerReady&&refsReady&&!workerPending&&t-lastQueued>(lock?1500:700)){
+  const hi=captureSearch();
+  if(hi){
+   const id=++workerJob,gen=workerGeneration,owner=visionWorker,copy=f.gray.slice();
+   lastQueued=t;lastReference=t;workerPending={id,frame:f};
+   owner.postMessage({type:'search',id,generation:gen,f:{W:f.W,H:f.H,kx:f.kx,ky:f.ky,gray:copy.buffer},hi},[copy.buffer,hi.rgba]);
+   workerJobTimer=setTimeout(()=>{if(visionWorker===owner&&workerPending?.id===id){stopWorker();if(workerMode!=='JS')initCv(true);else setCvState('Поиск превысил лимит времени');}},7000);
   }
-  if(!best){cvConfirmed=null;return null;}
-  if(!lock&&best.count<18){
-   const prev=cvConfirmed;cvConfirmed={id:best.referenceId,anchor:best.anchor,t};
-   if(!prev||prev.id!==best.referenceId||t-prev.t>3500||Math.hypot(best.anchor.x-prev.anchor.x,best.anchor.y-prev.anchor.y)>Math.max(30,best.size*.5))return null;
-  }
-  cvConfirmed=null;return best;
- }catch(e){cvDiag.error=String(e.message||e).slice(0,100);console.warn(e);return null;}
- finally{if(hi)hi.features.des.delete();cvLastMs=Math.round(performance.now()-started);}
+ }
+ if(!result)return null;
+ if(!lock&&result.count<18){
+  const prev=cvConfirmed;cvConfirmed={id:result.referenceId,anchor:result.anchor,t};
+  if(!prev||prev.id!==result.referenceId||t-prev.t>3500||Math.hypot(result.anchor.x-prev.anchor.x,result.anchor.y-prev.anchor.y)>Math.max(30,result.size*.5))return null;
+ }
+ cvConfirmed=null;return result;
 }
-function cvStatus(){if(!cvEngine)return cvState;return cvState+' · точки '+(cvDiag.refs||0)+' / '+(cvDiag.live||0)+' · пары '+(cvDiag.bestPairs||0)+' · подтверждено '+(cvDiag.bestInliers||0)+' · '+cvLastMs+' мс'+(cvDiag.error?' · ошибка '+cvDiag.error:'');}
-
+function cvStatus(){return cvState+' · точки '+(cvDiag.refs||0)+' / '+(cvDiag.live||0)+' · пары '+(cvDiag.bestPairs||0)+' · подтверждено '+(cvDiag.bestInliers||0)+' · '+cvLastMs+' мс'+(cvDiag.error?' · '+cvDiag.error:'');}
 function updateVision(t,geo){
  if(!visual)return;
  if(geo.dist>radius){if(lock)resetVision('Вне радиуса');visionMessage='Вне радиуса';return;}
  if(visionLost&&!references.length)return;
- if(t-lastVisionTime<65||v.currentTime===lastVideoTime)return;
+ if(t-lastVisionTime<(lock?90:180)||v.currentTime===lastVideoTime)return;
  lastVisionTime=t;lastVideoTime=v.currentTime;
+ if(!lock&&references.length&&(!workerReady||!refsReady)){visionMessage='Подготовка поиска…';return;}
  if(!lock&&!pendingTap&&!geo.visible&&!references.length){visionMessage='Наведи на здание';return;}
  try{
  const f=captureGray();if(!f)return;
@@ -453,21 +408,21 @@ function updateVision(t,geo){
  }
  const m=robustMotion(pairs);
  if(!m){
-  if(++badFrames>=2){lock=null;visionLost=true;lastReference=-Infinity;refCandidate=null;visionMessage=references.length?'ПОТЕРЯН · ищем фото':'ПОТЕРЯН · нажми на фасад';}
+  if(++badFrames>=2){lock=null;visionLost=true;resetWorkerSearch();lastReference=-Infinity;refCandidate=null;visionMessage=references.length?'ПОТЕРЯН · ищем фото':'ПОТЕРЯН · нажми на фасад';}
   else visionMessage='Слабый захват…';
   return;
  }
  badFrames=0;
  const project=p=>({x:m.a*p.x-m.b*p.y+m.tx,y:m.b*p.x+m.a*p.y+m.ty});
  let anchor=project(lock.anchor),ref=project(lock.ref),size=clamp(lock.size*m.scale,12,440*kx);let region=lock.region?transformRegion(m,lock.region):null;const referenceId=lock.referenceId;
- if(ref.x<8||ref.x>W-8||ref.y<8||ref.y>H-8){lock=null;visionLost=true;lastReference=-Infinity;refCandidate=null;visionMessage=references.length?'ВНЕ КАДРА · ищем фото':'ВНЕ КАДРА · нажми на фасад';return;}
+ if(ref.x<8||ref.x>W-8||ref.y<8||ref.y>H-8){lock=null;visionLost=true;resetWorkerSearch();lastReference=-Infinity;refCandidate=null;visionMessage=references.length?'ВНЕ КАДРА · ищем фото':'ВНЕ КАДРА · нажми на фасад';return;}
  let points=m.points;
  if(points.length<14){
   const fresh=grayFeatures(gray,W,H,region||trackRegion(ref,size,W,H));
   for(const p of fresh){if(points.every(q=>Math.hypot(q.x-p.x,q.y-p.y)>9))points.push(p);if(points.length>=24)break;}
  }
  lock={anchor,ref,size,gray,points,W,H,kx,ky,count:m.count,region,referenceId};
- if(referenceId&&t-lastReference>1300){
+ if(referenceId){
  const found=recognize(f,t,geo);
  if(found){
  const dx=found.anchor.x-anchor.x,dy=found.anchor.y-anchor.y,gap=Math.hypot(dx,dy),prev=correctionCandidate;
@@ -476,9 +431,9 @@ function updateVision(t,geo){
  }else if(prev&&prev.id===found.referenceId&&t-prev.t<3200&&Math.hypot(dx-prev.dx,dy-prev.dy)<Math.max(15,size*.25)){
   lock=found;lastPhotoConfirm=t;correctionCandidate=null;
  }else{correctionCandidate={id:found.referenceId,dx,dy,t};}
- }else correctionCandidate=null;
  }
- if(referenceId&&t-lastPhotoConfirm>6500){lock=null;visionLost=true;lastReference=-Infinity;refCandidate=null;correctionCandidate=null;visionMessage='Проверяем фасад заново';return;}
+ }
+ if(referenceId&&t-lastPhotoConfirm>10000){lock=null;visionLost=true;resetWorkerSearch();lastReference=-Infinity;refCandidate=null;correctionCandidate=null;visionMessage='Проверяем фасад заново';return;}
  visionMessage=(lock.referenceId?'ФОТО + ':'')+'ТРЕКЕР · '+lock.count+' точек';
  }catch(e){lock=null;visionLost=true;visionMessage='Ошибка визуального захвата';console.warn(e);}
 }
@@ -487,7 +442,7 @@ $('visual').onclick=()=>setVisual(!visual);
 v.addEventListener('click',e=>{if(!visual||!active||!geoView||references.length)return;resetVision('Захват фасада…');pendingTap={x:e.clientX,y:e.clientY};});
 
 function frame(t){if(!active)return;requestAnimationFrame(frame);updateFilters(t);x.clearRect(0,0,w,h);
-if(!pos||!target||!rotation){$('status').innerHTML='<strong>GEO AR 0.6 · DEMO</strong><br>'+(gpsError||(!pos?'Ожидаем GPS…':'Ожидаем датчики ориентации…'));return;}
+if(!pos||!target||!rotation){$('status').innerHTML='<strong>GEO AR 0.7 · DEMO</strong><br>'+(gpsError||(!pos?'Ожидаем GPS…':'Ожидаем датчики ориентации…'));return;}
 const q=delta(), dist=Math.hypot(q[0],q[1]), b=basis(), head=az(b.forward[0],b.forward[1]), dest=az(q[0],q[1]);// Fixed height for repeatable comparison; no artificial bobbing.
 const z=dot(q,b.forward), f=w/(2*Math.tan(65*D/2)), px=w/2+f*dot(q,b.right)/Math.max(z,.01),py=h/2-f*dot(q,b.up)/Math.max(z,.01);
 const size=Math.min(440,Math.max(28,f*24/Math.max(z,.01)));
@@ -502,7 +457,7 @@ if(t-lastStatus>250){
  lastStatus=t;
  const rawBasis=basis(rawRotation), rawHead=az(rawBasis.forward[0],rawBasis.forward[1]);
  const drift=separation(rawPos,displayPos);
- $('status').innerHTML='<strong>GEO AR 0.6 · '+(smoothing?'ФИЛЬТР':'БЕЗ ФИЛЬТРА')+'</strong><br>Объект: '+Math.round(dist)+' м · азимут '+Math.round(dest)+'°<br>Камера: '+Math.round(head)+'° · датчик: '+Math.round(rawHead)+'°<br>GPS ±'+Math.round(rawPos.accuracy)+' м · разница позиций '+drift.toFixed(1)+' м<br>Отброшено GPS: '+rejected+' · '+(shown?'Бабл в кадре':'Бабл скрыт')+'<br>'+sensorNote+'<br><strong>Источник: '+(visual?(lock?(lock.referenceId?'ФОТО #'+(references.findIndex(r=>r.id===lock.referenceId)+1)+' + ТРЕКЕР':'ТРЕКЕР БЕЗ ФОТО'):(references.length?'ПОИСК ФОТО':'GPS + КОМПАС')):'GPS + КОМПАС')+'</strong><br>Визуал: '+visionMessage+'<br>Эталонов: '+references.length+' · радиус '+radius+' м'+(references.length?'<br>'+cvStatus():'');
+ $('status').innerHTML='<strong>GEO AR 0.7 · '+(smoothing?'ФИЛЬТР':'БЕЗ ФИЛЬТРА')+'</strong><br>Объект: '+Math.round(dist)+' м · азимут '+Math.round(dest)+'°<br>Камера: '+Math.round(head)+'° · датчик: '+Math.round(rawHead)+'°<br>GPS ±'+Math.round(rawPos.accuracy)+' м · разница позиций '+drift.toFixed(1)+' м<br>Отброшено GPS: '+rejected+' · '+(shown?'Бабл в кадре':'Бабл скрыт')+'<br>'+sensorNote+'<br><strong>Источник: '+(visual?(lock?(lock.referenceId?'ФОТО #'+(references.findIndex(r=>r.id===lock.referenceId)+1)+' + ТРЕКЕР':'ТРЕКЕР БЕЗ ФОТО'):(references.length?'ПОИСК ФОТО':'GPS + КОМПАС')):'GPS + КОМПАС')+'</strong><br>Визуал: '+visionMessage+'<br>Эталонов: '+references.length+' · радиус '+radius+' м'+(references.length?'<br>'+cvStatus():'');
 }
 }
 $('cal').onclick=()=>{if(!rotation)return;if(visual)resetVision();const b=basis();const yaw=Math.atan2(b.forward[0],b.forward[1]);correction+=yaw;};
@@ -511,7 +466,7 @@ $('reset').onclick=()=>{const u=new URL(location.href);for(const id of ['lat','l
 $('start').onclick=async()=>{loadScope();if(editing)return;const a=$('lat').value.trim(),b=$('lon').value.trim(),la=Number(a.replace(',','.')),lo=Number(b.replace(',','.'));height=Number($('height').value);radius=Number($('radius').value);if(!Number.isFinite(radius)||radius<10||radius>1000){$('err').textContent='Радиус от 10 до 1000 м';return;}if(!!a!==!!b||(a&&(!Number.isFinite(la)||!Number.isFinite(lo)||Math.abs(la)>85||Math.abs(lo)>180))||!Number.isFinite(height)||height<-20||height>100){$('err').textContent='Проверь координаты и высоту';return;}fixed=!!a;if(fixed)target={lat:la,lon:lo};if(!isSecureContext){$('err').textContent='Нужен HTTPS';return;}$('start').disabled=true;
 try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){const perm=await DeviceOrientationEvent.requestPermission();if(perm!=='granted')throw Error('Разреши доступ к датчикам движения');}
 addEventListener('deviceorientationabsolute',orientation,true);addEventListener('deviceorientation',orientation,true);
-stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});v.srcObject=stream;await v.play();watch=navigator.geolocation.watchPosition(gps,e=>{gpsError='GPS: '+e.message},{enableHighAccuracy:true,maximumAge:1000,timeout:20000});$('setup').hidden=true;$('status').hidden=false;$('controls').hidden=false;active=true;if(references.length){initCv();setVisual(true);}requestAnimationFrame(frame);
+stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30,max:30}},audio:false});v.srcObject=stream;await v.play();watch=navigator.geolocation.watchPosition(gps,e=>{gpsError='GPS: '+e.message},{enableHighAccuracy:true,maximumAge:1000,timeout:20000});$('setup').hidden=true;$('status').hidden=false;$('controls').hidden=false;active=true;if(references.length){initCv();setVisual(true);}requestAnimationFrame(frame);
 }catch(e){if(stream)stream.getTracks().forEach(t=>t.stop());$('err').textContent='Ошибка запуска: '+e.message;$('start').disabled=false;}};
-addEventListener('pagehide',()=>{active=false;resetVision();if(watch!==null)navigator.geolocation.clearWatch(watch);if(stream)stream.getTracks().forEach(t=>t.stop());});
+addEventListener('pagehide',()=>{active=false;resetVision();stopWorker();if(watch!==null)navigator.geolocation.clearWatch(watch);if(stream)stream.getTracks().forEach(t=>t.stop());});
 </script></body></html>
