@@ -29,6 +29,7 @@ const userSchema = new mongoose.Schema({
  passwordHash:{type:String,required:true,select:false},
  name:{type:String,required:true},
  avatar:{type:String,default:'🦊'},
+ avatarPhoto:{type:String,default:''},
  bio:{type:String,default:''},
  visibility:{type:String,enum:['public','friends','private'],default:'private'},
  showActivity:{type:Boolean,default:true},
@@ -44,6 +45,7 @@ const objectSchema=new mongoose.Schema({
  description:String,
  demo:{type:Boolean,default:false},
  sourceUrl:String,
+ photo:{url:String,thumbUrl:String,creditUrl:String},
  lat:{type:Number,required:true},lon:{type:Number,required:true},
  height:{type:Number,default:1.5},
  visibilityRadius:{type:Number,default:300},
@@ -74,7 +76,7 @@ function auth(req,res,next){
 const route=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
 const authLimit=rateLimit({windowMs:15*60*1000,limit:30,standardHeaders:true,legacyHeaders:false});
 function profile(user){
- return {id:String(user._id),login:user.login,name:user.name,avatar:user.avatar,bio:user.bio,visibility:user.visibility,showActivity:user.showActivity,lastSeenAt:user.lastSeenAt,location:user.location};
+ return {id:String(user._id),login:user.login,name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,visibility:user.visibility,showActivity:user.showActivity,lastSeenAt:user.lastSeenAt,location:user.location};
 }
 function validPassword(password){return typeof password==='string'&&password.length>=8&&Buffer.byteLength(password)<=72;}
 
@@ -123,6 +125,12 @@ app.patch('/api/me',auth,route(async(req,res)=>{
  if(value.length>max||(field==='name'&&!value))return res.status(400).json({error:'Invalid '+field});
  update[field]=value;
  }}
+ if(body.avatarPhoto!==undefined){
+ const v=body.avatarPhoto;
+ if(typeof v!=='string'||v.length>22000||(v!==''&&!/^data:image\/jpeg;base64,\/[a-zA-Z0-9+/=]+$/.test(v)))return res.status(400).json({error:'Invalid avatar photo'});
+ if(v){const b=Buffer.from(v.split(',')[1],'base64');if(b.length<4||b[0]!==255||b[1]!==216||b[b.length-2]!==255||b[b.length-1]!==217)return res.status(400).json({error:'Invalid avatar image'});}
+ update.avatarPhoto=v;
+ }
  if(body.visibility!==undefined){
  if(!['public','friends','private'].includes(body.visibility))return res.status(400).json({error:'Invalid visibility'});
  update.visibility=body.visibility;
@@ -151,8 +159,8 @@ app.put('/api/location',auth,route(async(req,res)=>{
 app.get('/api/people',auth,route(async(req,res)=>{
  const now=Date.now();
  const users=await User.find({_id:{$ne:req.userId},visibility:'public','location.updatedAt':{$gte:new Date(now-86400000)},lastSeenAt:{$gte:new Date(now-7*86400000)}})
- .select('name avatar bio location lastSeenAt showActivity').sort({'location.updatedAt':-1}).limit(200).lean();
- res.json(users.map(user=>({id:String(user._id),name:user.name,avatar:user.avatar,bio:user.bio,lat:user.location.publicLat,lon:user.location.publicLon,locationAt:user.location.updatedAt,lastSeenAt:user.showActivity?user.lastSeenAt:null,online:user.showActivity?now-new Date(user.lastSeenAt).getTime()<90000:null,stale:now-new Date(user.location.updatedAt).getTime()>1800000})));
+ .select('name avatar avatarPhoto bio location lastSeenAt showActivity').sort({'location.updatedAt':-1}).limit(200).lean();
+ res.json(users.map(user=>({id:String(user._id),name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,lat:user.location.publicLat,lon:user.location.publicLon,locationAt:user.location.updatedAt,lastSeenAt:user.showActivity?user.lastSeenAt:null,online:user.showActivity?now-new Date(user.lastSeenAt).getTime()<90000:null,stale:now-new Date(user.location.updatedAt).getTime()>1800000})));
 }));
 app.get('/api/objects',route(async(req,res)=>{
  const now=new Date();
@@ -208,12 +216,14 @@ function validateWorld(body){
  const sourceUrl=str(body.sourceUrl,500,'источник');if(sourceUrl&&!/^https:\/\//i.test(sourceUrl))fail('Источник должен начинаться с https://');
  const assetUrl=str(body.ar?.assetUrl,200,'файл');
  if(assetUrl&&!/^\/api\/assets\/[a-f0-9]{64}\.(png|jpg|webp|glb)$/.test(assetUrl))fail('Загрузи файл через редактор');
+ const photoUrl=body.photoUrl===undefined?undefined:str(body.photoUrl,200,'фото');
+ if(photoUrl&&!/^\/api\/assets\/[a-f0-9]{64}\.(png|jpg|webp)$/.test(photoUrl))fail('Загрузи фотографию через редактор');
  const mode=en(body.ar?.mode,['bubble','hologram','model3d','image','character'],'AR');
  if(assetUrl&&(mode==='model3d')!==assetUrl.endsWith('.glb'))fail('Формат файла не соответствует AR-режиму');
  const rewardType=en(body.reward?.type,['none','points','coupon','collectible'],'награда');
  const amount=num(body.reward?.amount,0,1000000,'баллы');if(!Number.isInteger(amount))fail('Награда должна быть целым числом');
  if(typeof body.enabled!=='boolean'||typeof body.demo!=='boolean')fail('Проверь видимость');
- return {type,title:str(body.title,100,'название',true),description:str(body.description,3000,'описание'),sourceUrl,
+ return {...(photoUrl===undefined?{}:{photo:{url:photoUrl,thumbUrl:photoUrl,creditUrl:''}}),type,title:str(body.title,100,'название',true),description:str(body.description,3000,'описание'),sourceUrl,
  lat:num(body.lat,-85,85,'широта'),lon:num(body.lon,-180,180,'долгота'),height:num(body.height,-20,100,'высота'),
  visibilityRadius:num(body.visibilityRadius,10,1000,'радиус видимости'),interactionRadius:num(body.interactionRadius,1,1000,'радиус действия'),
  mapIcon:str(body.mapIcon,16,'иконка'),ar:{mode,assetUrl,scale:num(body.ar?.scale,.1,10,'масштаб')},
@@ -225,19 +235,21 @@ app.get('/api/admin/objects',route(async(req,res)=>{
 app.post('/api/admin/objects',route(async(req,res)=>{
  const data=validateWorld(req.body);
  if(data.ar.assetUrl)await fs.access(path.join(assetDir,path.basename(data.ar.assetUrl))).catch(()=>{throw Object.assign(Error('Файл не найден'),{status:400});});
+ if(data.photo?.url)await fs.access(path.join(assetDir,path.basename(data.photo.url))).catch(()=>{throw Object.assign(Error('Фото не найдено'),{status:400});});
  const item=await WorldObject.create(data);notifyMap();res.status(201).json(item);
 }));
 app.put('/api/admin/objects/:id',route(async(req,res)=>{
  if(!mongoose.isValidObjectId(req.params.id))return res.status(400).json({error:'Неверный ID'});
  const data=validateWorld(req.body);
  if(data.ar.assetUrl)await fs.access(path.join(assetDir,path.basename(data.ar.assetUrl))).catch(()=>{throw Object.assign(Error('Файл не найден'),{status:400});});
+ if(data.photo?.url)await fs.access(path.join(assetDir,path.basename(data.photo.url))).catch(()=>{throw Object.assign(Error('Фото не найдено'),{status:400});});
  const item=await WorldObject.findByIdAndUpdate(req.params.id,{$set:data},{new:true,runValidators:true});
  if(!item)return res.status(404).json({error:'Объект не найден'});
  notifyMap();res.json(item);
 }));
 app.get('/api/health',(req,res)=>{
  const ready=mongoose.connection.readyState===1;
- res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.3.0',revision:REVISION,database:ready?'connected':'disconnected'});
+ res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.4.0',revision:REVISION,database:ready?'connected':'disconnected'});
 });
 app.use((err,req,res,next)=>{if(err.status===400)return res.status(400).json({error:err.message});if(err.status===413)return res.status(413).json({error:'Файл слишком большой (максимум 1,5 МБ)'});console.error(err.message);res.status(500).json({error:'Server error'});});
 
@@ -841,6 +853,40 @@ const initialCityCatalog=[
     "enabled": true
   }
 ];
+// Exact Commons file titles, selected individually by landmark.
+const landmarkPhotoFiles=[
+  "Новгородский кремль - panoramio.jpg",
+  "Великий Новгород, Софийский собор сверху.jpg",
+  "Novgorod millennium 4.jpg",
+  "Vladychnaya palata.jpg",
+  "Fine arts museum VNovgorod.jpg",
+  "Trade Arcades at Yaroslav's Court2.jpg",
+  "Nikolsky Cathedral.jpg",
+  "Новгород, церковь Параскевы Пятницы 1.jpg",
+  "VNovgorod TransfigurationChurchIlyinaStreet VN98.jpg",
+  "Знаменский собор в Великом Новгороде.jpg",
+  "Белая (Алексеевская) башня.jpg",
+  "Monument Pobedy VN.jpg",
+  "Kremliovskiy Park in Velikiy Novgorod (01).jpg",
+  "Пешеходный мост (Великий Новгород).jpg",
+  "VNovgorod AntonievMon Cathedral VN152.jpg",
+  "Chapel and houses - Vitoslavlitsy.jpg",
+  "Novgorod - View on Yuriev Monastery from Volkhov 01.jpg",
+  "Riurikovo Gorodishche.jpg",
+  "Nereditsa.jpg",
+  "Перынский скит.jpg",
+  "Nowgorod, pomnik Rachmaninow z golębiami.jpg",
+  "VNovogorod ChurchInKozhevniki VN180.jpg",
+  "Путевой дворец 5.jpg",
+  "Новгородский Кремль, Присутственные места.jpg"
+];
+function commonsPhoto(file){
+ const filename=file.replace(/ /g,'_').normalize('NFC');
+ const hash=crypto.createHash('md5').update(filename).digest('hex');
+ const encoded=encodeURIComponent(filename);
+ const base='https://upload.wikimedia.org/wikipedia/commons/thumb/'+hash[0]+'/'+hash.slice(0,2)+'/'+encoded+'/';
+ return {url:base+'960px-'+encoded,thumbUrl:base+'330px-'+encoded,creditUrl:'https://commons.wikimedia.org/wiki/File:'+encoded};
+}
 async function seedCityCatalog(){
  const now=new Date();
  await WorldObject.bulkWrite(initialCityCatalog.map(({_id,...item})=>({
@@ -850,6 +896,11 @@ async function seedCityCatalog(){
  await WorldObject.updateMany({_id:{$in:[1,2,3,4,5,6].map(i=>new mongoose.Types.ObjectId('67000000000000000000000'+i))}},{$set:{demo:true}});
  // Retire old fictional history, tourism, AI and event placeholders, if present.
  await WorldObject.updateMany({_id:{$in:[3,4,5,6].map(i=>new mongoose.Types.ObjectId('67000000000000000000000'+i))},description:/демонстрац/i},{$set:{enabled:false}});
+ // Fill photos only for the original landmark IDs. Preserve custom photos and explicit removals.
+ await WorldObject.bulkWrite(landmarkPhotoFiles.map((file,i)=>({updateOne:{
+  filter:{_id:new mongoose.Types.ObjectId(initialCityCatalog[i]._id),'photo.url':{$exists:false}},
+  update:{$set:{photo:commonsPhoto(file)}},upsert:false,timestamps:false
+ }})));
  console.log('Initial city catalog checked: '+initialCityCatalog.length);
 }
 async function start(){
