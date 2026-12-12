@@ -164,6 +164,72 @@ app.get('/api/people',auth,route(async(req,res)=>{
  .select('name avatar avatarPhoto bio location lastSeenAt showActivity').sort({'location.updatedAt':-1}).limit(200).lean();
  res.json(users.map(user=>({id:String(user._id),name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,lat:user.location.publicLat,lon:user.location.publicLon,locationAt:user.location.updatedAt,lastSeenAt:user.showActivity?user.lastSeenAt:null,online:user.showActivity?now-new Date(user.lastSeenAt).getTime()<90000:null,stale:now-new Date(user.location.updatedAt).getTime()>1800000})));
 }));
+// OSM catalog is a separate ODbL dataset, not the curated GEO AR world.
+const poiSchema=new mongoose.Schema({
+ _id:String, title:String, category:String, subtype:String, lat:Number,lon:Number,
+ address:String,website:String,phone:String,hours:String,updatedAt:Date
+},{versionKey:false});
+poiSchema.index({lat:1,lon:1});
+const CityPoi=mongoose.model('CityPoi',poiSchema,'osm_city_pois');
+const PoiImport=mongoose.model('PoiImport',new mongoose.Schema({_id:String,completedAt:Date,count:Number},{versionKey:false}),'osm_import_state');
+// Pilot bounding box: city and nearby southern sights; not an administrative boundary.
+const CITY_BBOX=[58.45,31.14,58.60,31.40];
+const POI_AMENITIES='cafe|restaurant|fast_food|bar|pub|ice_cream|food_court|pharmacy|clinic|hospital|dentist|doctors|bank|atm|post_office|university|college|school|kindergarten|library|cinema|theatre|arts_centre|community_centre|marketplace|fuel|parking|bus_station|bicycle_rental|car_rental|police|fire_station|townhall|place_of_worship|toilets|charging_station|veterinary|social_facility';
+function osmPoi(e){
+ const t=e.tags||{},lat=e.lat??e.center?.lat,lon=e.lon??e.center?.lon;
+ if(!['node','way','relation'].includes(e.type)||!Number.isSafeInteger(e.id)||!Number.isFinite(lat)||!Number.isFinite(lon)||lat<CITY_BBOX[0]||lat>CITY_BBOX[2]||lon<CITY_BBOX[1]||lon>CITY_BBOX[3])return null;
+ const clean=(v,n=250)=>typeof v==='string'?v.trim().slice(0,n):'';
+ let category='',subtype='';
+ if(t.highway==='bus_stop'||t.public_transport==='platform'||t.railway==='station'||t.railway==='halt'||t.amenity==='bus_station'){category='transport';subtype=t.highway==='bus_stop'?'bus_stop':t.railway||t.amenity||'platform';}
+ else if(t.shop&&t.shop!=='vacant'&&t.shop!=='no'){category='shop';subtype=t.shop;}
+ else if(/^(cafe|restaurant|fast_food|bar|pub|ice_cream|food_court)$/.test(t.amenity||'')){category='food';subtype=t.amenity;}
+ else if(/^(pharmacy|clinic|hospital|dentist|doctors|veterinary)$/.test(t.amenity||'')||t.healthcare){category='health';subtype=t.amenity||t.healthcare;}
+ else if(/^(university|college|school|kindergarten|library)$/.test(t.amenity||'')){category='education';subtype=t.amenity;}
+ else if(t.tourism&&t.tourism!=='no'){category='tourism';subtype=t.tourism;}
+ else if(t.historic&&t.historic!=='no'){category='history';subtype=t.historic;}
+ else if(t.leisure&&t.leisure!=='no'){category='leisure';subtype=t.leisure;}
+ else if(/^(bank|atm)$/.test(t.amenity||'')){category='finance';subtype=t.amenity;}
+ else if(t.amenity){category='service';subtype=t.amenity;}
+ else if(t.office||t.craft){category='service';subtype=t.office||t.craft;}
+ if(!category)return null;
+ const labels={bus_stop:'Остановка',platform:'Остановка',station:'Станция',halt:'Платформа',bus_station:'Автовокзал',cafe:'Кафе',restaurant:'Ресторан',fast_food:'Быстрое питание',pharmacy:'Аптека',supermarket:'Супермаркет',convenience:'Продукты',mall:'Торговый центр',parking:'Парковка',atm:'Банкомат',bank:'Банк',school:'Школа',kindergarten:'Детский сад',university:'Университет',park:'Парк',playground:'Детская площадка',toilets:'Туалет',fuel:'АЗС',hotel:'Гостиница',museum:'Музей'};
+ const generic={transport:'Транспорт',shop:'Магазин',food:'Общепит',health:'Медицина',education:'Образование',tourism:'Туризм',history:'Историческое место',leisure:'Досуг',finance:'Финансы',service:'Услуги'};
+ const title=clean(t['name:ru']||t.name||t.brand||t.operator||labels[subtype]||generic[category],160);
+ const address=[clean(t['addr:street']),clean(t['addr:housenumber'])].filter(Boolean).join(', ');
+ const website=clean(t['contact:website']||t.website,500);
+ return {_id:e.type+'/'+e.id,title,category,subtype:clean(subtype,80),lat,lon,address,website:/^https?:\/\//i.test(website)?website:'',phone:clean(t['contact:phone']||t.phone,100),hours:clean(t.opening_hours,250)};
+}
+let poiImportRunning=false;
+async function refreshCityPoi(){
+ if(poiImportRunning)return;
+ poiImportRunning=true;
+ try{
+ const state=await PoiImport.findById('novgorod').lean();
+ if(state?.completedAt&&Date.now()-new Date(state.completedAt).getTime()<7*86400000&&state.count>0)return;
+ const box=CITY_BBOX.join(',');
+ const query='[out:json][timeout:60];(nwr["shop"]('+box+');nwr["amenity"~"^('+POI_AMENITIES+')$"]('+box+');nwr["tourism"]('+box+');nwr["historic"]('+box+');nwr["leisure"~"^(park|garden|sports_centre|fitness_centre|stadium|playground|swimming_pool|pitch|ice_rink)$"]('+box+');nwr["highway"="bus_stop"]('+box+');nwr["public_transport"="platform"]('+box+');nwr["railway"~"^(station|halt)$"]('+box+');nwr["office"~"^(company|estate_agent|insurance|travel_agent|government)$"]('+box+');nwr["craft"]('+box+'););out center;';
+ const response=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','User-Agent':'GEOAR/0.20 (https://cityai.site)'},body:new URLSearchParams({data:query}),signal:AbortSignal.timeout(85000)});
+ if(!response.ok)throw Error('Overpass HTTP '+response.status);
+ const payload=await response.json();
+ if(payload.remark||!Array.isArray(payload.elements))throw Error('Incomplete Overpass response');
+ const rows=new Map();
+ for(const e of payload.elements){const p=osmPoi(e);if(p)rows.set(p._id,p);}
+ if(rows.size<100||rows.size>30000)throw Error('Unexpected catalog size '+rows.size);
+ const now=new Date(),list=[...rows.values()];
+ for(let i=0;i<list.length;i+=400)await CityPoi.bulkWrite(list.slice(i,i+400).map(({_id,...item})=>({updateOne:{filter:{_id},update:{$set:{...item,updatedAt:now}},upsert:true}})),{ordered:false});
+ await CityPoi.deleteMany({updatedAt:{$lt:now}});
+ await PoiImport.findByIdAndUpdate('novgorod',{$set:{completedAt:now,count:list.length}},{upsert:true});
+ console.log('OSM city catalog imported: '+list.length);
+ }catch(e){console.warn('OSM import deferred: '+e.message);}
+ finally{poiImportRunning=false;}
+}
+app.get('/api/places',route(async(req,res)=>{
+ const state=await PoiImport.findById('novgorod').lean();
+ if(!state?.completedAt)return res.json({ready:false,places:[],count:0,bbox:CITY_BBOX,source:'OpenStreetMap'});
+ const places=await CityPoi.find({}).select('-updatedAt').limit(30000).lean();
+ res.set('Cache-Control','public, max-age=300');
+ res.json({ready:true,places,count:places.length,bbox:CITY_BBOX,updatedAt:state.completedAt,source:'OpenStreetMap',license:'ODbL-1.0'});
+}));
 app.get('/api/objects',route(async(req,res)=>{
  const now=new Date();
  const objects=await WorldObject.find({enabled:true,$and:[{$or:[{activeFrom:null},{activeFrom:{$lte:now}}]},{$or:[{activeTo:null},{activeTo:{$gte:now}}]}]}).limit(500).lean();
@@ -258,7 +324,7 @@ app.put('/api/admin/objects/:id',route(async(req,res)=>{
 }));
 app.get('/api/health',(req,res)=>{
  const ready=mongoose.connection.readyState===1;
- res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.5.0',revision:REVISION,database:ready?'connected':'disconnected'});
+ res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.6.0',revision:REVISION,database:ready?'connected':'disconnected'});
 });
 app.use((err,req,res,next)=>{if(err.status===400)return res.status(400).json({error:err.message});if(err.status===413)return res.status(413).json({error:'Файл слишком большой (максимум 1,5 МБ)'});console.error(err.message);res.status(500).json({error:'Server error'});});
 
@@ -942,6 +1008,11 @@ async function start(){
  await Promise.all([User.init(),WorldObject.init()]);
  await seedCityCatalog();
  console.log('MongoDB connected');
- server.listen(PORT,'127.0.0.1',()=>console.log('GEO AR running on port '+PORT));
+ server.listen(PORT,'127.0.0.1',()=>{
+  console.log('GEO AR running on port '+PORT);
+  // Never block health/deployment on an external data service.
+  setTimeout(refreshCityPoi,5000).unref();
+  setInterval(refreshCityPoi,6*3600000).unref();
+ });
 }
 start().catch(err=>{console.error(err.message);process.exit(1);});
