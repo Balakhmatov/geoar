@@ -6,6 +6,9 @@ const jwt = require('jsonwebtoken');
 const helmet = require('helmet');
 const { rateLimit } = require('express-rate-limit');
 const http = require('http');
+const crypto = require('crypto');
+const fs = require('fs/promises');
+const path = require('path');
 const { Server } = require('socket.io');
 
 const app = express();
@@ -156,11 +159,87 @@ app.get('/api/objects',route(async(req,res)=>{
  const objects=await WorldObject.find({enabled:true,$and:[{$or:[{activeFrom:null},{activeFrom:{$lte:now}}]},{$or:[{activeTo:null},{activeTo:{$gte:now}}]}]}).limit(500).lean();
  res.json(objects);
 }));
+// Separate admin credential; never expose or reuse the JWT signing secret.
+const adminKey=process.env.GEOAR_ADMIN_KEY||crypto.createHmac('sha256',SECRET).update('geoar-admin-v1').digest('hex');
+const adminLimit=rateLimit({windowMs:60000,limit:40,standardHeaders:true,legacyHeaders:false});
+function adminAuth(req,res,next){
+ const supplied=req.get('X-Geoar-Admin')||'';
+ const hash=v=>crypto.createHash('sha256').update(v).digest();
+ if(!crypto.timingSafeEqual(hash(supplied),hash(adminKey)))return res.status(401).json({error:'Неверный ключ администратора'});
+ res.set('Cache-Control','no-store');next();
+}
+app.use('/api/admin',adminLimit,adminAuth);
+const assetDir=path.join(__dirname,'world-assets');
+function assetType(buf){
+ if(buf.length>=24&&buf.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))&&buf.toString('ascii',12,16)==='IHDR'){
+ const w=buf.readUInt32BE(16),h=buf.readUInt32BE(20);if(w>0&&h>0&&w<=4096&&h<=4096)return 'png';
+ }
+ if(buf.length>=4&&buf[0]===255&&buf[1]===216&&buf[2]===255&&buf[buf.length-2]===255&&buf[buf.length-1]===217)return 'jpg';
+ if(buf.length>=16&&buf.toString('ascii',0,4)==='RIFF'&&buf.toString('ascii',8,12)==='WEBP'&&buf.readUInt32LE(4)+8===buf.length)return 'webp';
+ if(buf.length>=20&&buf.toString('ascii',0,4)==='glTF'&&buf.readUInt32LE(4)===2&&buf.readUInt32LE(8)===buf.length)return 'glb';
+ return null;
+}
+app.post('/api/admin/assets',express.raw({type:'application/octet-stream',limit:'1500kb'}),route(async(req,res)=>{
+ if(!Buffer.isBuffer(req.body))return res.status(400).json({error:'Нужен файл'});
+ const ext=assetType(req.body);
+ if(!ext)return res.status(400).json({error:'Допустимы PNG, JPEG, WebP и GLB 2.0'});
+ const name=crypto.createHash('sha256').update(req.body).digest('hex')+'.'+ext;
+ await fs.mkdir(assetDir,{recursive:true,mode:0o750});
+ // Content-addressed files; no user-controlled filesystem paths.
+ await fs.writeFile(path.join(assetDir,name),req.body,{flag:'wx',mode:0o640}).catch(e=>{if(e.code!=='EEXIST')throw e;});
+ res.status(201).json({url:'/api/assets/'+name,format:ext});
+}));
+app.get('/api/assets/:name',(req,res,next)=>{
+ const name=req.params.name;
+ if(!/^[a-f0-9]{64}\.(png|jpg|webp|glb)$/.test(name))return res.sendStatus(404);
+ const ext=name.split('.').pop();
+ res.set('Content-Type',({png:'image/png',jpg:'image/jpeg',webp:'image/webp',glb:'model/gltf-binary'})[ext]);
+ res.set('Cache-Control','public, max-age=86400, immutable');
+ res.set('X-Content-Type-Options','nosniff');
+ res.sendFile(name,{root:assetDir,dotfiles:'deny'},err=>{if(err&&!res.headersSent)res.sendStatus(err.status===404?404:500);});
+});
+function validateWorld(body){
+ const fail=msg=>{throw Object.assign(Error(msg),{status:400});};
+ if(!body||typeof body!=='object'||Array.isArray(body))fail('Неверные данные');
+ const str=(v,max,label,required=false)=>{if(v===undefined&&!required)return '';if(typeof v!=='string'||v.length>max||required&&!v.trim())fail('Проверь поле: '+label);return v.trim();};
+ const num=(v,min,max,label)=>{if(typeof v!=='number'||!Number.isFinite(v)||v<min||v>max)fail('Проверь поле: '+label);return v;};
+ const en=(v,values,label)=>{if(!values.includes(v))fail('Проверь поле: '+label);return v;};
+ const type=en(body.type,['bonus','tourism','history','business','ai_character','event'],'категория');
+ const sourceUrl=str(body.sourceUrl,500,'источник');if(sourceUrl&&!/^https:\/\//i.test(sourceUrl))fail('Источник должен начинаться с https://');
+ const assetUrl=str(body.ar?.assetUrl,200,'файл');
+ if(assetUrl&&!/^\/api\/assets\/[a-f0-9]{64}\.(png|jpg|webp|glb)$/.test(assetUrl))fail('Загрузи файл через редактор');
+ const mode=en(body.ar?.mode,['bubble','hologram','model3d','image','character'],'AR');
+ if(assetUrl&&(mode==='model3d')!==assetUrl.endsWith('.glb'))fail('Формат файла не соответствует AR-режиму');
+ const rewardType=en(body.reward?.type,['none','points','coupon','collectible'],'награда');
+ const amount=num(body.reward?.amount,0,1000000,'баллы');if(!Number.isInteger(amount))fail('Награда должна быть целым числом');
+ if(typeof body.enabled!=='boolean'||typeof body.demo!=='boolean')fail('Проверь видимость');
+ return {type,title:str(body.title,100,'название',true),description:str(body.description,3000,'описание'),sourceUrl,
+ lat:num(body.lat,-85,85,'широта'),lon:num(body.lon,-180,180,'долгота'),height:num(body.height,-20,100,'высота'),
+ visibilityRadius:num(body.visibilityRadius,10,1000,'радиус видимости'),interactionRadius:num(body.interactionRadius,1,1000,'радиус действия'),
+ mapIcon:str(body.mapIcon,16,'иконка'),ar:{mode,assetUrl,scale:num(body.ar?.scale,.1,10,'масштаб')},
+ reward:{type:rewardType,amount:rewardType==='none'?0:amount},enabled:body.enabled,demo:body.demo};
+}
+app.get('/api/admin/objects',route(async(req,res)=>{
+ res.json(await WorldObject.find({}).sort({title:1}).limit(1000).lean());
+}));
+app.post('/api/admin/objects',route(async(req,res)=>{
+ const data=validateWorld(req.body);
+ if(data.ar.assetUrl)await fs.access(path.join(assetDir,path.basename(data.ar.assetUrl))).catch(()=>{throw Object.assign(Error('Файл не найден'),{status:400});});
+ const item=await WorldObject.create(data);notifyMap();res.status(201).json(item);
+}));
+app.put('/api/admin/objects/:id',route(async(req,res)=>{
+ if(!mongoose.isValidObjectId(req.params.id))return res.status(400).json({error:'Неверный ID'});
+ const data=validateWorld(req.body);
+ if(data.ar.assetUrl)await fs.access(path.join(assetDir,path.basename(data.ar.assetUrl))).catch(()=>{throw Object.assign(Error('Файл не найден'),{status:400});});
+ const item=await WorldObject.findByIdAndUpdate(req.params.id,{$set:data},{new:true,runValidators:true});
+ if(!item)return res.status(404).json({error:'Объект не найден'});
+ notifyMap();res.json(item);
+}));
 app.get('/api/health',(req,res)=>{
  const ready=mongoose.connection.readyState===1;
- res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.2.0',revision:REVISION,database:ready?'connected':'disconnected'});
+ res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.3.0',revision:REVISION,database:ready?'connected':'disconnected'});
 });
-app.use((err,req,res,next)=>{console.error(err.message);res.status(500).json({error:'Server error'});});
+app.use((err,req,res,next)=>{if(err.status===400)return res.status(400).json({error:err.message});if(err.status===413)return res.status(413).json({error:'Файл слишком большой (максимум 1,5 МБ)'});console.error(err.message);res.status(500).json({error:'Server error'});});
 
 // Initial city catalog. Stable IDs make this insert-only and safe on restart.
 // Geographic points are public landmarks; AR elevations/radii are initial estimates.
