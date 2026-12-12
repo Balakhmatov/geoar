@@ -139,7 +139,7 @@
 #mapHome .cardClose{z-index:2;background:#fffffff2;box-shadow:0 2px 9px #1e3b2b20}
 #mapHome .headerActions{display:flex;align-items:center;gap:7px}
 #mapHome .profileAvatar{width:42px;height:42px;border-radius:50%;background:#dfede3;color:#274737;display:grid;place-items:center;overflow:hidden;font-weight:800;border:2px solid #fff;box-shadow:0 2px 6px #20352c24}
-#mapHome .selfPin{position:relative;width:52px;height:52px;display:grid;place-items:center}
+#mapHome .selfPin{position:absolute;width:52px;height:52px;display:grid;place-items:center}
 #mapHome .selfAvatar{width:48px;height:48px;background:#4279e8;border:3px solid white;border-radius:50%;display:grid;place-items:center;color:white;box-shadow:0 0 0 5px #4279e837,0 4px 12px #19334d55;font-weight:800;font-size:19px;overflow:hidden}
 #mapHome .selfSpeed{position:absolute;top:51px;left:50%;transform:translateX(-50%);white-space:nowrap;background:#2256b9;color:white;font-size:11px;padding:4px 8px;border-radius:10px;font-weight:750;box-shadow:0 2px 7px #18376638}
 #mapHome #locateMe[aria-pressed=true]{background:#e1ecff;color:#2256b9}
@@ -850,7 +850,7 @@ function updateMapPosition(p){
  meMarker=new maplibregl.Marker({element:el,anchor:'center'}).setLngLat(q).addTo(cityMap);refreshMyAvatar();
  }else meMarker.setLngLat(q);
  const speedEl=meMarker.getElement().querySelector('.selfSpeed');speedEl.hidden=speed===null;speedEl.textContent=speed===null?'':Math.round(speed*3.6)+' км/ч';
- const prev=mapGps.trail[mapGps.trail.length-1];if(accuracy<=45&&(!prev||mapGpsDistance(prev.q,q)>=Math.max(6,accuracy*.45)))mapGps.trail.push({q,t:now});
+ const prev=mapGps.trail[mapGps.trail.length-1];if(prev&&now-prev.t>30000)mapGps.trail=[];if(accuracy<=45&&(!prev||mapGpsDistance(prev.q,q)>=Math.max(6,accuracy*.45)))mapGps.trail.push({q,t:now});
  mapGps.trail=mapGps.trail.filter(t=>now-t.t<120000).slice(-80);drawMapTrail();
  if(!mapGps.fix)cityMap.flyTo({center:q,zoom:16});else if(mapGps.follow)cityMap.easeTo({center:q,duration:450});
  mapGps.fix={q,t:now,accuracy};mapLocationBusy=false;
@@ -858,7 +858,7 @@ function updateMapPosition(p){
  if(myUser?.visibility==='public'&&sessionToken&&Date.now()-mapGps.lastPublish>15000&&accuracy<=500){mapGps.lastPublish=Date.now();profileRequest('/api/location','PUT',{lat:q[1],lon:q[0],accuracy}).catch(()=>{});}
 }
 function startMapTracking(){
- if(!cityMap||!navigator.geolocation){mapNotice('Геолокация пока недоступна');return;}
+ if(!cityMap||!mapMarkersReady||!navigator.geolocation){mapNotice('Геолокация пока недоступна');return;}
  mapGps.follow=true;$('locateMe').setAttribute('aria-pressed','true');
  if(mapGps.watch!==null){if(mapGps.fix)cityMap.easeTo({center:mapGps.fix.q,zoom:Math.max(cityMap.getZoom(),16)});return;}
  mapLocationBusy=true;mapNotice('Определяем твоё местоположение…');
@@ -867,7 +867,7 @@ function startMapTracking(){
 }
 $('locateMe').onclick=()=>{if(mapGps.follow&&mapGps.watch!==null){stopMapTracking();mapGps.trail=[];drawMapTrail();if(meMarker){meMarker.remove();meMarker=null;}mapGps.fix=null;mapNotice(mapDefaultNotice());}else startMapTracking();};
 document.addEventListener('visibilitychange',()=>{if(document.hidden){stopMapTracking();mapGps.trail=[];drawMapTrail();if(meMarker){meMarker.remove();meMarker=null;}mapGps.fix=null;}});
-function addWorldMarker(o){const el=document.createElement('button');el.className='worldMarker'+(o.kind==='ai'?' ai':o.type?' '+o.type:'');el.type='button';if(o.kind==='people'){el.classList.add('person');if(o.friend)el.classList.add('friend');const face=document.createElement('span');face.className='personFace';face.style.setProperty('--avatar',o.avatar);putAvatar(face,o.photoAvatar||'',o.title);const dot=document.createElement('span');dot.className='personStatus';face.append(dot);const name=document.createElement('span');name.className='personName';name.textContent=o.title;el.append(face,name);}else {el.textContent=o.icon;if(o.photo){el.classList.add('photoPin');const img=document.createElement('img');img.className='pinPhoto';img.alt='';img.decoding='async';img.referrerPolicy='no-referrer';img.onerror=()=>{img.remove();el.classList.remove('photoPin');};img.src=o.photo.thumbUrl;el.append(img);}}el.setAttribute('aria-label',o.title);el.setAttribute('aria-pressed','false');el.onclick=e=>{e.stopPropagation();if(adminPicking){finishAdminPick({lng:o.coords[0],lat:o.coords[1]});return;}selectCityObject(o);};const marker=new maplibregl.Marker({element:el,anchor:'center'}).setLngLat(o.coords).addTo(cityMap);worldMarkers.push({o,el,marker});}
+function addWorldMarker(o){const el=document.createElement('button');el.className='worldMarker'+(o.kind==='ai'?' ai':o.type?' '+o.type:'');el.type='button';if(o.kind==='people'){el.classList.add('person');if(o.friend)el.classList.add('friend');const face=document.createElement('span');face.className='personFace';face.style.setProperty('--avatar',o.avatar);putAvatar(face,o.photoAvatar||'',o.title);const dot=document.createElement('span');dot.className='personStatus';face.append(dot);const name=document.createElement('span');name.className='personName';name.textContent=o.title;el.append(face,name);}else {el.textContent=o.icon;if(o.photo){el.classList.add('photoPin');const img=document.createElement('img');img.className='pinPhoto';img.alt='';img.decoding='async';img.referrerPolicy='no-referrer';img.onerror=()=>{if(img.getAttribute('src')!==o.photo.url){img.src=o.photo.url;return;}img.remove();el.classList.remove('photoPin');};img.src=o.photo.thumbUrl;el.append(img);}}el.setAttribute('aria-label',o.title);el.setAttribute('aria-pressed','false');el.onclick=e=>{e.stopPropagation();if(adminPicking){finishAdminPick({lng:o.coords[0],lat:o.coords[1]});return;}selectCityObject(o);};const marker=new maplibregl.Marker({element:el,anchor:'center'}).setLngLat(o.coords).addTo(cityMap);worldMarkers.push({o,el,marker});}
 
 function syncWorldMarkers(){
  if(!cityMap||mapLeaving||!mapMarkersReady)return;
@@ -1004,7 +1004,7 @@ function refreshMyAvatar(){const photo=myUser?myUser.avatarPhoto:guestPhoto,name
 function showCardPhoto(o){
  const image=$('mapCardPhoto'),credit=$('mapCardCredit');image.hidden=true;image.removeAttribute('src');credit.hidden=true;credit.removeAttribute('href');
  const photo=o.kind==='people'?(validAvatar(o.photoAvatar)?o.photoAvatar:''):o.photo?.url;
- if(!photo)return;image.classList.toggle('personPhoto',o.kind==='people');image.alt=o.title;image.referrerPolicy='no-referrer';image.onerror=()=>{image.hidden=true;credit.hidden=true;};image.hidden=false;image.src=photo;
+ if(!photo)return;image.classList.toggle('personPhoto',o.kind==='people');image.alt=o.title;image.referrerPolicy='no-referrer';image.onerror=()=>{if(o.photo?.thumbUrl&&image.getAttribute('src')!==o.photo.thumbUrl){image.src=o.photo.thumbUrl;return;}image.hidden=true;credit.hidden=true;};image.hidden=false;image.src=photo;
  if(o.photo?.creditUrl){credit.href=o.photo.creditUrl;credit.hidden=false;}
 }
 async function profileRequest(url,method='GET',body){
