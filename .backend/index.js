@@ -51,6 +51,7 @@ const objectSchema=new mongoose.Schema({
  visibilityRadius:{type:Number,default:300},
  interactionRadius:{type:Number,default:25},
  mapIcon:String,
+ osmRef:String,
  priority:{type:Number,min:1,max:100},
  minZoom:{type:Number,min:3,max:20},
  ar:{mode:{type:String,enum:['bubble','hologram','model3d','image','character'],default:'bubble'},assetUrl:String,scale:{type:Number,default:1}},
@@ -295,10 +296,12 @@ function validateWorld(body){
  const rewardType=en(body.reward?.type,['none','points','coupon','collectible'],'награда');
  const amount=num(body.reward?.amount,0,1000000,'баллы');if(!Number.isInteger(amount))fail('Награда должна быть целым числом');
  if(typeof body.enabled!=='boolean'||typeof body.demo!=='boolean')fail('Проверь видимость');
+ const osmLink={};
+ if(body.osmRef!==undefined){const ref=str(body.osmRef,60,'OSM ID');if(ref&&!/^(node|way|relation)\/[0-9]+$/.test(ref))fail('Неверный OSM ID');osmLink.osmRef=ref;}
  const rank={};
  if(body.priority!==undefined){rank.priority=num(body.priority,1,100,'приоритет');if(!Number.isInteger(rank.priority))fail('Приоритет должен быть целым числом');}
  if(body.minZoom!==undefined)rank.minZoom=num(body.minZoom,3,20,'минимальный масштаб');
- return {...rank,...(photoUrl===undefined?{}:{photo:{url:photoUrl,thumbUrl:photoUrl,creditUrl:''}}),type,title:str(body.title,100,'название',true),description:str(body.description,3000,'описание'),sourceUrl,
+ return {...osmLink,...rank,...(photoUrl===undefined?{}:{photo:{url:photoUrl,thumbUrl:photoUrl,creditUrl:''}}),type,title:str(body.title,100,'название',true),description:str(body.description,3000,'описание'),sourceUrl,
  lat:num(body.lat,-85,85,'широта'),lon:num(body.lon,-180,180,'долгота'),height:num(body.height,-20,100,'высота'),
  visibilityRadius:num(body.visibilityRadius,10,1000,'радиус видимости'),interactionRadius:num(body.interactionRadius,1,1000,'радиус действия'),
  mapIcon:str(body.mapIcon,16,'иконка'),ar:{mode,assetUrl,scale:num(body.ar?.scale,.1,10,'масштаб')},
@@ -311,6 +314,7 @@ app.post('/api/admin/objects',route(async(req,res)=>{
  const data=validateWorld(req.body);
  if(data.ar.assetUrl)await fs.access(path.join(assetDir,path.basename(data.ar.assetUrl))).catch(()=>{throw Object.assign(Error('Файл не найден'),{status:400});});
  if(data.photo?.url)await fs.access(path.join(assetDir,path.basename(data.photo.url))).catch(()=>{throw Object.assign(Error('Фото не найдено'),{status:400});});
+ if(data.osmRef&&await WorldObject.exists({osmRef:data.osmRef}))return res.status(409).json({error:'Место уже активировано в GEO AR'});
  const item=await WorldObject.create({...defaultMapRank(data.type,data.demo),...data});notifyMap();res.status(201).json(item);
 }));
 app.put('/api/admin/objects/:id',route(async(req,res)=>{
