@@ -51,6 +51,8 @@ const objectSchema=new mongoose.Schema({
  visibilityRadius:{type:Number,default:300},
  interactionRadius:{type:Number,default:25},
  mapIcon:String,
+ priority:{type:Number,min:1,max:100},
+ minZoom:{type:Number,min:3,max:20},
  ar:{mode:{type:String,enum:['bubble','hologram','model3d','image','character'],default:'bubble'},assetUrl:String,scale:{type:Number,default:1}},
  reward:{type:{type:String,enum:['none','points','coupon','collectible'],default:'none'},amount:{type:Number,default:0}},
  activeFrom:Date,activeTo:Date,enabled:{type:Boolean,default:true}
@@ -206,6 +208,10 @@ app.get('/api/assets/:name',(req,res,next)=>{
  res.set('X-Content-Type-Options','nosniff');
  res.sendFile(name,{root:assetDir,dotfiles:'deny'},err=>{if(err&&!res.headersSent)res.sendStatus(err.status===404?404:500);});
 });
+function defaultMapRank(type,demo=false){
+ if(demo)return {priority:20,minZoom:15};
+ return ({history:{priority:55,minZoom:14},tourism:{priority:60,minZoom:14},business:{priority:40,minZoom:15},bonus:{priority:55,minZoom:14.5},event:{priority:65,minZoom:14},ai_character:{priority:50,minZoom:14.5}})[type]||{priority:40,minZoom:15};
+}
 function validateWorld(body){
  const fail=msg=>{throw Object.assign(Error(msg),{status:400});};
  if(!body||typeof body!=='object'||Array.isArray(body))fail('Неверные данные');
@@ -223,7 +229,10 @@ function validateWorld(body){
  const rewardType=en(body.reward?.type,['none','points','coupon','collectible'],'награда');
  const amount=num(body.reward?.amount,0,1000000,'баллы');if(!Number.isInteger(amount))fail('Награда должна быть целым числом');
  if(typeof body.enabled!=='boolean'||typeof body.demo!=='boolean')fail('Проверь видимость');
- return {...(photoUrl===undefined?{}:{photo:{url:photoUrl,thumbUrl:photoUrl,creditUrl:''}}),type,title:str(body.title,100,'название',true),description:str(body.description,3000,'описание'),sourceUrl,
+ const rank={};
+ if(body.priority!==undefined){rank.priority=num(body.priority,1,100,'приоритет');if(!Number.isInteger(rank.priority))fail('Приоритет должен быть целым числом');}
+ if(body.minZoom!==undefined)rank.minZoom=num(body.minZoom,3,20,'минимальный масштаб');
+ return {...rank,...(photoUrl===undefined?{}:{photo:{url:photoUrl,thumbUrl:photoUrl,creditUrl:''}}),type,title:str(body.title,100,'название',true),description:str(body.description,3000,'описание'),sourceUrl,
  lat:num(body.lat,-85,85,'широта'),lon:num(body.lon,-180,180,'долгота'),height:num(body.height,-20,100,'высота'),
  visibilityRadius:num(body.visibilityRadius,10,1000,'радиус видимости'),interactionRadius:num(body.interactionRadius,1,1000,'радиус действия'),
  mapIcon:str(body.mapIcon,16,'иконка'),ar:{mode,assetUrl,scale:num(body.ar?.scale,.1,10,'масштаб')},
@@ -236,7 +245,7 @@ app.post('/api/admin/objects',route(async(req,res)=>{
  const data=validateWorld(req.body);
  if(data.ar.assetUrl)await fs.access(path.join(assetDir,path.basename(data.ar.assetUrl))).catch(()=>{throw Object.assign(Error('Файл не найден'),{status:400});});
  if(data.photo?.url)await fs.access(path.join(assetDir,path.basename(data.photo.url))).catch(()=>{throw Object.assign(Error('Фото не найдено'),{status:400});});
- const item=await WorldObject.create(data);notifyMap();res.status(201).json(item);
+ const item=await WorldObject.create({...defaultMapRank(data.type,data.demo),...data});notifyMap();res.status(201).json(item);
 }));
 app.put('/api/admin/objects/:id',route(async(req,res)=>{
  if(!mongoose.isValidObjectId(req.params.id))return res.status(400).json({error:'Неверный ID'});
@@ -249,7 +258,7 @@ app.put('/api/admin/objects/:id',route(async(req,res)=>{
 }));
 app.get('/api/health',(req,res)=>{
  const ready=mongoose.connection.readyState===1;
- res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.4.0',revision:REVISION,database:ready?'connected':'disconnected'});
+ res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.5.0',revision:REVISION,database:ready?'connected':'disconnected'});
 });
 app.use((err,req,res,next)=>{if(err.status===400)return res.status(400).json({error:err.message});if(err.status===413)return res.status(413).json({error:'Файл слишком большой (максимум 1,5 МБ)'});console.error(err.message);res.status(500).json({error:'Server error'});});
 
@@ -887,6 +896,16 @@ function commonsPhoto(file){
  const base='https://upload.wikimedia.org/wikipedia/commons/thumb/'+hash[0]+'/'+hash.slice(0,2)+'/'+encoded+'/';
  return {url:base+'960px-'+encoded,thumbUrl:base+'330px-'+encoded,creditUrl:'https://commons.wikimedia.org/wiki/File:'+encoded};
 }
+// Editorial visibility tiers for the original 24 landmarks (catalog order).
+// Major destinations are visible city-wide; smaller monuments appear street by street.
+const landmarkMapRanks=[
+ [100,10.5],[96,12.8],[92,13.2],[68,14.7],
+ [65,14.2],[94,12],[82,14],[58,15],
+ [86,13.5],[76,14.2],[74,14],[85,13.2],
+ [80,13.5],[62,14.2],[84,13],[93,11.8],
+ [91,11.8],[90,12],[77,13.5],[73,13.5],
+ [56,15],[67,14.5],[59,15],[72,14.5]
+];
 async function seedCityCatalog(){
  const now=new Date();
  await WorldObject.bulkWrite(initialCityCatalog.map(({_id,...item})=>({
@@ -901,6 +920,21 @@ async function seedCityCatalog(){
   filter:{_id:new mongoose.Types.ObjectId(initialCityCatalog[i]._id),'photo.url':{$exists:false}},
   update:{$set:{photo:commonsPhoto(file)}},upsert:false,timestamps:false
  }})));
+ // Backfill each field independently, preserving all admin overrides.
+ const rankOps=[];
+ initialCityCatalog.forEach((item,i)=>{
+  const [priority,minZoom]=landmarkMapRanks[i]||[20,15];
+  for(const [field,value] of Object.entries({priority,minZoom})){
+   rankOps.push({updateOne:{filter:{_id:new mongoose.Types.ObjectId(item._id),[field]:{$exists:false}},update:{$set:{[field]:value}},timestamps:false}});
+  }
+ });
+ if(rankOps.length)await WorldObject.bulkWrite(rankOps);
+ for(const type of ['history','tourism','business','bonus','event','ai_character']){
+  for(const demo of [true,false]){
+   const rank=defaultMapRank(type,demo);
+   for(const [field,value] of Object.entries(rank))await WorldObject.updateMany({type,demo:demo?true:{$ne:true},[field]:{$exists:false}},{$set:{[field]:value}},{timestamps:false});
+  }
+ }
  console.log('Initial city catalog checked: '+initialCityCatalog.length);
 }
 async function start(){
