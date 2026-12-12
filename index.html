@@ -168,7 +168,7 @@
 <div id="profilePanel" hidden><button id="profileClose">×</button><h2>Мой профиль</h2><div id="profileFace" class="profileAvatar">Я</div>
 <label for="profileFile">Фото профиля</label><input id="profileFile" type="file" accept="image/*"><button id="profileRemovePhoto">Убрать фото</button>
 <div id="profileGuest"><p style="font-size:12px;color:#52675a">Аватар гостя хранится на этом устройстве. Войди, чтобы создать настоящий профиль.</p>
-<label for="profileLogin">Логин</label><input id="profileLogin" autocomplete="username" autocapitalize="off" placeholder="my_login"><label for="profileName">Имя (для регистрации)</label><input id="profileName" autocomplete="name" maxlength="50">
+<label for="profileLogin">Логин</label><input id="profileLogin" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="30" placeholder="Илья или ilya"><div style="font-size:11px;color:#52675a;margin-top:4px">3–30 символов: кириллица или латиница, цифры и _</div><label for="profileName">Имя (для регистрации)</label><input id="profileName" autocomplete="name" maxlength="50">
 <label for="profilePassword">Пароль</label><input id="profilePassword" type="password" autocomplete="current-password" placeholder="Минимум 8 символов"><div class="adminActions"><button id="profileSignIn" class="primary">Войти</button><button id="profileRegister">Регистрация</button></div></div>
 <div id="profileAccount" hidden><label for="profileEditName">Имя</label><input id="profileEditName" maxlength="50"><label><input id="profileShare" type="checkbox"> Показывать моё приблизительное местоположение другим пользователям</label><p style="font-size:12px;color:#52675a">Скорость и след видны только тебе. Передача позиции работает при открытой карте.</p><div class="adminActions"><button id="profileSave" class="primary">Сохранить</button><button id="profileLogout">Выйти</button></div></div><div id="profileMessage" role="status"></div></div>
 <div id="adminTools" hidden><button id="adminOpen">Редактор объектов</button><button id="adminNew" hidden>＋ Объект</button><button id="adminExit" hidden>Выйти</button><div id="adminPickHint" hidden>Нажми на нужную точку карты <button id="adminCancelPick">Отмена</button></div></div>
@@ -1227,7 +1227,7 @@ async function authProfile(register){
  await setProfile(data.user,data.token);$('profilePassword').value='';
  if(register&&validAvatar(guestPhoto)){myUser=await profileRequest('/api/me','PATCH',{avatarPhoto:guestPhoto});renderProfile();}
  profileMsg('Ты вошёл в аккаунт. Проверь видимость позиции.');
- }catch(e){profileMsg(e.message);}finally{profileBusy=false;}
+ }catch(e){profileMsg(({ 'Invalid registration data':'Проверь логин, имя и пароль. Если сервер ещё обновляется, попробуй логин латиницей.', 'Login already exists':'Этот логин уже занят', 'Invalid credentials':'Неверный логин или пароль' })[e.message]||e.message);}finally{profileBusy=false;}
 }
 $('profileSignIn').onclick=()=>authProfile(false);$('profileRegister').onclick=()=>authProfile(true);
 $('profileSave').onclick=async()=>{if(!myUser||profileBusy)return;profileBusy=true;try{myUser=await profileRequest('/api/me','PATCH',{name:$('profileEditName').value.trim(),visibility:$('profileShare').checked?'public':'private'});renderProfile();profileMsg('Профиль сохранён');mapGps.lastPublish=0;}catch(e){profileMsg(e.message);}finally{profileBusy=false;}};
