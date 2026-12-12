@@ -81,23 +81,27 @@ const authLimit=rateLimit({windowMs:15*60*1000,limit:30,standardHeaders:true,leg
 function profile(user){
  return {id:String(user._id),login:user.login,name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,visibility:user.visibility,showActivity:user.showActivity,lastSeenAt:user.lastSeenAt,location:user.location};
 }
+function normalizeLogin(value){return typeof value==='string'?value.trim().normalize('NFC').toLowerCase():'';}
+function validLogin(value){return /^(?:[a-z0-9_]{3,30}|[а-яё0-9_]{3,30})$/.test(value);}
 function validPassword(password){return typeof password==='string'&&password.length>=8&&Buffer.byteLength(password)<=72;}
 
 app.post('/api/auth/register',authLimit,route(async(req,res)=>{
  const body=req.body||{};
- const login=String(body.login||'').trim().toLowerCase(),name=String(body.name||'').trim();
- if(!/^[a-z0-9_]{3,30}$/.test(login)||!validPassword(body.password)||!name||name.length>50)return res.status(400).json({error:'Invalid registration data'});
+ const login=normalizeLogin(body.login),name=typeof body.name==='string'?body.name.trim():'';
+ if(!validLogin(login))return res.status(400).json({error:'Логин: от 3 до 30 символов, русские или латинские буквы (не смешивать), цифры и подчёркивание.'});
+ if(!validPassword(body.password))return res.status(400).json({error:'Пароль: минимум 8 символов, не более 72 байт.'});
+ if(!name||name.length>50)return res.status(400).json({error:'Укажи имя (до 50 символов).'});
  const passwordHash=await bcrypt.hash(body.password,12);
  try{
  const user=await User.create({login,name,passwordHash});
  res.status(201).json({token:tokenFor(user),user:profile(user)});
- }catch(e){if(e.code===11000)return res.status(409).json({error:'Login already exists'});throw e;}
+ }catch(e){if(e.code===11000)return res.status(409).json({error:'Этот логин уже занят'});throw e;}
 }));
 app.post('/api/auth/login',authLimit,route(async(req,res)=>{
- const body=req.body||{},login=String(body.login||'').trim().toLowerCase();
- if(!validPassword(body.password))return res.status(401).json({error:'Invalid credentials'});
+ const body=req.body||{},login=normalizeLogin(body.login);
+ if(!validPassword(body.password))return res.status(401).json({error:'Неверный логин или пароль'});
  const user=await User.findOne({login}).select('+passwordHash');
- if(!user||!(await bcrypt.compare(body.password,user.passwordHash)))return res.status(401).json({error:'Invalid credentials'});
+ if(!user||!(await bcrypt.compare(body.password,user.passwordHash)))return res.status(401).json({error:'Неверный логин или пароль'});
  user.lastSeenAt=new Date();await user.save();notifyMap();
  res.json({token:tokenFor(user),user:profile(user)});
 }));
@@ -328,7 +332,7 @@ app.put('/api/admin/objects/:id',route(async(req,res)=>{
 }));
 app.get('/api/health',(req,res)=>{
  const ready=mongoose.connection.readyState===1;
- res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.6.0',revision:REVISION,database:ready?'connected':'disconnected'});
+ res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.6.1',revision:REVISION,database:ready?'connected':'disconnected'});
 });
 app.use((err,req,res,next)=>{if(err.status===400)return res.status(400).json({error:err.message});if(err.status===413)return res.status(413).json({error:'Файл слишком большой (максимум 1,5 МБ)'});console.error(err.message);res.status(500).json({error:'Server error'});});
 
