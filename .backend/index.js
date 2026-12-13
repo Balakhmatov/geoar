@@ -33,11 +33,28 @@ const userSchema = new mongoose.Schema({
  bio:{type:String,default:''},
  visibility:{type:String,enum:['public','friends','private'],default:'private'},
  showActivity:{type:Boolean,default:true},
+ exactFriends:{type:Boolean,default:false},
  lastSeenAt:{type:Date,default:Date.now},
  location:{lat:Number,lon:Number,publicLat:Number,publicLon:Number,accuracy:Number,updatedAt:Date}
 },{timestamps:true});
 userSchema.index({visibility:1,'location.publicLat':1,'location.publicLon':1});
 const User=mongoose.model('User',userSchema);
+const friendshipSchema=new mongoose.Schema({
+ _id:String,members:{type:[mongoose.Schema.Types.ObjectId],required:true},
+ requester:{type:mongoose.Schema.Types.ObjectId,required:true},
+ status:{type:String,enum:['pending','accepted'],default:'pending'}
+},{timestamps:true});
+friendshipSchema.index({members:1,status:1});
+const Friendship=mongoose.model('Friendship',friendshipSchema,'friendships');
+function friendshipKey(a,b){return [String(a),String(b)].sort().join(':');}
+function friendshipState(row,viewer){
+ return !row?'none':row.status==='accepted'?'accepted':String(row.requester)===String(viewer)?'outgoing':'incoming';
+}
+function sharedCoordinates(user,isFriend){
+ const l=user.location;
+ const exact=isFriend&&user.exactFriends===true&&Number.isFinite(l?.lat)&&Number.isFinite(l?.lon);
+ return {lat:exact?l.lat:l?.publicLat,lon:exact?l.lon:l?.publicLon,exact};
+}
 const sessionSchema=new mongoose.Schema({_id:String,userId:{type:mongoose.Schema.Types.ObjectId,required:true},expiresAt:{type:Date,required:true}},{versionKey:false});
 sessionSchema.index({expiresAt:1},{expireAfterSeconds:0});
 const LoginSession=mongoose.model('LoginSession',sessionSchema,'login_sessions');
@@ -111,7 +128,7 @@ async function auth(req,res,next){
 const route=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
 const authLimit=rateLimit({windowMs:15*60*1000,limit:30,standardHeaders:true,legacyHeaders:false});
 function profile(user){
- return {id:String(user._id),login:user.login,name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,visibility:user.visibility,showActivity:user.showActivity,lastSeenAt:user.lastSeenAt,location:user.location};
+ return {id:String(user._id),login:user.login,name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,visibility:user.visibility,showActivity:user.showActivity,exactFriends:user.exactFriends===true,lastSeenAt:user.lastSeenAt,location:user.location};
 }
 function normalizeLogin(value){return typeof value==='string'?value.trim().normalize('NFC').toLowerCase():'';}
 function validLogin(value){return /^(?:[a-z0-9_]{3,30}|[а-яё0-9_]{3,30})$/.test(value);}
@@ -185,6 +202,7 @@ app.patch('/api/me',auth,route(async(req,res)=>{
  update.visibility=body.visibility;
  }
  if(typeof body.showActivity==='boolean')update.showActivity=body.showActivity;
+ if(typeof body.exactFriends==='boolean')update.exactFriends=body.exactFriends;
  const operation={$set:update};
  if(update.visibility==='private')operation.$unset={location:1};
  const user=await User.findByIdAndUpdate(req.userId,operation,{new:true,runValidators:true});
@@ -205,11 +223,50 @@ app.put('/api/location',auth,route(async(req,res)=>{
  if(!user)return res.status(403).json({error:'Location sharing disabled'});
  notifyMap();res.json({ok:true});
 }));
+// Friendships are mutual, explicitly accepted and removable by either participant.
+app.get('/api/friends',auth,route(async(req,res)=>{
+ const rows=await Friendship.find({members:req.userId}).limit(300).lean();
+ const ids=rows.map(row=>row.members.find(id=>String(id)!==req.userId)).filter(Boolean);
+ const users=await User.find({_id:{$in:ids}}).select('name login avatarPhoto').lean();
+ const byId=new Map(users.map(u=>[String(u._id),u]));
+ res.set('Cache-Control','no-store').json(rows.map(row=>{
+  const id=String(row.members.find(id=>String(id)!==req.userId)),u=byId.get(id);
+  return u?{id,name:u.name,login:u.login,avatarPhoto:u.avatarPhoto||'',state:friendshipState(row,req.userId)}:null;
+ }).filter(Boolean));
+}));
+app.post('/api/friends/request',auth,route(async(req,res)=>{
+ const body=req.body||{};
+ const query=typeof body.id==='string'&&mongoose.isValidObjectId(body.id)?{_id:body.id}:validLogin(normalizeLogin(body.login))?{login:normalizeLogin(body.login)}:null;
+ if(!query)return res.status(400).json({error:'Укажи логин пользователя'});
+ const other=await User.findOne(query).select('_id').lean();
+ if(!other)return res.status(404).json({error:'Пользователь не найден'});
+ if(String(other._id)===req.userId)return res.status(400).json({error:'Нельзя добавить себя'});
+ const key=friendshipKey(req.userId,other._id);
+ const row=await Friendship.findOneAndUpdate({_id:key},{$setOnInsert:{members:[req.userId,other._id],requester:req.userId,status:'pending'}},{upsert:true,new:true});
+ notifyMap();res.json({state:friendshipState(row,req.userId)});
+}));
+app.post('/api/friends/:id/accept',auth,route(async(req,res)=>{
+ const id=req.params.id;if(!mongoose.isValidObjectId(id)||id===req.userId)return res.status(400).json({error:'Неверный пользователь'});
+ const row=await Friendship.findOneAndUpdate({_id:friendshipKey(req.userId,id),members:req.userId,requester:id,status:'pending'},{$set:{status:'accepted'}},{new:true});
+ if(!row)return res.status(404).json({error:'Входящая заявка не найдена'});
+ notifyMap();res.json({state:'accepted'});
+}));
+app.delete('/api/friends/:id',auth,route(async(req,res)=>{
+ const id=req.params.id;if(!mongoose.isValidObjectId(id)||id===req.userId)return res.status(400).json({error:'Неверный пользователь'});
+ await Friendship.deleteOne({_id:friendshipKey(req.userId,id),members:req.userId});
+ notifyMap();res.json({ok:true});
+}));
 app.get('/api/people',auth,route(async(req,res)=>{
  const now=Date.now();
- const users=await User.find({_id:{$ne:req.userId},visibility:'public','location.updatedAt':{$gte:new Date(now-7*86400000)},lastSeenAt:{$gte:new Date(now-7*86400000)}})
- .select('name avatar avatarPhoto bio location lastSeenAt showActivity').sort({'location.updatedAt':-1}).limit(200).lean();
- res.json(users.map(user=>({id:String(user._id),name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,lat:user.location.publicLat,lon:user.location.publicLon,locationAt:user.location.updatedAt,lastSeenAt:user.showActivity?user.lastSeenAt:null,online:user.showActivity?now-new Date(user.lastSeenAt).getTime()<60000:null,stale:now-new Date(user.location.updatedAt).getTime()>1800000})));
+ const rows=await Friendship.find({members:req.userId}).select('members requester status').lean();
+ const relations=new Map(rows.map(row=>[String(row.members.find(id=>String(id)!==req.userId)),friendshipState(row,req.userId)]));
+ const friends=[...relations].filter(([,state])=>state==='accepted').map(([id])=>id);
+ const users=await User.find({_id:{$ne:req.userId},$or:[{visibility:'public'},{_id:{$in:friends},visibility:'friends'}],'location.updatedAt':{$gte:new Date(now-7*86400000)},lastSeenAt:{$gte:new Date(now-7*86400000)}})
+ .select('name avatar avatarPhoto bio location lastSeenAt showActivity visibility exactFriends').sort({'location.updatedAt':-1}).limit(200).lean();
+ res.set('Cache-Control','no-store').json(users.map(user=>{
+  const state=relations.get(String(user._id))||'none',friend=state==='accepted';
+  return {id:String(user._id),name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,...sharedCoordinates(user,friend),friend,friendState:state,visibility:user.visibility,locationAt:user.location.updatedAt,lastSeenAt:user.showActivity?user.lastSeenAt:null,online:user.showActivity?now-new Date(user.lastSeenAt).getTime()<60000:null,stale:now-new Date(user.location.updatedAt).getTime()>1800000};
+ }).filter(u=>Number.isFinite(u.lat)&&Number.isFinite(u.lon)));
 }));
 // OSM catalog is a separate ODbL dataset, not the curated GEO AR world.
 const poiSchema=new mongoose.Schema({
@@ -374,7 +431,7 @@ app.put('/api/admin/objects/:id',route(async(req,res)=>{
 }));
 app.get('/api/health',(req,res)=>{
  const ready=mongoose.connection.readyState===1;
- res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.7.1',revision:REVISION,database:ready?'connected':'disconnected'});
+ res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.8.0',revision:REVISION,database:ready?'connected':'disconnected'});
 });
 app.use((err,req,res,next)=>{if(err.status===400)return res.status(400).json({error:err.message});if(err.status===413)return res.status(413).json({error:'Файл слишком большой (максимум 1,5 МБ)'});console.error(err.message);res.status(500).json({error:'Server error'});});
 
@@ -1055,7 +1112,7 @@ async function seedCityCatalog(){
 }
 async function start(){
  await mongoose.connect(process.env.MONGO_URI,{maxPoolSize:5,serverSelectionTimeoutMS:5000});
- await Promise.all([User.init(),WorldObject.init(),LoginSession.init()]);
+ await Promise.all([User.init(),WorldObject.init(),LoginSession.init(),Friendship.init()]);
  await seedCityCatalog();
  console.log('MongoDB connected');
  server.listen(PORT,'127.0.0.1',()=>{
