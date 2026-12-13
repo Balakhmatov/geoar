@@ -104,6 +104,36 @@ const objectSchema=new mongoose.Schema({
 },{timestamps:true});
 objectSchema.index({enabled:1,lat:1,lon:1});
 const WorldObject=mongoose.model('WorldObject',objectSchema,'world_objects');
+const communityTypes=['business','history','tourism','event'];
+const communitySchema=new mongoose.Schema({
+ placeId:{type:mongoose.Schema.Types.ObjectId,required:true},
+ userId:{type:mongoose.Schema.Types.ObjectId,required:true},
+ following:{type:Boolean,default:false},
+ intent:{type:String,enum:['none','here','going'],default:'none'},
+ intentUntil:Date,
+ status:{type:String,default:'',maxlength:50},
+ statusUntil:Date
+},{timestamps:true});
+communitySchema.index({placeId:1,userId:1},{unique:true});
+communitySchema.index({placeId:1,following:1});
+communitySchema.index({placeId:1,intent:1,intentUntil:1});
+communitySchema.index({userId:1,following:1});
+const CommunityMember=mongoose.model('CommunityMember',communitySchema,'community_members');
+function communityFilter(now=new Date()){
+ return {enabled:true,demo:{$ne:true},type:{$in:communityTypes},$and:[{$or:[{activeFrom:null},{activeFrom:{$lte:now}}]},{$or:[{activeTo:null},{activeTo:{$gte:now}}]}]};
+}
+function communityDistance(lat,lon,bLat,bLon){
+ const rad=Math.PI/180,dLat=(bLat-lat)*rad,dLon=(bLon-lon)*rad;
+ const h=Math.sin(dLat/2)**2+Math.cos(lat*rad)*Math.cos(bLat*rad)*Math.sin(dLon/2)**2;
+ return 6371000*2*Math.asin(Math.min(1,Math.sqrt(h)));
+}
+function communityVisitAllowed(fix,place,now=Date.now()){
+ if(!fix||!Number.isFinite(fix.lat)||Math.abs(fix.lat)>85||!Number.isFinite(fix.lon)||Math.abs(fix.lon)>180||!Number.isFinite(fix.accuracy)||fix.accuracy<0||fix.accuracy>100||!Number.isFinite(fix.t)||fix.t>now+5000||now-fix.t>60000)return false;
+ return communityDistance(fix.lat,fix.lon,place.lat,place.lon)<=Math.max(100,Math.min(250,place.interactionRadius||25))+Math.min(50,fix.accuracy);
+}
+function activeCommunityState(row,now=Date.now()){
+ return {following:row?.following===true,intent:row?.intentUntil&&new Date(row.intentUntil).getTime()>now?row.intent||'none':'none',intentUntil:row?.intentUntil||null,status:row?.statusUntil&&new Date(row.statusUntil).getTime()>now?row.status||'':'',statusUntil:row?.statusUntil||null};
+}
 
 function tokenFor(user){
  return jwt.sign({},SECRET,{subject:String(user._id),algorithm:'HS256',issuer:'geoar',expiresIn:'7d'});
@@ -369,6 +399,53 @@ app.get('/api/objects',route(async(req,res)=>{
  const objects=await WorldObject.find({enabled:true,$and:[{$or:[{activeFrom:null},{activeFrom:{$lte:now}}]},{$or:[{activeTo:null},{activeTo:{$gte:now}}]}]}).limit(500).lean();
  res.json(objects);
 }));
+// Place communities: only activated non-demo city places, with deliberate public check-ins.
+async function findCommunity(id){
+ if(!mongoose.isValidObjectId(id))return null;
+ return WorldObject.findOne({_id:id,...communityFilter()}).select('title type mapIcon photo lat lon interactionRadius').lean();
+}
+app.get('/api/communities/mine',auth,route(async(req,res)=>{
+ const rows=await CommunityMember.find({userId:req.userId,following:true}).sort({updatedAt:-1}).limit(300).select('placeId').lean();
+ const places=await WorldObject.find({_id:{$in:rows.map(r=>r.placeId)},...communityFilter()}).select('title type mapIcon photo lat lon').lean();
+ res.set('Cache-Control','no-store').json(places);
+}));
+app.get('/api/communities/:id',auth,route(async(req,res)=>{
+ const place=await findCommunity(req.params.id);if(!place)return res.status(404).json({error:'Сообщество недоступно'});
+ const now=new Date(),placeId=place._id;
+ const [mine,followers,here,going,relations,posts]=await Promise.all([
+  CommunityMember.findOne({placeId,userId:req.userId}).lean(),
+  CommunityMember.countDocuments({placeId,following:true}),
+  CommunityMember.countDocuments({placeId,intent:'here',intentUntil:{$gt:now}}),
+  CommunityMember.countDocuments({placeId,intent:'going',intentUntil:{$gt:now}}),
+  Friendship.find({members:req.userId,status:'accepted'}).select('members').lean(),
+  CommunityMember.find({placeId,status:{$ne:''},statusUntil:{$gt:now}}).sort({updatedAt:-1}).limit(30).select('userId status statusUntil updatedAt').lean()
+ ]);
+ const friendIds=relations.map(r=>r.members.find(id=>String(id)!==req.userId)).filter(Boolean);
+ const friendRows=await CommunityMember.find({placeId,userId:{$in:friendIds},following:true}).limit(30).select('userId').lean();
+ const friendCount=await CommunityMember.countDocuments({placeId,userId:{$in:friendIds},following:true});
+ const people=await User.find({_id:{$in:[...friendRows.map(r=>r.userId),...posts.map(r=>r.userId)]}}).select('name avatarPhoto').lean();
+ const byId=new Map(people.map(p=>[String(p._id),p]));
+ const person=r=>{const p=byId.get(String(r.userId));return p?{id:String(p._id),name:p.name,avatarPhoto:p.avatarPhoto||''}:null;};
+ res.set('Cache-Control','no-store').json({mine:activeCommunityState(mine),followers,here,going,friendCount,friends:friendRows.map(person).filter(Boolean),posts:posts.map(r=>{const p=person(r);return p?{...p,status:r.status,updatedAt:r.updatedAt,mine:String(r.userId)===req.userId}:null;}).filter(Boolean)});
+}));
+app.patch('/api/communities/:id',auth,route(async(req,res)=>{
+ const place=await findCommunity(req.params.id);if(!place)return res.status(404).json({error:'Сообщество недоступно'});
+ const b=req.body||{},update={},now=Date.now();
+ if(typeof b.following==='boolean')update.following=b.following;
+ if(b.intent!==undefined){
+  if(!['none','here','going'].includes(b.intent))return res.status(400).json({error:'Неверная отметка'});
+  if(b.intent==='here'&&!communityVisitAllowed(b.fix,place,now))return res.status(400).json({error:'Для отметки нужно находиться рядом с местом и получить точную GPS'});
+  update.intent=b.intent;update.intentUntil=b.intent==='none'?null:new Date(now+(b.intent==='here'?2:24)*3600000);
+ }
+ if(b.status!==undefined){
+  if(typeof b.status!=='string'||b.status.trim().length>50)return res.status(400).json({error:'Статус — максимум 50 символов'});
+  update.status=b.status.trim().replace(/[\r\n\t]+/g,' ');update.statusUntil=update.status?new Date(now+24*3600000):null;
+ }
+ if(!Object.keys(update).length)return res.status(400).json({error:'Нет изменений'});
+ const filter={placeId:place._id,userId:req.userId};
+ const row=await CommunityMember.findOneAndUpdate(filter,{$set:update},{upsert:true,new:true,runValidators:true,setDefaultsOnInsert:true});
+ res.set('Cache-Control','no-store').json(activeCommunityState(row));
+}));
 // Separate admin credential; never expose or reuse the JWT signing secret.
 const adminKey=process.env.GEOAR_ADMIN_KEY||crypto.createHmac('sha256',SECRET).update('geoar-admin-v1').digest('hex');
 const adminLimit=rateLimit({windowMs:60000,limit:40,standardHeaders:true,legacyHeaders:false});
@@ -461,7 +538,7 @@ app.put('/api/admin/objects/:id',route(async(req,res)=>{
 }));
 app.get('/api/health',(req,res)=>{
  const ready=mongoose.connection.readyState===1;
- res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.8.4',revision:REVISION,database:ready?'connected':'disconnected'});
+ res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.9.0',revision:REVISION,database:ready?'connected':'disconnected'});
 });
 app.use((err,req,res,next)=>{if(err.status===400)return res.status(400).json({error:err.message});if(err.status===413)return res.status(413).json({error:'Файл слишком большой (максимум 1,5 МБ)'});console.error(err.message);res.status(500).json({error:'Server error'});});
 
@@ -1142,7 +1219,7 @@ async function seedCityCatalog(){
 }
 async function start(){
  await mongoose.connect(process.env.MONGO_URI,{maxPoolSize:5,serverSelectionTimeoutMS:5000});
- await Promise.all([User.init(),WorldObject.init(),LoginSession.init(),Friendship.init()]);
+ await Promise.all([User.init(),WorldObject.init(),LoginSession.init(),Friendship.init(),CommunityMember.init()]);
  await seedCityCatalog();
  console.log('MongoDB connected');
  server.listen(PORT,'127.0.0.1',()=>{
