@@ -11,6 +11,7 @@ function routeKind(req){
  if(req.mode==='navigate'&&same&&(u.pathname==='/'||u.pathname==='/index.html'))return 'shell';
  if(same&&['/api/objects','/api/places'].includes(u.pathname)&&!u.search)return 'public';
  if(same&&STATIC.includes(u.pathname.slice(1)))return 'static';
+ if(same&&['maplibre-gl.js','maplibre-gl.css'].some(name=>u.pathname===new URL('vendor/maplibre-gl-4.7.1/'+name,ROOT).pathname))return 'engine';
  if(u.origin==='https://cdn.jsdelivr.net'&&u.href.startsWith(CDN)&&['maplibre-gl.js','maplibre-gl.css'].includes(u.pathname.split('/').pop()))return 'engine';
  if(u.origin==='https://tiles.openfreemap.org')return 'map';
  return '';
