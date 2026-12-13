@@ -207,9 +207,9 @@ app.put('/api/location',auth,route(async(req,res)=>{
 }));
 app.get('/api/people',auth,route(async(req,res)=>{
  const now=Date.now();
- const users=await User.find({_id:{$ne:req.userId},visibility:'public','location.updatedAt':{$gte:new Date(now-86400000)},lastSeenAt:{$gte:new Date(now-7*86400000)}})
+ const users=await User.find({_id:{$ne:req.userId},visibility:'public','location.updatedAt':{$gte:new Date(now-7*86400000)},lastSeenAt:{$gte:new Date(now-7*86400000)}})
  .select('name avatar avatarPhoto bio location lastSeenAt showActivity').sort({'location.updatedAt':-1}).limit(200).lean();
- res.json(users.map(user=>({id:String(user._id),name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,lat:user.location.publicLat,lon:user.location.publicLon,locationAt:user.location.updatedAt,lastSeenAt:user.showActivity?user.lastSeenAt:null,online:user.showActivity?now-new Date(user.lastSeenAt).getTime()<90000:null,stale:now-new Date(user.location.updatedAt).getTime()>1800000})));
+ res.json(users.map(user=>({id:String(user._id),name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,lat:user.location.publicLat,lon:user.location.publicLon,locationAt:user.location.updatedAt,lastSeenAt:user.showActivity?user.lastSeenAt:null,online:user.showActivity?now-new Date(user.lastSeenAt).getTime()<60000:null,stale:now-new Date(user.location.updatedAt).getTime()>1800000})));
 }));
 // OSM catalog is a separate ODbL dataset, not the curated GEO AR world.
 const poiSchema=new mongoose.Schema({
@@ -374,7 +374,7 @@ app.put('/api/admin/objects/:id',route(async(req,res)=>{
 }));
 app.get('/api/health',(req,res)=>{
  const ready=mongoose.connection.readyState===1;
- res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.7.0',revision:REVISION,database:ready?'connected':'disconnected'});
+ res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.7.1',revision:REVISION,database:ready?'connected':'disconnected'});
 });
 app.use((err,req,res,next)=>{if(err.status===400)return res.status(400).json({error:err.message});if(err.status===413)return res.status(413).json({error:'Файл слишком большой (максимум 1,5 МБ)'});console.error(err.message);res.status(500).json({error:'Server error'});});
 
