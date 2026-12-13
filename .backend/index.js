@@ -28,6 +28,8 @@ app.use('/api',rateLimit({windowMs:60000,limit:240,standardHeaders:true,legacyHe
 const userSchema = new mongoose.Schema({
  login:{type:String,unique:true,required:true},
  passwordHash:{type:String,required:true,select:false},
+ guest:{type:Boolean,default:false},
+ guestExpiresAt:Date,
  name:{type:String,required:true},
  avatar:{type:String,default:'🦊'},
  avatarPhoto:{type:String,default:''},
@@ -42,6 +44,7 @@ const userSchema = new mongoose.Schema({
  location:{lat:Number,lon:Number,publicLat:Number,publicLon:Number,accuracy:Number,updatedAt:Date}
 },{timestamps:true});
 userSchema.index({visibility:1,'location.publicLat':1,'location.publicLon':1});
+userSchema.index({guestExpiresAt:1},{expireAfterSeconds:0});
 const User=mongoose.model('User',userSchema);
 const friendshipSchema=new mongoose.Schema({
  _id:String,members:{type:[mongoose.Schema.Types.ObjectId],required:true},
@@ -183,15 +186,49 @@ async function auth(req,res,next){
  }catch(e){next(e);}
 }
 const route=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
+const GUEST_MS=30*86400000;
+async function currentGuest(req){
+ const secret=sessionSecret(req);if(!secret)return null;
+ const session=await LoginSession.findOne({_id:sessionHash(secret),expiresAt:{$gt:new Date()}}).lean();
+ if(!session)return null;
+ return User.findOne({_id:session.userId,guest:true,guestExpiresAt:{$gt:new Date()}}).select('+avatarFull');
+}
+async function registeredOnly(req,res,next){
+ try{const u=await User.findById(req.userId).select('guest').lean();
+ if(!u)return res.status(401).json({error:'Требуется вход'});
+ if(u.guest)return res.status(403).json({error:'Для этого действия зарегистрируйся'});
+ next();}catch(e){next(e);}
+}
+function guestUpgrade(login,name,passwordHash,now=new Date()){
+ return {$set:{login,name,passwordHash,guest:false,lastSeenAt:now},$unset:{guestExpiresAt:1}};
+}
+function guestTransfer(guest,account){
+ const update={};
+ if(guest?.avatarPhoto&&!account.avatarPhoto){update.avatarPhoto=guest.avatarPhoto;update.avatarFull=guest.avatarFull||'';}
+ return update;
+}
 const authLimit=rateLimit({windowMs:15*60*1000,limit:30,standardHeaders:true,legacyHeaders:false});
 function profile(user){
- return {id:String(user._id),login:user.login,name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,status:user.status||'',visibility:user.visibility,showActivity:user.showActivity,exactFriends:user.exactFriends===true,exactPublic:user.exactPublic===true,lastSeenAt:user.lastSeenAt,location:user.location};
+ return {id:String(user._id),login:user.guest?'':user.login,guest:user.guest===true,name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,status:user.status||'',visibility:user.visibility,showActivity:user.showActivity,exactFriends:user.exactFriends===true,exactPublic:user.exactPublic===true,lastSeenAt:user.lastSeenAt,location:user.location};
 }
 function normalizeLogin(value){return typeof value==='string'?value.trim().normalize('NFC').toLowerCase():'';}
 function validLogin(value){return /^(?:[a-z0-9_]{3,30}|[а-яё0-9_]{3,30})$/.test(value);}
 function validPassword(password){return typeof password==='string'&&password.length>=8&&Buffer.byteLength(password)<=72;}
 
+app.post('/api/auth/guest',authLimit,route(async(req,res)=>{
+ if(!isTrustedWrite(req))return res.status(403).json({error:'Недопустимый источник запроса'});
+ const secret=sessionSecret(req);
+ if(secret){
+  const session=await LoginSession.findOne({_id:sessionHash(secret),expiresAt:{$gt:new Date()}}).lean();
+  const existing=session&&await User.findById(session.userId);
+  if(existing){res.set('Cache-Control','no-store').json({user:profile(existing)});return;}
+ }
+ const user=await User.create({login:'guest_'+crypto.randomBytes(16).toString('hex'),passwordHash:'guest-disabled',guest:true,guestExpiresAt:new Date(Date.now()+GUEST_MS),name:'Гость',visibility:'private'});
+ await issueSession(req,res,user);
+ res.set('Cache-Control','no-store').status(201).json({user:profile(user)});
+}));
 app.post('/api/auth/register',authLimit,route(async(req,res)=>{
+ if(!isTrustedWrite(req))return res.status(403).json({error:'Недопустимый источник запроса'});
  const body=req.body||{};
  const login=normalizeLogin(body.login),name=typeof body.name==='string'?body.name.trim():'';
  if(!validLogin(login))return res.status(400).json({error:'Логин: от 3 до 30 символов, русские или латинские буквы (не смешивать), цифры и подчёркивание.'});
@@ -199,25 +236,37 @@ app.post('/api/auth/register',authLimit,route(async(req,res)=>{
  if(!name||name.length>50)return res.status(400).json({error:'Укажи имя (до 50 символов).'});
  const passwordHash=await bcrypt.hash(body.password,12);
  try{
- const user=await User.create({login,name,passwordHash});
- await issueSession(req,res,user);
+ const guest=await currentGuest(req);
+ const user=guest?await User.findOneAndUpdate({_id:guest._id,guest:true},guestUpgrade(login,name,passwordHash),{new:true,runValidators:true}):await User.create({login,name,passwordHash});
+ if(!user)return res.status(409).json({error:'Гостевой профиль уже изменён. Обнови приложение.'});
+ await issueSession(req,res,user);notifyMap();
  res.status(201).json({token:tokenFor(user),user:profile(user)});
  }catch(e){if(e.code===11000)return res.status(409).json({error:'Этот логин уже занят'});throw e;}
 }));
 app.post('/api/auth/login',authLimit,route(async(req,res)=>{
+ if(!isTrustedWrite(req))return res.status(403).json({error:'Недопустимый источник запроса'});
  const body=req.body||{},login=normalizeLogin(body.login);
  if(!validPassword(body.password))return res.status(401).json({error:'Неверный логин или пароль'});
- const user=await User.findOne({login}).select('+passwordHash');
+ const user=await User.findOne({login,guest:{$ne:true}}).select('+passwordHash');
  if(!user||!(await bcrypt.compare(body.password,user.passwordHash)))return res.status(401).json({error:'Неверный логин или пароль'});
- user.lastSeenAt=new Date();await user.save();notifyMap();
+ const guest=await currentGuest(req);
+ const transfer=guestTransfer(guest,user);
+ for(const [k,v] of Object.entries(transfer))user[k]=v;
+ user.lastSeenAt=new Date();await user.save();
  await issueSession(req,res,user);
+ if(guest){await User.deleteOne({_id:guest._id,guest:true});await LoginSession.deleteMany({userId:guest._id});}
+ notifyMap();
  res.json({token:tokenFor(user),user:profile(user)});
 }));
 
 app.post('/api/auth/logout',route(async(req,res)=>{
  if(!isTrustedWrite(req))return res.status(403).json({error:'Недопустимый источник запроса'});
  const secret=sessionSecret(req);
- if(secret)await LoginSession.deleteOne({_id:sessionHash(secret)});
+ if(secret){
+  const guest=await currentGuest(req);
+  if(guest){await User.deleteOne({_id:guest._id,guest:true});await LoginSession.deleteMany({userId:guest._id});notifyMap();}
+  await LoginSession.deleteOne({_id:sessionHash(secret)});
+ }
  res.clearCookie(SESSION_COOKIE,cookieOptions);
  res.set('Cache-Control','no-store').json({ok:true});
 }));
@@ -262,6 +311,8 @@ app.get('/api/profile-avatar/:id',auth,route(async(req,res)=>{
 }));
 app.patch('/api/me',auth,route(async(req,res)=>{
  const body=req.body||{},update={};
+ const current=await User.findById(req.userId).select('guest').lean();if(!current)return res.status(401).json({error:'Требуется вход'});
+ if(current.guest&&(body.visibility==='friends'||body.exactFriends===true||typeof body.status==='string'&&body.status.trim()))return res.status(403).json({error:'Для этого действия зарегистрируйся'});
  for(const [field,max] of [['name',50],['avatar',32],['bio',200]]){
  if(typeof body[field]==='string'){
  const value=body[field].trim();
@@ -293,7 +344,8 @@ app.patch('/api/me',auth,route(async(req,res)=>{
  notifyMap();res.json(profile(user));
 }));
 app.post('/api/presence',auth,route(async(req,res)=>{
- const user=await User.findByIdAndUpdate(req.userId,{lastSeenAt:new Date()});
+ const now=new Date();
+ const user=await User.findByIdAndUpdate(req.userId,[{$set:{lastSeenAt:now,guestExpiresAt:{$cond:[{$eq:['$guest',true]},new Date(now.getTime()+GUEST_MS),'$REMOVE']}}}]);
  if(!user)return res.status(404).json({error:'User not found'});
  notifyMap();res.json({ok:true});
 }));
@@ -307,7 +359,7 @@ app.put('/api/location',auth,route(async(req,res)=>{
  notifyMap();res.set('Cache-Control','no-store').json({ok:true,locationAt:user.location.updatedAt,accuracy:user.location.accuracy,exactPublic:user.visibility==='public'&&user.exactPublic===true});
 }));
 // Friendships are mutual, explicitly accepted and removable by either participant.
-app.get('/api/friends',auth,route(async(req,res)=>{
+app.get('/api/friends',auth,registeredOnly,route(async(req,res)=>{
  const rows=await Friendship.find({members:req.userId}).limit(300).lean();
  const ids=rows.map(row=>row.members.find(id=>String(id)!==req.userId)).filter(Boolean);
  const users=await User.find({_id:{$in:ids}}).select('name login avatarPhoto').lean();
@@ -317,24 +369,24 @@ app.get('/api/friends',auth,route(async(req,res)=>{
   return u?{id,name:u.name,login:u.login,avatarPhoto:u.avatarPhoto||'',state:friendshipState(row,req.userId)}:null;
  }).filter(Boolean));
 }));
-app.post('/api/friends/request',auth,route(async(req,res)=>{
+app.post('/api/friends/request',auth,registeredOnly,route(async(req,res)=>{
  const body=req.body||{};
  const query=typeof body.id==='string'&&mongoose.isValidObjectId(body.id)?{_id:body.id}:validLogin(normalizeLogin(body.login))?{login:normalizeLogin(body.login)}:null;
  if(!query)return res.status(400).json({error:'Укажи логин пользователя'});
- const other=await User.findOne(query).select('_id').lean();
+ const other=await User.findOne({...query,guest:{$ne:true}}).select('_id').lean();
  if(!other)return res.status(404).json({error:'Пользователь не найден'});
  if(String(other._id)===req.userId)return res.status(400).json({error:'Нельзя добавить себя'});
  const key=friendshipKey(req.userId,other._id);
  const row=await Friendship.findOneAndUpdate({_id:key},{$setOnInsert:{members:[req.userId,other._id],requester:req.userId,status:'pending'}},{upsert:true,new:true});
  notifyMap();res.json({state:friendshipState(row,req.userId)});
 }));
-app.post('/api/friends/:id/accept',auth,route(async(req,res)=>{
+app.post('/api/friends/:id/accept',auth,registeredOnly,route(async(req,res)=>{
  const id=req.params.id;if(!mongoose.isValidObjectId(id)||id===req.userId)return res.status(400).json({error:'Неверный пользователь'});
  const row=await Friendship.findOneAndUpdate({_id:friendshipKey(req.userId,id),members:req.userId,requester:id,status:'pending'},{$set:{status:'accepted'}},{new:true});
  if(!row)return res.status(404).json({error:'Входящая заявка не найдена'});
  notifyMap();res.json({state:'accepted'});
 }));
-app.delete('/api/friends/:id',auth,route(async(req,res)=>{
+app.delete('/api/friends/:id',auth,registeredOnly,route(async(req,res)=>{
  const id=req.params.id;if(!mongoose.isValidObjectId(id)||id===req.userId)return res.status(400).json({error:'Неверный пользователь'});
  await Friendship.deleteOne({_id:friendshipKey(req.userId,id),members:req.userId});
  notifyMap();res.json({ok:true});
@@ -345,10 +397,10 @@ app.get('/api/people',auth,route(async(req,res)=>{
  const relations=new Map(rows.map(row=>[String(row.members.find(id=>String(id)!==req.userId)),friendshipState(row,req.userId)]));
  const friends=[...relations].filter(([,state])=>state==='accepted').map(([id])=>id);
  const users=await User.find({_id:{$ne:req.userId},$or:[{visibility:'public'},{_id:{$in:friends},visibility:'friends'}],'location.updatedAt':{$gte:new Date(now-7*86400000)},lastSeenAt:{$gte:new Date(now-7*86400000)}})
- .select('name avatar avatarPhoto bio status location lastSeenAt showActivity visibility exactFriends exactPublic').sort({'location.updatedAt':-1}).limit(200).lean();
+ .select('name avatar avatarPhoto bio status location lastSeenAt showActivity visibility exactFriends exactPublic guest').sort({'location.updatedAt':-1}).limit(200).lean();
  res.set('Cache-Control','no-store').json(users.map(user=>{
   const state=relations.get(String(user._id))||'none',friend=state==='accepted';
-  return {id:String(user._id),name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,status:user.status||'',...sharedCoordinates(user,friend),friend,friendState:state,visibility:user.visibility,accuracy:user.location.accuracy,locationAt:user.location.updatedAt,lastSeenAt:user.showActivity?user.lastSeenAt:null,online:user.showActivity?now-new Date(user.lastSeenAt).getTime()<60000:null,stale:now-new Date(user.location.updatedAt).getTime()>1800000};
+  return {id:String(user._id),name:user.name,guest:user.guest===true,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,status:user.status||'',...sharedCoordinates(user,friend),friend,friendState:state,visibility:user.visibility,accuracy:user.location.accuracy,locationAt:user.location.updatedAt,lastSeenAt:user.showActivity?user.lastSeenAt:null,online:user.showActivity?now-new Date(user.lastSeenAt).getTime()<60000:null,stale:now-new Date(user.location.updatedAt).getTime()>1800000};
  }).filter(u=>Number.isFinite(u.lat)&&Number.isFinite(u.lon)));
 }));
 // OSM catalog is a separate ODbL dataset, not the curated GEO AR world.
@@ -427,7 +479,7 @@ async function findCommunity(id){
  if(!mongoose.isValidObjectId(id))return null;
  return WorldObject.findOne({_id:id,...communityFilter()}).select('title type mapIcon photo lat lon interactionRadius').lean();
 }
-app.get('/api/communities/mine',auth,route(async(req,res)=>{
+app.get('/api/communities/mine',auth,registeredOnly,route(async(req,res)=>{
  const rows=await CommunityMember.find({userId:req.userId,following:true}).sort({updatedAt:-1}).limit(300).select('placeId').lean();
  const places=await WorldObject.find({_id:{$in:rows.map(r=>r.placeId)},...communityFilter()}).select('title type mapIcon photo lat lon').lean();
  res.set('Cache-Control','no-store').json(places);
@@ -459,7 +511,7 @@ app.get('/api/communities/:id/circles',auth,route(async(req,res)=>{
  const names=new Map(users.map(u=>[String(u._id),u.name]));
  res.set('Cache-Control','no-store').json(rows.filter(r=>names.has(String(r.userId))).map(r=>({id:String(r._id),name:names.get(String(r.userId)),mine:String(r.userId)===req.userId,updatedAt:r.updatedAt})));
 }));
-app.post('/api/communities/:id/circles',auth,circleUploadLimit,express.raw({type:'application/octet-stream',limit:'750kb'}),route(async(req,res)=>{
+app.post('/api/communities/:id/circles',auth,registeredOnly,circleUploadLimit,express.raw({type:'application/octet-stream',limit:'750kb'}),route(async(req,res)=>{
  const place=await findCommunity(req.params.id);if(!place)return res.status(404).json({error:'Сообщество недоступно'});
  let fix;try{fix=JSON.parse(req.get('X-Geoar-Fix')||'null');}catch{}
  if(!communityVisitAllowed(fix,place))return res.status(400).json({error:'Записать кружок можно рядом с местом при точной GPS'});
@@ -471,7 +523,7 @@ app.post('/api/communities/:id/circles',auth,circleUploadLimit,express.raw({type
  await CommunityCircle.findOneAndUpdate(filter,{$set:{mime,media:req.body,expiresAt:new Date(Date.now()+24*3600000)}},{upsert:true,new:true,runValidators:true}).select('_id');
  res.set('Cache-Control','no-store').json({ok:true});
 }));
-app.delete('/api/communities/:id/circles',auth,route(async(req,res)=>{
+app.delete('/api/communities/:id/circles',auth,registeredOnly,route(async(req,res)=>{
  if(!mongoose.isValidObjectId(req.params.id))return res.sendStatus(404);
  await CommunityCircle.deleteOne({placeId:req.params.id,userId:req.userId});res.json({ok:true});
 }));
@@ -487,7 +539,7 @@ app.get('/api/communities/:id/circles/:clipId',auth,route(async(req,res)=>{
  if(range){const {start,end}=range;res.status(206).set({'Content-Range':'bytes '+start+'-'+end+'/'+buf.length,'Content-Length':String(end-start+1)});return res.end(buf.subarray(start,end+1));}
  res.set('Content-Length',String(buf.length));res.end(buf);
 }));
-app.patch('/api/communities/:id',auth,route(async(req,res)=>{
+app.patch('/api/communities/:id',auth,registeredOnly,route(async(req,res)=>{
  const place=await findCommunity(req.params.id);if(!place)return res.status(404).json({error:'Сообщество недоступно'});
  const b=req.body||{},update={},now=Date.now();
  if(typeof b.following==='boolean')update.following=b.following;
@@ -597,7 +649,7 @@ app.put('/api/admin/objects/:id',route(async(req,res)=>{
 }));
 app.get('/api/health',(req,res)=>{
  const ready=mongoose.connection.readyState===1;
- res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.9.2',revision:REVISION,database:ready?'connected':'disconnected'});
+ res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.10.0',revision:REVISION,database:ready?'connected':'disconnected'});
 });
 app.use((err,req,res,next)=>{if(err.status===400)return res.status(400).json({error:err.message});if(err.status===413)return res.status(413).json({error:'Файл слишком большой (максимум 1,5 МБ)'});console.error(err.message);res.status(500).json({error:'Server error'});});
 
