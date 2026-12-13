@@ -8,7 +8,7 @@ const STATIC=['manifest.webmanifest','favicon.svg','apple-touch-icon.png','icon-
 function routeKind(req){
  if(req.method!=='GET')return '';
  const u=new URL(req.url),same=u.origin===self.location.origin;
- if(req.mode==='navigate'&&same&&(u.pathname==='/'||u.pathname==='/index.html'))return 'shell';
+ if(req.mode==='navigate'&&same&&(u.pathname===new URL(ROOT).pathname||u.pathname===new URL('index.html',ROOT).pathname))return 'shell';
  if(same&&['/api/objects','/api/places'].includes(u.pathname)&&!u.search)return 'public';
  if(same&&STATIC.includes(u.pathname.slice(1)))return 'static';
  if(same&&['maplibre-gl.js','maplibre-gl.css'].some(name=>u.pathname===new URL('vendor/maplibre-gl-4.7.1/'+name,ROOT).pathname))return 'engine';
@@ -33,7 +33,7 @@ function trimMap(){
  return trimChain;
 }
 async function networkFirst(req,cacheName,key,timeout,allowFallback){
- const cache=await caches.open(cacheName);
+ let cache;try{cache=await caches.open(cacheName);}catch(e){return timedFetch(req,timeout);}
  try{
   const res=await timedFetch(req,timeout);
   if(res.ok){await save(cache,key,res);return res;}
@@ -42,7 +42,7 @@ async function networkFirst(req,cacheName,key,timeout,allowFallback){
  }catch(e){const old=await cache.match(key);if(old)return old;throw e;}
 }
 async function cacheFirst(req,cacheName){
- const cache=await caches.open(cacheName),old=await cache.match(req);
+ let cache,old;try{cache=await caches.open(cacheName);old=await cache.match(req);}catch(e){return timedFetch(req,12000);}
  if(old)return old;
  const res=await timedFetch(req,12000);
  if(usable(res)){await save(cache,req,res);if(cacheName===MAP)await trimMap();}
@@ -68,7 +68,7 @@ self.addEventListener('fetch',event=>{
  const req=event.request,kind=routeKind(req);
  if(!kind)return;
  if(kind==='shell'){
-  event.respondWith(networkFirst(req,SHELL,ROOT,4500,r=>r.status>=500).catch(()=>new Response('GEO AR пока не сохранён на устройстве. Открой приложение при подключении к интернету.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}})));return;
+  event.respondWith(networkFirst(req,SHELL,ROOT,12000,r=>r.status>=500).catch(()=>new Response('GEO AR пока не сохранён на устройстве. Открой приложение при подключении к интернету.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}})));return;
  }
  if(kind==='public'){
   event.respondWith(networkFirst(req,PUBLIC,req,4500,r=>r.status>=500||r.status===429).catch(()=>new Response(JSON.stringify({error:'offline'}),{status:503,headers:{'Content-Type':'application/json'}})));return;
