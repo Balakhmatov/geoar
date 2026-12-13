@@ -119,6 +119,28 @@ communitySchema.index({placeId:1,following:1});
 communitySchema.index({placeId:1,intent:1,intentUntil:1});
 communitySchema.index({userId:1,following:1});
 const CommunityMember=mongoose.model('CommunityMember',communitySchema,'community_members');
+const circleSchema=new mongoose.Schema({
+ placeId:{type:mongoose.Schema.Types.ObjectId,required:true},userId:{type:mongoose.Schema.Types.ObjectId,required:true},
+ mime:{type:String,enum:['video/mp4','video/webm'],required:true},media:{type:Buffer,required:true,select:false},
+ expiresAt:{type:Date,required:true}
+},{timestamps:true});
+circleSchema.index({placeId:1,userId:1},{unique:true});
+circleSchema.index({expiresAt:1},{expireAfterSeconds:0});
+circleSchema.index({placeId:1,expiresAt:1});
+const CommunityCircle=mongoose.model('CommunityCircle',circleSchema,'community_circles');
+function circleMime(buf){
+ if(!Buffer.isBuffer(buf)||buf.length<32||buf.length>750*1024)return '';
+ if(buf.toString('ascii',4,8)==='ftyp')return 'video/mp4';
+ if(buf.subarray(0,4).equals(Buffer.from([0x1a,0x45,0xdf,0xa3])))return 'video/webm';
+ return '';
+}
+function circleRange(header,size){
+ if(!header)return null;
+ const m=/^bytes=(\d*)-(\d*)$/.exec(header);if(!m||(!m[1]&&!m[2]))return false;
+ let start=m[1]?Number(m[1]):Math.max(0,size-Number(m[2])),end=m[1]&&m[2]?Math.min(size-1,Number(m[2])):size-1;
+ if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||start>=size||end<start)return false;
+ return {start,end};
+}
 function communityFilter(now=new Date()){
  return {enabled:true,demo:{$ne:true},type:{$in:communityTypes},$and:[{$or:[{activeFrom:null},{activeFrom:{$lte:now}}]},{$or:[{activeTo:null},{activeTo:{$gte:now}}]}]};
 }
@@ -428,6 +450,42 @@ app.get('/api/communities/:id',auth,route(async(req,res)=>{
  const person=r=>{const p=byId.get(String(r.userId));return p?{id:String(p._id),name:p.name,avatarPhoto:p.avatarPhoto||''}:null;};
  res.set('Cache-Control','no-store').json({mine:activeCommunityState(mine),followers,here,going,friendCount,friends:friendRows.map(person).filter(Boolean),posts:posts.map(r=>{const p=person(r);return p?{...p,status:r.status,updatedAt:r.updatedAt,mine:String(r.userId)===req.userId}:null;}).filter(Boolean)});
 }));
+const circleUploadLimit=rateLimit({windowMs:60000,limit:10,standardHeaders:true,legacyHeaders:false,keyGenerator:req=>String(req.userId)});
+app.get('/api/communities/:id/circles',auth,route(async(req,res)=>{
+ const place=await findCommunity(req.params.id);if(!place)return res.status(404).json({error:'Сообщество недоступно'});
+ const rows=await CommunityCircle.find({placeId:place._id,expiresAt:{$gt:new Date()}}).sort({updatedAt:-1}).limit(30).select('userId updatedAt expiresAt').lean();
+ const users=await User.find({_id:{$in:rows.map(r=>r.userId)}}).select('name').lean();
+ const names=new Map(users.map(u=>[String(u._id),u.name]));
+ res.set('Cache-Control','no-store').json(rows.filter(r=>names.has(String(r.userId))).map(r=>({id:String(r._id),name:names.get(String(r.userId)),mine:String(r.userId)===req.userId,updatedAt:r.updatedAt})));
+}));
+app.post('/api/communities/:id/circles',auth,circleUploadLimit,express.raw({type:'application/octet-stream',limit:'750kb'}),route(async(req,res)=>{
+ const place=await findCommunity(req.params.id);if(!place)return res.status(404).json({error:'Сообщество недоступно'});
+ let fix;try{fix=JSON.parse(req.get('X-Geoar-Fix')||'null');}catch{}
+ if(!communityVisitAllowed(fix,place))return res.status(400).json({error:'Записать кружок можно рядом с местом при точной GPS'});
+ const mime=circleMime(req.body);if(!mime)return res.status(400).json({error:'Нужен короткий MP4 или WebM до 750 КБ'});
+ const filter={placeId:place._id,userId:req.userId};
+ // One active clip per person and place. Daily cap keeps the pilot storage bounded.
+ const existing=await CommunityCircle.exists(filter);
+ if(!existing&&await CommunityCircle.countDocuments({userId:req.userId,expiresAt:{$gt:new Date()}})>=5)return res.status(429).json({error:'До пяти активных кружков на пользователя'});
+ await CommunityCircle.findOneAndUpdate(filter,{$set:{mime,media:req.body,expiresAt:new Date(Date.now()+24*3600000)}},{upsert:true,new:true,runValidators:true}).select('_id');
+ res.set('Cache-Control','no-store').json({ok:true});
+}));
+app.delete('/api/communities/:id/circles',auth,route(async(req,res)=>{
+ if(!mongoose.isValidObjectId(req.params.id))return res.sendStatus(404);
+ await CommunityCircle.deleteOne({placeId:req.params.id,userId:req.userId});res.json({ok:true});
+}));
+app.get('/api/communities/:id/circles/:clipId',auth,route(async(req,res)=>{
+ const place=await findCommunity(req.params.id);
+ if(!place||!mongoose.isValidObjectId(req.params.clipId))return res.sendStatus(404);
+ const clip=await CommunityCircle.findOne({_id:req.params.clipId,placeId:place._id,expiresAt:{$gt:new Date()}}).select('mime +media').lean();
+ if(!clip)return res.sendStatus(404);
+ const raw=clip.media,buf=Buffer.isBuffer(raw)?raw:Buffer.from(raw.buffer||raw.value?.()||raw);
+ res.set({'Content-Type':clip.mime,'Cache-Control':'private, no-store','Accept-Ranges':'bytes','X-Content-Type-Options':'nosniff'});
+ const range=circleRange(req.get('Range'),buf.length);
+ if(range===false){res.set('Content-Range','bytes */'+buf.length);return res.sendStatus(416);}
+ if(range){const {start,end}=range;res.status(206).set({'Content-Range':'bytes '+start+'-'+end+'/'+buf.length,'Content-Length':String(end-start+1)});return res.end(buf.subarray(start,end+1));}
+ res.set('Content-Length',String(buf.length));res.end(buf);
+}));
 app.patch('/api/communities/:id',auth,route(async(req,res)=>{
  const place=await findCommunity(req.params.id);if(!place)return res.status(404).json({error:'Сообщество недоступно'});
  const b=req.body||{},update={},now=Date.now();
@@ -538,7 +596,7 @@ app.put('/api/admin/objects/:id',route(async(req,res)=>{
 }));
 app.get('/api/health',(req,res)=>{
  const ready=mongoose.connection.readyState===1;
- res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.9.0',revision:REVISION,database:ready?'connected':'disconnected'});
+ res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.9.1',revision:REVISION,database:ready?'connected':'disconnected'});
 });
 app.use((err,req,res,next)=>{if(err.status===400)return res.status(400).json({error:err.message});if(err.status===413)return res.status(413).json({error:'Файл слишком большой (максимум 1,5 МБ)'});console.error(err.message);res.status(500).json({error:'Server error'});});
 
@@ -1219,7 +1277,7 @@ async function seedCityCatalog(){
 }
 async function start(){
  await mongoose.connect(process.env.MONGO_URI,{maxPoolSize:5,serverSelectionTimeoutMS:5000});
- await Promise.all([User.init(),WorldObject.init(),LoginSession.init(),Friendship.init(),CommunityMember.init()]);
+ await Promise.all([User.init(),WorldObject.init(),LoginSession.init(),Friendship.init(),CommunityMember.init(),CommunityCircle.init()]);
  await seedCityCatalog();
  console.log('MongoDB connected');
  server.listen(PORT,'127.0.0.1',()=>{
