@@ -112,7 +112,8 @@ const communitySchema=new mongoose.Schema({
  intent:{type:String,enum:['none','here','going'],default:'none'},
  intentUntil:Date,
  status:{type:String,default:'',maxlength:50},
- statusUntil:Date
+ statusUntil:Date,
+ statusAt:Date
 },{timestamps:true});
 communitySchema.index({placeId:1,userId:1},{unique:true});
 communitySchema.index({placeId:1,following:1});
@@ -440,7 +441,7 @@ app.get('/api/communities/:id',auth,route(async(req,res)=>{
   CommunityMember.countDocuments({placeId,intent:'here',intentUntil:{$gt:now}}),
   CommunityMember.countDocuments({placeId,intent:'going',intentUntil:{$gt:now}}),
   Friendship.find({members:req.userId,status:'accepted'}).select('members').lean(),
-  CommunityMember.find({placeId,status:{$ne:''},statusUntil:{$gt:now}}).sort({updatedAt:-1}).limit(30).select('userId status statusUntil updatedAt').lean()
+  CommunityMember.find({placeId,status:{$ne:''},statusUntil:{$gt:now}}).sort({statusAt:-1}).limit(30).select('userId status statusUntil statusAt updatedAt').lean()
  ]);
  const friendIds=relations.map(r=>r.members.find(id=>String(id)!==req.userId)).filter(Boolean);
  const friendRows=await CommunityMember.find({placeId,userId:{$in:friendIds},following:true}).limit(30).select('userId').lean();
@@ -448,7 +449,7 @@ app.get('/api/communities/:id',auth,route(async(req,res)=>{
  const people=await User.find({_id:{$in:[...friendRows.map(r=>r.userId),...posts.map(r=>r.userId)]}}).select('name avatarPhoto').lean();
  const byId=new Map(people.map(p=>[String(p._id),p]));
  const person=r=>{const p=byId.get(String(r.userId));return p?{id:String(p._id),name:p.name,avatarPhoto:p.avatarPhoto||''}:null;};
- res.set('Cache-Control','no-store').json({mine:activeCommunityState(mine),followers,here,going,friendCount,friends:friendRows.map(person).filter(Boolean),posts:posts.map(r=>{const p=person(r);return p?{...p,status:r.status,updatedAt:r.updatedAt,mine:String(r.userId)===req.userId}:null;}).filter(Boolean)});
+ res.set('Cache-Control','no-store').json({mine:activeCommunityState(mine),followers,here,going,friendCount,friends:friendRows.map(person).filter(Boolean),posts:posts.map(r=>{const p=person(r);return p?{...p,status:r.status,updatedAt:r.statusAt||r.updatedAt,mine:String(r.userId)===req.userId}:null;}).filter(Boolean)});
 }));
 const circleUploadLimit=rateLimit({windowMs:60000,limit:10,standardHeaders:true,legacyHeaders:false,keyGenerator:req=>String(req.userId)});
 app.get('/api/communities/:id/circles',auth,route(async(req,res)=>{
@@ -479,7 +480,7 @@ app.get('/api/communities/:id/circles/:clipId',auth,route(async(req,res)=>{
  if(!place||!mongoose.isValidObjectId(req.params.clipId))return res.sendStatus(404);
  const clip=await CommunityCircle.findOne({_id:req.params.clipId,placeId:place._id,expiresAt:{$gt:new Date()}}).select('mime +media').lean();
  if(!clip)return res.sendStatus(404);
- const raw=clip.media,buf=Buffer.isBuffer(raw)?raw:Buffer.from(raw.buffer||raw.value?.()||raw);
+ const raw=clip.media,buf=Buffer.isBuffer(raw)?raw:Buffer.from(typeof raw.value==='function'?raw.value():raw.buffer||raw);
  res.set({'Content-Type':clip.mime,'Cache-Control':'private, no-store','Accept-Ranges':'bytes','X-Content-Type-Options':'nosniff'});
  const range=circleRange(req.get('Range'),buf.length);
  if(range===false){res.set('Content-Range','bytes */'+buf.length);return res.sendStatus(416);}
@@ -497,7 +498,7 @@ app.patch('/api/communities/:id',auth,route(async(req,res)=>{
  }
  if(b.status!==undefined){
   if(typeof b.status!=='string'||b.status.trim().length>50)return res.status(400).json({error:'Статус — максимум 50 символов'});
-  update.status=b.status.trim().replace(/[\r\n\t]+/g,' ');update.statusUntil=update.status?new Date(now+24*3600000):null;
+  update.status=b.status.trim().replace(/[\r\n\t]+/g,' ');update.statusUntil=update.status?new Date(now+24*3600000):null;update.statusAt=update.status?new Date(now):null;
  }
  if(!Object.keys(update).length)return res.status(400).json({error:'Нет изменений'});
  const filter={placeId:place._id,userId:req.userId};
@@ -596,7 +597,7 @@ app.put('/api/admin/objects/:id',route(async(req,res)=>{
 }));
 app.get('/api/health',(req,res)=>{
  const ready=mongoose.connection.readyState===1;
- res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.9.1',revision:REVISION,database:ready?'connected':'disconnected'});
+ res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.9.2',revision:REVISION,database:ready?'connected':'disconnected'});
 });
 app.use((err,req,res,next)=>{if(err.status===400)return res.status(400).json({error:err.message});if(err.status===413)return res.status(413).json({error:'Файл слишком большой (максимум 1,5 МБ)'});console.error(err.message);res.status(500).json({error:'Server error'});});
 
