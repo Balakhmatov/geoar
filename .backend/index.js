@@ -1301,6 +1301,22 @@ async function seedCityCatalog(){
  await WorldObject.bulkWrite(initialCityCatalog.map(({_id,...item})=>({
   updateOne:{filter:{_id:new mongoose.Types.ObjectId(_id)},update:{$setOnInsert:{...item,createdAt:now,updatedAt:now}},upsert:true,timestamps:false}
  })),{ordered:true});
+ // ZAVOD: activate the existing OpenStreetMap venue, not a second map pin.
+ // A fixed ID and insert-only seed preserve subsequent administrator edits.
+ const zavodRef='node/5327934721';
+ const zavodId=new mongoose.Types.ObjectId('690000000000000000000001');
+ const zavodExisting=await WorldObject.findOne({$or:[{_id:zavodId},{osmRef:zavodRef},{type:'business',title:/^(zavod|завод)([ -]*(бар|bar))?$/i,lat:{$gte:58.5265,$lte:58.5275},lon:{$gte:31.259,$lte:31.2605}}]}).select('_id osmRef').lean();
+ if(!zavodExisting){
+  await WorldObject.updateOne({_id:zavodId},{$setOnInsert:{
+   type:'business',title:'ZAVOD-бар',description:'Гастрономический бар и купеческая лавка. Великий Новгород, ул. Германа, 2. Русская кухня и блюда из печи.',
+   sourceUrl:'https://zavod-group.ru/zavod-novgorod/',osmRef:zavodRef,
+   lat:58.52701,lon:31.25969,height:6,visibilityRadius:150,interactionRadius:50,
+   priority:75,minZoom:13.5,mapIcon:'🍴',demo:false,enabled:true,
+   ar:{mode:'bubble',scale:0.65},reward:{type:'none',amount:0},createdAt:now,updatedAt:now
+  }},{upsert:true,timestamps:false,runValidators:true});
+ }else if(!zavodExisting.osmRef){
+  await WorldObject.updateOne({_id:zavodExisting._id,$or:[{osmRef:{$exists:false}},{osmRef:''}]},{$set:{osmRef:zavodRef}},{timestamps:false});
+ }
  // Mark known legacy test records explicitly; don't alter other records or delete data.
  await WorldObject.updateMany({_id:{$in:[1,2,3,4,5,6].map(i=>new mongoose.Types.ObjectId('67000000000000000000000'+i))}},{$set:{demo:true}});
  // Retire old fictional history, tourism, AI and event placeholders, if present.
