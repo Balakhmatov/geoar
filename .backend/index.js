@@ -254,7 +254,7 @@ app.post('/api/auth/login',authLimit,route(async(req,res)=>{
  for(const [k,v] of Object.entries(transfer))user[k]=v;
  user.lastSeenAt=new Date();await user.save();
  await issueSession(req,res,user);
- if(guest){await User.deleteOne({_id:guest._id,guest:true});await LoginSession.deleteMany({userId:guest._id});}
+ if(guest){const removed=await User.deleteOne({_id:guest._id,guest:true});if(removed.deletedCount)await LoginSession.deleteMany({userId:guest._id});}
  notifyMap();
  res.json({token:tokenFor(user),user:profile(user)});
 }));
@@ -264,7 +264,7 @@ app.post('/api/auth/logout',route(async(req,res)=>{
  const secret=sessionSecret(req);
  if(secret){
   const guest=await currentGuest(req);
-  if(guest){await User.deleteOne({_id:guest._id,guest:true});await LoginSession.deleteMany({userId:guest._id});notifyMap();}
+  if(guest){const removed=await User.deleteOne({_id:guest._id,guest:true});if(removed.deletedCount){await LoginSession.deleteMany({userId:guest._id});notifyMap();}}
   await LoginSession.deleteOne({_id:sessionHash(secret)});
  }
  res.clearCookie(SESSION_COOKIE,cookieOptions);
@@ -344,8 +344,7 @@ app.patch('/api/me',auth,route(async(req,res)=>{
  notifyMap();res.json(profile(user));
 }));
 app.post('/api/presence',auth,route(async(req,res)=>{
- const now=new Date();
- const user=await User.findByIdAndUpdate(req.userId,[{$set:{lastSeenAt:now,guestExpiresAt:{$cond:[{$eq:['$guest',true]},new Date(now.getTime()+GUEST_MS),'$REMOVE']}}}]);
+ const user=await User.findByIdAndUpdate(req.userId,{lastSeenAt:new Date()});
  if(!user)return res.status(404).json({error:'User not found'});
  notifyMap();res.json({ok:true});
 }));
@@ -649,7 +648,7 @@ app.put('/api/admin/objects/:id',route(async(req,res)=>{
 }));
 app.get('/api/health',(req,res)=>{
  const ready=mongoose.connection.readyState===1;
- res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.10.0',revision:REVISION,database:ready?'connected':'disconnected'});
+ res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.10.1',revision:REVISION,database:ready?'connected':'disconnected'});
 });
 app.use((err,req,res,next)=>{if(err.status===400)return res.status(400).json({error:err.message});if(err.status===413)return res.status(413).json({error:'Файл слишком большой (максимум 1,5 МБ)'});console.error(err.message);res.status(500).json({error:'Server error'});});
 
