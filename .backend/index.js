@@ -31,6 +31,7 @@ const userSchema = new mongoose.Schema({
  avatar:{type:String,default:'🦊'},
  avatarPhoto:{type:String,default:''},
  bio:{type:String,default:''},
+ status:{type:String,default:'',maxlength:50},
  visibility:{type:String,enum:['public','friends','private'],default:'private'},
  showActivity:{type:Boolean,default:true},
  exactFriends:{type:Boolean,default:false},
@@ -129,7 +130,7 @@ async function auth(req,res,next){
 const route=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
 const authLimit=rateLimit({windowMs:15*60*1000,limit:30,standardHeaders:true,legacyHeaders:false});
 function profile(user){
- return {id:String(user._id),login:user.login,name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,visibility:user.visibility,showActivity:user.showActivity,exactFriends:user.exactFriends===true,exactPublic:user.exactPublic===true,lastSeenAt:user.lastSeenAt,location:user.location};
+ return {id:String(user._id),login:user.login,name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,status:user.status||'',visibility:user.visibility,showActivity:user.showActivity,exactFriends:user.exactFriends===true,exactPublic:user.exactPublic===true,lastSeenAt:user.lastSeenAt,location:user.location};
 }
 function normalizeLogin(value){return typeof value==='string'?value.trim().normalize('NFC').toLowerCase():'';}
 function validLogin(value){return /^(?:[a-z0-9_]{3,30}|[а-яё0-9_]{3,30})$/.test(value);}
@@ -192,6 +193,10 @@ app.patch('/api/me',auth,route(async(req,res)=>{
  if(value.length>max||(field==='name'&&!value))return res.status(400).json({error:'Invalid '+field});
  update[field]=value;
  }}
+ if(body.status!==undefined){
+  if(typeof body.status!=='string'||body.status.trim().length>50)return res.status(400).json({error:'Статус — максимум 50 символов'});
+  update.status=body.status.trim().replace(/[\r\n\t]+/g,' ');
+ }
  if(body.avatarPhoto!==undefined){
  const v=body.avatarPhoto;
  if(typeof v!=='string'||v.length>22000||(v!==''&&!/^data:image\/jpeg;base64,\/[a-zA-Z0-9+/=]+$/.test(v)))return res.status(400).json({error:'Invalid avatar photo'});
@@ -265,10 +270,10 @@ app.get('/api/people',auth,route(async(req,res)=>{
  const relations=new Map(rows.map(row=>[String(row.members.find(id=>String(id)!==req.userId)),friendshipState(row,req.userId)]));
  const friends=[...relations].filter(([,state])=>state==='accepted').map(([id])=>id);
  const users=await User.find({_id:{$ne:req.userId},$or:[{visibility:'public'},{_id:{$in:friends},visibility:'friends'}],'location.updatedAt':{$gte:new Date(now-7*86400000)},lastSeenAt:{$gte:new Date(now-7*86400000)}})
- .select('name avatar avatarPhoto bio location lastSeenAt showActivity visibility exactFriends exactPublic').sort({'location.updatedAt':-1}).limit(200).lean();
+ .select('name avatar avatarPhoto bio status location lastSeenAt showActivity visibility exactFriends exactPublic').sort({'location.updatedAt':-1}).limit(200).lean();
  res.set('Cache-Control','no-store').json(users.map(user=>{
   const state=relations.get(String(user._id))||'none',friend=state==='accepted';
-  return {id:String(user._id),name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,...sharedCoordinates(user,friend),friend,friendState:state,visibility:user.visibility,accuracy:user.location.accuracy,locationAt:user.location.updatedAt,lastSeenAt:user.showActivity?user.lastSeenAt:null,online:user.showActivity?now-new Date(user.lastSeenAt).getTime()<60000:null,stale:now-new Date(user.location.updatedAt).getTime()>1800000};
+  return {id:String(user._id),name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,status:user.status||'',...sharedCoordinates(user,friend),friend,friendState:state,visibility:user.visibility,accuracy:user.location.accuracy,locationAt:user.location.updatedAt,lastSeenAt:user.showActivity?user.lastSeenAt:null,online:user.showActivity?now-new Date(user.lastSeenAt).getTime()<60000:null,stale:now-new Date(user.location.updatedAt).getTime()>1800000};
  }).filter(u=>Number.isFinite(u.lat)&&Number.isFinite(u.lon)));
 }));
 // OSM catalog is a separate ODbL dataset, not the curated GEO AR world.
@@ -434,7 +439,7 @@ app.put('/api/admin/objects/:id',route(async(req,res)=>{
 }));
 app.get('/api/health',(req,res)=>{
  const ready=mongoose.connection.readyState===1;
- res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.8.2',revision:REVISION,database:ready?'connected':'disconnected'});
+ res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.8.3',revision:REVISION,database:ready?'connected':'disconnected'});
 });
 app.use((err,req,res,next)=>{if(err.status===400)return res.status(400).json({error:err.message});if(err.status===413)return res.status(413).json({error:'Файл слишком большой (максимум 1,5 МБ)'});console.error(err.message);res.status(500).json({error:'Server error'});});
 
