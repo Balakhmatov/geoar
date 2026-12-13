@@ -21,7 +21,8 @@ if (!SECRET || SECRET.length < 48) throw new Error('Invalid JWT_SECRET');
 
 app.set('trust proxy', 'loopback');
 app.use(helmet());
-app.use(express.json({limit:'32kb'}));
+const smallJson=express.json({limit:'32kb'}),avatarJson=express.json({limit:'400kb'});
+app.use((req,res,next)=>(req.method==='PATCH'&&req.path==='/api/me'?avatarJson:smallJson)(req,res,next));
 app.use('/api',rateLimit({windowMs:60000,limit:240,standardHeaders:true,legacyHeaders:false}));
 
 const userSchema = new mongoose.Schema({
@@ -30,6 +31,7 @@ const userSchema = new mongoose.Schema({
  name:{type:String,required:true},
  avatar:{type:String,default:'🦊'},
  avatarPhoto:{type:String,default:''},
+ avatarFull:{type:String,default:'',select:false},
  bio:{type:String,default:''},
  status:{type:String,default:'',maxlength:50},
  visibility:{type:String,enum:['public','friends','private'],default:'private'},
@@ -185,6 +187,26 @@ app.get('/api/me',auth,route(async(req,res)=>{
  if(req.legacySession)await issueSession(req,res,user);
  res.set('Cache-Control','no-store').json(profile(user));
 }));
+function validAvatarJpeg(v,max){
+ if(typeof v!=='string'||v.length>max)return false;
+ if(v==='')return true;
+ if(!/^data:image\/jpeg;base64,\/[a-zA-Z0-9+/=]+$/.test(v))return false;
+ const b=Buffer.from(v.split(',')[1],'base64');
+ return b.length>=4&&b[0]===255&&b[1]===216&&b[b.length-2]===255&&b[b.length-1]===217;
+}
+app.get('/api/profile-avatar/:id',auth,route(async(req,res)=>{
+ const id=req.params.id,owner=String(req.userId);
+ if(!mongoose.isValidObjectId(id))return res.status(404).json({error:'Профиль не найден'});
+ let filter={_id:id};
+ if(id!==owner){
+  const friend=await Friendship.exists({_id:friendshipKey(owner,id),members:req.userId,status:'accepted'});
+  const cutoff=new Date(Date.now()-7*86400000);
+  filter={_id:id,visibility:{$in:friend?['public','friends']:['public']},'location.updatedAt':{$gte:cutoff},lastSeenAt:{$gte:cutoff}};
+ }
+ const user=await User.findOne(filter).select('avatarPhoto +avatarFull').lean();
+ if(!user)return res.status(404).json({error:'Профиль недоступен'});
+ res.set('Cache-Control','private, no-store').json({photo:user.avatarFull||user.avatarPhoto||''});
+}));
 app.patch('/api/me',auth,route(async(req,res)=>{
  const body=req.body||{},update={};
  for(const [field,max] of [['name',50],['avatar',32],['bio',200]]){
@@ -198,11 +220,11 @@ app.patch('/api/me',auth,route(async(req,res)=>{
   update.status=body.status.trim().replace(/[\r\n\t]+/g,' ');
  }
  if(body.avatarPhoto!==undefined){
- const v=body.avatarPhoto;
- if(typeof v!=='string'||v.length>22000||(v!==''&&!/^data:image\/jpeg;base64,\/[a-zA-Z0-9+/=]+$/.test(v)))return res.status(400).json({error:'Invalid avatar photo'});
- if(v){const b=Buffer.from(v.split(',')[1],'base64');if(b.length<4||b[0]!==255||b[1]!==216||b[b.length-2]!==255||b[b.length-1]!==217)return res.status(400).json({error:'Invalid avatar image'});}
- update.avatarPhoto=v;
- }
+  if(!validAvatarJpeg(body.avatarPhoto,22000))return res.status(400).json({error:'Некорректная миниатюра'});
+  if(body.avatarFull!==undefined&&(!validAvatarJpeg(body.avatarFull,350000)||!!body.avatarFull!==!!body.avatarPhoto))return res.status(400).json({error:'Некорректное фото профиля'});
+  update.avatarPhoto=body.avatarPhoto;
+  update.avatarFull=body.avatarFull||'';
+ }else if(body.avatarFull!==undefined)return res.status(400).json({error:'Требуется миниатюра'});
  if(body.visibility!==undefined){
  if(!['public','friends','private'].includes(body.visibility))return res.status(400).json({error:'Invalid visibility'});
  update.visibility=body.visibility;
@@ -439,7 +461,7 @@ app.put('/api/admin/objects/:id',route(async(req,res)=>{
 }));
 app.get('/api/health',(req,res)=>{
  const ready=mongoose.connection.readyState===1;
- res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.8.3',revision:REVISION,database:ready?'connected':'disconnected'});
+ res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.8.4',revision:REVISION,database:ready?'connected':'disconnected'});
 });
 app.use((err,req,res,next)=>{if(err.status===400)return res.status(400).json({error:err.message});if(err.status===413)return res.status(413).json({error:'Файл слишком большой (максимум 1,5 МБ)'});console.error(err.message);res.status(500).json({error:'Server error'});});
 
