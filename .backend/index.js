@@ -222,9 +222,9 @@ app.put('/api/location',auth,route(async(req,res)=>{
  if(!Number.isFinite(lat)||Math.abs(lat)>85||!Number.isFinite(lon)||Math.abs(lon)>180||!Number.isFinite(accuracy)||accuracy<0||accuracy>5000)return res.status(400).json({error:'Invalid location'});
  const grid=.005;
  const location={lat,lon,accuracy,publicLat:Math.round(lat/grid)*grid,publicLon:Math.round(lon/grid)*grid,updatedAt:new Date()};
- const user=await User.findOneAndUpdate({_id:req.userId,visibility:{$in:['public','friends']}},{$set:{location}});
+ const user=await User.findOneAndUpdate({_id:req.userId,visibility:{$in:['public','friends']}},{$set:{location}},{new:true});
  if(!user)return res.status(403).json({error:'Location sharing disabled'});
- notifyMap();res.json({ok:true});
+ notifyMap();res.set('Cache-Control','no-store').json({ok:true,locationAt:user.location.updatedAt,accuracy:user.location.accuracy,exactPublic:user.visibility==='public'&&user.exactPublic===true});
 }));
 // Friendships are mutual, explicitly accepted and removable by either participant.
 app.get('/api/friends',auth,route(async(req,res)=>{
@@ -268,7 +268,7 @@ app.get('/api/people',auth,route(async(req,res)=>{
  .select('name avatar avatarPhoto bio location lastSeenAt showActivity visibility exactFriends exactPublic').sort({'location.updatedAt':-1}).limit(200).lean();
  res.set('Cache-Control','no-store').json(users.map(user=>{
   const state=relations.get(String(user._id))||'none',friend=state==='accepted';
-  return {id:String(user._id),name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,...sharedCoordinates(user,friend),friend,friendState:state,visibility:user.visibility,locationAt:user.location.updatedAt,lastSeenAt:user.showActivity?user.lastSeenAt:null,online:user.showActivity?now-new Date(user.lastSeenAt).getTime()<60000:null,stale:now-new Date(user.location.updatedAt).getTime()>1800000};
+  return {id:String(user._id),name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,...sharedCoordinates(user,friend),friend,friendState:state,visibility:user.visibility,accuracy:user.location.accuracy,locationAt:user.location.updatedAt,lastSeenAt:user.showActivity?user.lastSeenAt:null,online:user.showActivity?now-new Date(user.lastSeenAt).getTime()<60000:null,stale:now-new Date(user.location.updatedAt).getTime()>1800000};
  }).filter(u=>Number.isFinite(u.lat)&&Number.isFinite(u.lon)));
 }));
 // OSM catalog is a separate ODbL dataset, not the curated GEO AR world.
@@ -434,7 +434,7 @@ app.put('/api/admin/objects/:id',route(async(req,res)=>{
 }));
 app.get('/api/health',(req,res)=>{
  const ready=mongoose.connection.readyState===1;
- res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.8.1',revision:REVISION,database:ready?'connected':'disconnected'});
+ res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.8.2',revision:REVISION,database:ready?'connected':'disconnected'});
 });
 app.use((err,req,res,next)=>{if(err.status===400)return res.status(400).json({error:err.message});if(err.status===413)return res.status(413).json({error:'Файл слишком большой (максимум 1,5 МБ)'});console.error(err.message);res.status(500).json({error:'Server error'});});
 
