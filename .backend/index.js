@@ -102,6 +102,7 @@ const objectSchema=new mongoose.Schema({
  priority:{type:Number,min:1,max:100},
  minZoom:{type:Number,min:3,max:20},
  ar:{mode:{type:String,enum:['bubble','hologram','model3d','image','character'],default:'bubble'},assetUrl:String,scale:{type:Number,default:1}},
+ arReferences:{type:[new mongoose.Schema({url:String,region:{x0:Number,y0:Number,x1:Number,y1:Number},anchor:{x:Number,y:Number}},{_id:false})],default:undefined},
  reward:{type:{type:String,enum:['none','points','coupon','collectible'],default:'none'},amount:{type:Number,default:0}},
  activeFrom:Date,activeTo:Date,enabled:{type:Boolean,default:true}
 },{timestamps:true});
@@ -645,6 +646,31 @@ app.put('/api/admin/objects/:id',route(async(req,res)=>{
  const item=await WorldObject.findByIdAndUpdate(req.params.id,{$set:data},{new:true,runValidators:true});
  if(!item)return res.status(404).json({error:'Объект не найден'});
  notifyMap();res.json(item);
+}));
+app.put('/api/admin/objects/:id/references',route(async(req,res)=>{
+ if(!mongoose.isValidObjectId(req.params.id))return res.status(400).json({error:'Неверный ID'});
+ const item=await WorldObject.findById(req.params.id).select('osmRef title').lean();
+ if(!item)return res.status(404).json({error:'Объект не найден'});
+ const {osmRef,references,coverUrl}=req.body||{};
+ if(osmRef!==undefined&&osmRef!==item.osmRef)return res.status(400).json({error:'Пакет относится к другому месту'});
+ if(!Array.isArray(references)||references.length<1||references.length>6)return res.status(400).json({error:'Нужно от 1 до 6 эталонов'});
+ const validUrl=url=>typeof url==='string'&&/^\/api\/assets\/[a-f0-9]{64}\.(png|jpg|webp)$/.test(url);
+ const unit=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=1;
+ const clean=[];
+ for(const ref of references){
+  const r=ref?.region,a=ref?.anchor;
+  if(!validUrl(ref?.url)||!r||!a||![r.x0,r.y0,r.x1,r.y1,a.x,a.y].every(unit)||r.x1-r.x0<.08||r.y1-r.y0<.08)return res.status(400).json({error:'Неверные координаты эталона'});
+  await fs.access(path.join(assetDir,path.basename(ref.url))).catch(()=>{throw Object.assign(Error('Фото эталона не найдено'),{status:400});});
+  clean.push({url:ref.url,region:{x0:r.x0,y0:r.y0,x1:r.x1,y1:r.y1},anchor:{x:a.x,y:a.y}});
+ }
+ const patch={arReferences:clean};
+ if(coverUrl!==undefined){
+  if(!validUrl(coverUrl))return res.status(400).json({error:'Неверное фото места'});
+  await fs.access(path.join(assetDir,path.basename(coverUrl))).catch(()=>{throw Object.assign(Error('Фото места не найдено'),{status:400});});
+  patch.photo={url:coverUrl,thumbUrl:coverUrl,creditUrl:''};
+ }
+ const saved=await WorldObject.findByIdAndUpdate(item._id,{$set:patch},{new:true,runValidators:true});
+ notifyMap();res.json(saved);
 }));
 app.get('/api/health',(req,res)=>{
  const ready=mongoose.connection.readyState===1;
