@@ -236,6 +236,13 @@
 #communityPage .circleBubble{width:62px;height:62px;border:3px solid #fff;outline:2px solid #a48bdf;background:linear-gradient(145deg,#ad95f5,#ee9ccc);border-radius:50%;display:grid;place-items:center;font-size:23px;color:#fff}
 #communityPage .circleTile:first-child .circleBubble{background:#e8e1f7;color:#61449b;outline:2px dashed #9f89cc;font-size:29px}
 #communityPage .circleVideo{display:block;position:relative;inset:auto;width:min(78vw,280px);height:auto;aspect-ratio:1;object-fit:cover;border-radius:50%;margin:16px auto;background:#272137}
+#communityPage .circleCameraWrap{position:relative;width:min(78vw,280px);margin:16px auto}
+#communityPage .circleCameraWrap .circleVideo{width:100%;margin:0}
+#communityPage .circleVideo.circleMirror{transform:scaleX(-1)}
+#mapHome #communityPage #circleFlip{position:absolute;right:4px;bottom:4px;width:46px;height:46px;padding:0;display:grid;place-items:center;border:2px solid #fff;border-radius:50%;background:#34294ce8;color:#fff;box-shadow:0 3px 12px #251d4740;z-index:2}
+#mapHome #communityPage #circleFlip[hidden]{display:none}
+#mapHome #communityPage #circleFlip:disabled{opacity:.55}
+#mapHome #communityPage #circleStart{background:#a83263;color:#fff}
 #communityPage .circlePreview{background:#f2ecff;border-radius:20px;padding:12px;margin:12px 0;text-align:center}
 #startupRecovery{position:fixed;z-index:100;inset:0;display:grid;place-items:center;background:#e9ece6;color:#23372f;padding:22px;font:15px system-ui}
 #startupRecovery[hidden],#browserHint[hidden]{display:none!important}
@@ -317,7 +324,7 @@ body.publicAR #status{left:50%;right:auto;transform:translateX(-50%);max-width:c
  <div class="communityButtons"><button id="communityHere" aria-pressed="false" disabled>Я здесь</button><button id="communityGoing" aria-pressed="false" disabled>Собираюсь</button></div><p id="communityIntentHint">Отметка добровольная. «Я здесь» видна 2 часа, «Собираюсь» — 24 часа.</p>
  </div><div id="communityMessage" class="communityMessage" role="status"></div></div>
  <div id="communityFriendBlock" class="communityBlock" hidden><h2 id="communityFriendTitle">Твои друзья</h2><div id="communityFriends" class="communityFriends"></div></div>
- <div id="communityCircleBlock" class="communityBlock" hidden><h2>Кружки места</h2><p>До 10 секунд · исчезают через сутки.</p><div class="circleRail"><button id="circleRecord" class="circleTile" type="button"><span class="circleBubble">+</span><span>Записать</span></button><div id="circleList" style="display:flex;gap:12px"></div></div><div id="circlePreview" class="circlePreview" hidden><video id="circleVideo" class="circleVideo" playsinline></video><div id="circleHint" class="communityMessage" role="status"></div><div class="communityButtons"><button id="circleStop" hidden>Остановить</button><button id="circleSend" hidden>Опубликовать</button><button id="circleClose">Закрыть</button><button id="circleDelete" hidden>Удалить свой</button></div></div><div id="circleMessage" class="communityMessage" role="status"></div></div><div id="communityStatusBlock" class="communityBlock" hidden><h2>Что здесь происходит</h2><p>Статусы посетителей видны участникам в течение 24 часов.</p><label for="communityStatusInput" style="color:#625970;font-size:12px">Твой статус <span id="communityStatusCount" style="float:right">0/50</span></label><input id="communityStatusInput" maxlength="50" placeholder="Например, сегодня танцуем!"><div class="communityButtons"><button id="communityPost" disabled>Опубликовать</button><button id="communityClearStatus" hidden>Удалить статус</button></div><div id="communityPosts" style="margin-top:10px"></div></div>
+ <div id="communityCircleBlock" class="communityBlock" hidden><h2>Кружки места</h2><p>До 10 секунд · исчезают через сутки.</p><div class="circleRail"><button id="circleRecord" class="circleTile" type="button"><span class="circleBubble">+</span><span>Записать</span></button><div id="circleList" style="display:flex;gap:12px"></div></div><div id="circlePreview" class="circlePreview" hidden><div class="circleCameraWrap"><video id="circleVideo" class="circleVideo" playsinline></video><button id="circleFlip" type="button" hidden aria-label="Переключить камеру" title="Переключить камеру"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M8 6l1.5-2h5L16 6M8.5 12a3.5 3.5 0 0 1 6-1.6l1.5 1.6m0-3v3h-3M15.5 14a3.5 3.5 0 0 1-6 1.6L8 14m0 3v-3h3"/></svg></button></div><div id="circleHint" class="communityMessage" role="status"></div><div class="communityButtons"><button id="circleStart" type="button" hidden>● Записать</button><button id="circleStop" hidden>Остановить</button><button id="circleSend" hidden>Опубликовать</button><button id="circleClose">Закрыть</button><button id="circleDelete" hidden>Удалить свой</button></div></div><div id="circleMessage" class="communityMessage" role="status"></div></div><div id="communityStatusBlock" class="communityBlock" hidden><h2>Что здесь происходит</h2><p>Статусы посетителей видны участникам в течение 24 часов.</p><label for="communityStatusInput" style="color:#625970;font-size:12px">Твой статус <span id="communityStatusCount" style="float:right">0/50</span></label><input id="communityStatusInput" maxlength="50" placeholder="Например, сегодня танцуем!"><div class="communityButtons"><button id="communityPost" disabled>Опубликовать</button><button id="communityClearStatus" hidden>Удалить статус</button></div><div id="communityPosts" style="margin-top:10px"></div></div>
  <div class="communityBlock"><h2>О месте</h2><p id="communityDescription"></p><a id="communitySource" target="_blank" rel="noopener noreferrer" hidden>Источник информации ↗</a><a id="communityCredit" target="_blank" rel="noopener noreferrer" hidden>Фото и лицензия ↗</a><button id="communityAR" hidden>Посмотреть в AR</button></div>
  </div></div><div id="socialProfile" role="dialog" aria-modal="true" aria-labelledby="socialName" hidden><div class="socialInner"><div id="profileStickers" class="profileStickers" aria-hidden="true"></div>
  <div class="socialTop"><button id="socialBack" class="socialCircle" aria-label="Назад на карту"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg></button><div class="socialBrand">GEO<b>AR.</b></div><button id="socialEdit" class="socialCircle" aria-label="Редактировать профиль" hidden><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m14 5 5 5M4 20l5-1L21 7l-4-4L5 15z"/></svg></button><div id="socialSpacer" style="width:44px" hidden></div></div>
@@ -1859,14 +1866,23 @@ $('communityStatusInput').oninput=()=>{communityDirty=true;$('communityStatusCou
 $('communityPost').onclick=()=>{const status=$('communityStatusInput').value.trim();if(!status){communityMsg('Напиши статус');return;}changeCommunity({status});};
 $('communityClearStatus').onclick=()=>changeCommunity({status:''});
 let circleGeneration=0,circleStream=null,circleRecorder=null,circleBlob=null,circleUrl='',circleTimer=null,circleSending=false,circleLoading=false;
+let circleFacing='environment',circleSwitching=false,circleCanvas=null,circleOutput=null,circleDrawFrame=null;
 function circleMsg(t){$('circleMessage').textContent=t||'';}
+function releaseCircleMedia(){
+ if(circleDrawFrame!==null)cancelAnimationFrame(circleDrawFrame);circleDrawFrame=null;
+ if(circleOutput)circleOutput.getVideoTracks().forEach(t=>t.stop());circleOutput=null;circleCanvas=null;
+ if(circleStream)circleStream.getTracks().forEach(t=>t.stop());circleStream=null;
+ circleSwitching=false;
+ $('circleFlip').hidden=true;$('circleFlip').disabled=false;$('circleStart').hidden=true;$('circleStart').disabled=false;
+ $('circleVideo').classList.remove('circleMirror');
+}
 function closeCircle(){
  circleGeneration++;clearTimeout(circleTimer);circleTimer=null;
  if(circleRecorder&&circleRecorder.state!=='inactive'){try{circleRecorder.stop();}catch{}}
- circleRecorder=null;if(circleStream){circleStream.getTracks().forEach(t=>t.stop());circleStream=null;}
+ circleRecorder=null;releaseCircleMedia();
  const v=$('circleVideo');v.pause();v.srcObject=null;v.removeAttribute('src');v.load();v.muted=false;v.controls=false;
  if(circleUrl)URL.revokeObjectURL(circleUrl);circleUrl='';circleBlob=null;circleSending=false;
- $('circlePreview').hidden=true;$('circleStop').hidden=true;$('circleSend').hidden=true;$('circleDelete').hidden=true;
+ $('circlePreview').hidden=true;$('circleStop').hidden=true;$('circleStop').disabled=false;$('circleSend').hidden=true;$('circleDelete').hidden=true;
 }
 async function loadCircles(){
  if(!communityObject||!myUser||circleLoading||document.hidden)return;
@@ -1883,30 +1899,111 @@ function playCircle(p){
  if(!communityObject||!myUser)return;closeCircle();const v=$('circleVideo');$('circlePreview').hidden=false;
  $('circleHint').textContent=p.name+' · '+elapsedLabel(Date.parse(p.updatedAt));$('circleDelete').hidden=!p.mine;v.controls=true;v.src='/api/communities/'+encodeURIComponent(communityObject.id)+'/circles/'+encodeURIComponent(p.id)+'?t='+encodeURIComponent(p.updatedAt);v.play().catch(()=>{});
 }
-function finishCircleRecording(){if(circleRecorder?.state==='recording')circleRecorder.stop();}
+function circleVideoConstraints(facing,exact=false){
+ return {facingMode:exact?{exact:facing}:{ideal:facing},width:{ideal:360},height:{ideal:360},frameRate:{ideal:20,max:24}};
+}
+function circleSessionValid(gen,epoch,session){
+ return gen===circleGeneration&&epoch===communityEpoch&&!document.hidden&&(!session||session===circleStream);
+}
+async function circleShowCamera(stream,facing){
+ const v=$('circleVideo');v.muted=true;v.controls=false;v.classList.toggle('circleMirror',facing==='user');
+ v.srcObject=new MediaStream(stream.getVideoTracks());await v.play().catch(()=>{});
+}
+function finishCircleRecording(){
+ $('circleFlip').disabled=true;$('circleStop').disabled=true;
+ if(circleRecorder?.state==='recording')circleRecorder.stop();
+}
 $('circleRecord').onclick=async()=>{
  if(!communityObject||!myUser||myUser.guest)return;
  if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==='undefined'){circleMsg('Запись видео пока не поддерживается этим браузером.');return;}
  closeCircle();const gen=circleGeneration,epoch=communityEpoch;circleMsg('');$('circlePreview').hidden=false;$('circleHint').textContent='Открываем камеру…';
  try{
-  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:360},height:{ideal:360},frameRate:{ideal:20,max:24}},audio:true});
-  if(gen!==circleGeneration||epoch!==communityEpoch||document.hidden){stream.getTracks().forEach(t=>t.stop());return;}
-  circleStream=stream;const v=$('circleVideo');v.muted=true;v.srcObject=stream;await v.play().catch(()=>{});
-  if(gen!==circleGeneration)return;
-  const mime=['video/mp4','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported?.(t));
-  const options={videoBitsPerSecond:400000,audioBitsPerSecond:32000,...(mime?{mimeType:mime}:{})};
-  const recorder=new MediaRecorder(stream,options),chunks=[];circleRecorder=recorder;
+  const stream=await navigator.mediaDevices.getUserMedia({video:circleVideoConstraints(circleFacing),audio:true});
+  if(!circleSessionValid(gen,epoch)){stream.getTracks().forEach(t=>t.stop());return;}
+  circleStream=stream;circleFacing=stream.getVideoTracks()[0]?.getSettings?.().facingMode||circleFacing;
+  await circleShowCamera(stream,circleFacing);
+  if(!circleSessionValid(gen,epoch,stream))return;
+  $('circleFlip').hidden=false;$('circleStart').hidden=false;$('circleHint').textContent='Выбери камеру и начни запись · до 10 секунд';
+ }catch(e){if(gen===circleGeneration){closeCircle();circleMsg('Камера или микрофон недоступны: '+e.message);}}
+};
+$('circleFlip').onclick=async()=>{
+ if(!circleStream||circleSwitching||(circleRecorder&&!circleOutput))return;
+ const gen=circleGeneration,epoch=communityEpoch,session=circleStream,oldFacing=circleFacing,nextFacing=oldFacing==='user'?'environment':'user';
+ const flip=$('circleFlip'),start=$('circleStart');circleSwitching=true;flip.disabled=true;start.disabled=true;
+ $('circleHint').textContent='Переключаем камеру…';
+ // Phones may allow only one camera at a time; keep the microphone and the recording output alive.
+ for(const track of session.getVideoTracks()){session.removeTrack(track);track.stop();}
+ let switched=false;
+ async function useCamera(facing){
+  const media=await navigator.mediaDevices.getUserMedia({video:circleVideoConstraints(facing,true),audio:false});
+  if(!circleSessionValid(gen,epoch,session)){media.getTracks().forEach(t=>t.stop());return false;}
+  const track=media.getVideoTracks()[0];if(!track){media.getTracks().forEach(t=>t.stop());throw Error('Камера не найдена');}
+  session.addTrack(track);circleFacing=track.getSettings?.().facingMode||facing;
+  await circleShowCamera(session,circleFacing);
+  return circleSessionValid(gen,epoch,session);
+ }
+ try{switched=await useCamera(nextFacing);}
+ catch(e){
+  if(circleSessionValid(gen,epoch,session)){
+   try{await useCamera(oldFacing);}catch{
+    if(circleSessionValid(gen,epoch,session)){
+     if(circleRecorder?.state==='recording'){finishCircleRecording();}else{closeCircle();circleMsg('Не удалось переключить камеру. Открой запись снова.');}
+    }
+   }
+  }
+ }finally{
+  if(circleSessionValid(gen,epoch,session)){
+   circleSwitching=false;flip.disabled=false;start.disabled=false;
+   $('circleHint').textContent=(switched?'':'Другая камера недоступна · ')+(circleRecorder?'Записываем · максимум 10 секунд':'Выбери камеру и начни запись · до 10 секунд');
+  }
+ }
+};
+$('circleStart').onclick=()=>{
+ if(!circleStream||circleSwitching||circleRecorder)return;
+ const gen=circleGeneration,epoch=communityEpoch,session=circleStream,v=$('circleVideo');
+ const mime=['video/mp4','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported?.(t));
+ const options={videoBitsPerSecond:400000,audioBitsPerSecond:32000,...(mime?{mimeType:mime}:{})};
+ try{
+  let recorder;
+  // A stable canvas video track allows a single recording to survive changing physical cameras.
+  try{
+   const canvas=document.createElement('canvas');canvas.width=360;canvas.height=360;
+   const ctx=canvas.getContext('2d',{alpha:false});
+   if(!ctx||typeof canvas.captureStream!=='function')throw Error('Canvas stream unavailable');
+   circleCanvas=canvas;
+   const draw=()=>{
+    if(!circleCanvas||circleCanvas!==canvas)return;
+    if(v.readyState>=2&&v.videoWidth&&v.videoHeight&&!circleSwitching){
+     const n=Math.min(v.videoWidth,v.videoHeight);ctx.save();
+     if(circleFacing==='user'){ctx.translate(360,0);ctx.scale(-1,1);}
+     ctx.drawImage(v,(v.videoWidth-n)/2,(v.videoHeight-n)/2,n,n,0,0,360,360);ctx.restore();
+    }
+    circleDrawFrame=requestAnimationFrame(draw);
+   };
+   draw();
+   circleOutput=canvas.captureStream(20);
+   if(!circleOutput.getVideoTracks().length)throw Error('Canvas video unavailable');
+   for(const audio of session.getAudioTracks())circleOutput.addTrack(audio);
+   recorder=new MediaRecorder(circleOutput,options);
+  }catch(e){
+   if(circleDrawFrame!==null)cancelAnimationFrame(circleDrawFrame);circleDrawFrame=null;
+   if(circleOutput)circleOutput.getVideoTracks().forEach(t=>t.stop());circleOutput=null;circleCanvas=null;
+   recorder=new MediaRecorder(session,options);
+  }
+  const chunks=[];circleRecorder=recorder;
   recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
-  recorder.onerror=()=>{if(gen===circleGeneration){closeCircle();circleMsg('Не удалось записать видео.');}};
+  recorder.onerror=()=>{if(circleSessionValid(gen,epoch,session)){closeCircle();circleMsg('Не удалось записать видео.');}};
   recorder.onstop=()=>{
-   if(gen!==circleGeneration||epoch!==communityEpoch)return;clearTimeout(circleTimer);circleTimer=null;
-   stream.getTracks().forEach(t=>t.stop());circleStream=null;circleRecorder=null;v.srcObject=null;
-   circleBlob=new Blob(chunks,{type:recorder.mimeType||mime||'video/mp4'});$('circleStop').hidden=true;
-   if(!circleBlob.size||circleBlob.size>750*1024){closeCircle();circleMsg('Видео получилось больше 750 КБ. Запиши более короткий кружок.');return;}
+   if(!circleSessionValid(gen,epoch,session))return;clearTimeout(circleTimer);circleTimer=null;
+   releaseCircleMedia();circleRecorder=null;v.srcObject=null;
+   circleBlob=new Blob(chunks,{type:recorder.mimeType||mime||'video/mp4'});$('circleStop').hidden=true;$('circleStop').disabled=false;
+   if(!circleBlob.size||circleBlob.size>750*1024){closeCircle();circleMsg('Видео получилось больше 750 КБ или не записалось. Попробуй ещё раз.');return;}
    circleUrl=URL.createObjectURL(circleBlob);v.src=circleUrl;v.muted=false;v.controls=true;$('circleHint').textContent='Просмотри и опубликуй. Новый кружок заменит предыдущий в этом месте.';$('circleSend').hidden=false;
   };
-  recorder.start();$('circleStop').hidden=false;$('circleHint').textContent='Записываем · максимум 10 секунд';circleTimer=setTimeout(finishCircleRecording,10000);
- }catch(e){if(gen===circleGeneration){closeCircle();circleMsg('Камера или микрофон недоступны: '+e.message);}}
+  recorder.start();$('circleStart').hidden=true;$('circleStop').hidden=false;$('circleStop').disabled=false;
+  $('circleFlip').hidden=!circleOutput;$('circleHint').textContent=circleOutput?'Записываем · камеру можно переключать':'Записываем · смена камеры доступна до записи';
+  circleTimer=setTimeout(finishCircleRecording,10000);
+ }catch(e){closeCircle();circleMsg('Не удалось начать запись: '+e.message);}
 };
 $('circleStop').onclick=finishCircleRecording;$('circleClose').onclick=closeCircle;
 function freshCircleFix(){
