@@ -245,6 +245,30 @@
 #startupRecovery .recoverySecondary{background:#e7eee8;color:#23372f}
 #browserHint{background:#fbfcfaed;border:1px solid #fff9;border-radius:15px;padding:10px 12px;color:#51655b;font-size:12px;line-height:1.4;box-shadow:0 3px 12px #20352c16}
 #mapHome #browserHint button{display:inline-block;padding:6px 10px;margin:5px 5px 0 0;background:#e7eee8;border-radius:9px;color:#244437;font-size:12px}
+#installCoach{position:fixed;z-index:35;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));max-width:400px;margin:auto;padding:17px;border-radius:26px;border:1px solid #fff9;background:#fcfdfb;color:#23372f;box-shadow:0 12px 55px #14281e4d;font:14px system-ui;max-height:calc(100dvh - 26px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow:auto;overscroll-behavior:contain;animation:installRise .32s cubic-bezier(.2,.8,.2,1) both}
+#installCoach[hidden],#installCoach [hidden]{display:none!important}
+#installCoach .installHead{display:flex;align-items:center;gap:12px;padding-right:30px}
+#installCoach .installLogo{width:53px;height:53px;flex:none;border-radius:15px;background:#f83d42;display:grid;place-items:center;overflow:hidden}
+#installCoach .installLogo img{width:100%;height:100%;object-fit:contain}
+#installCoach .installKicker{font-size:10px;font-weight:800;letter-spacing:1px;color:#638075;text-transform:uppercase}
+#installCoach h2{font-size:19px;line-height:1.15;letter-spacing:-.4px;margin:4px 0 0}
+#installCoach p{color:#5d7065;font-size:13px;line-height:1.4;margin:11px 0}
+#installCoach button{font:inherit;width:auto;border:0;margin:0;cursor:pointer}
+#installCoach .installClose{position:absolute;right:12px;top:12px;width:32px;height:32px;border-radius:50%;background:#eef1ed;color:#3b5044;padding:0;font-size:22px;line-height:1}
+#installCoach .installSteps{display:grid;gap:8px;margin:12px 0}
+#installCoach .installStep{display:flex;align-items:center;gap:10px;min-height:44px;background:#edf3ed;border-radius:14px;padding:8px 10px}
+#installCoach .installGlyph{flex:none;width:36px;height:36px;display:grid;place-items:center;border-radius:11px;background:white;color:#244437;box-shadow:0 2px 6px #20352c12}
+#installCoach .installGlyph svg{width:22px;height:22px}
+#installCoach .installStep b{display:block;font-size:12px;line-height:1.3}
+#installCoach .installStep small{display:block;font-size:11px;color:#627369;line-height:1.35;margin-top:2px}
+#installCoach .installArrow{color:#418c61;flex:none;margin-left:auto;font-size:20px;animation:installNudge 1.8s ease-in-out infinite}
+#installCoach .installActions{display:flex;gap:8px;align-items:center}
+#installCoach .installPrimary{flex:1;background:#244437;color:#e3ffba;border-radius:13px;padding:12px;font-weight:700}
+#installCoach .installLater{background:transparent;color:#607369;padding:12px 7px;font-size:12px}
+#installCoach .installFoot{font-size:10px;color:#74857b;margin-top:9px;text-align:center}
+@keyframes installRise{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+@keyframes installNudge{0%,100%{transform:translateX(0)}50%{transform:translateX(4px)}}
+@media(prefers-reduced-motion:reduce){#installCoach,#installCoach .installArrow{animation:none}}
 </style></head><body><aside id="startupRecovery" role="status"><div class="recoveryCard"><h2>GEO AR.</h2><p id="startupMessage">Открываем приложение… Если оно не загрузится, открой ссылку в Safari или Chrome через меню встроенного браузера.</p><a id="startupRetry" href="./">Попробовать снова</a><button type="button" class="recoverySecondary" id="startupCopy">Скопировать ссылку</button><noscript><p>Для GEO AR необходим JavaScript. Открой приложение в обычном браузере.</p></noscript></div></aside>
 <script>
 (function(){
@@ -252,7 +276,14 @@
  var ua=navigator.userAgent||'',ref=document.referrer||'';
  var embedded=/VKClient|VKAndroidApp|VKApp|VKontakte|\bVK\/|\bVK\s|\bVK\b/i.test(ua)||/https?:\/\/([a-z0-9-]+\.)?(vk\.com|vk\.ru|vkontakte\.ru)([:/]|$)/i.test(ref);
  var ios=/iPhone|iPad|iPod/i.test(ua);
- window.geoarEmbedded=embedded;
+ // A VK referrer alone does not mean the user is still in its WebView.
+ var knownVK=/VKClient|VKAndroidApp|VKApp|VKontakte|\bVK\/|\bVK\s|\bVK\b/i.test(ua);
+ var appleDevice=ios||(/Macintosh/i.test(ua)&&navigator.maxTouchPoints>1);
+ var webView=/;\s*wv\b|\bWebView\b|FBAN|FBAV|Instagram|TelegramBot/i.test(ua)||(appleDevice&&/AppleWebKit/i.test(ua)&&!/Safari|CriOS|FxiOS|EdgiOS|OPiOS|YaBrowser/i.test(ua)&&!navigator.standalone);
+ window.geoarEmbedded=knownVK||webView||(embedded&&!/Safari|Chrome|CriOS|Firefox|Edg|YaBrowser|OPR/i.test(ua));
+ window.geoarInstallEvent=null;
+ window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.geoarInstallEvent=e;window.dispatchEvent(new Event('geoarinstallready'));});
+ window.addEventListener('appinstalled',function(){window.geoarInstallEvent=null;window.geoarWasInstalled=true;});
  window.geoarBootComplete=false;
  function fail(){if(!window.geoarBootComplete){panel.hidden=false;message.textContent='Не удалось запустить GEO AR. Попробуй обновить страницу или открой ссылку в '+(ios?'Safari':'обычном браузере')+' через меню ⋯.';}}
  var timeout=setTimeout(fail,9000);
@@ -1965,10 +1996,102 @@ let mascotIdle=setInterval(()=>{
  mascot.style.setProperty('--look-y',(Math.random()<.5?-2:2)+'px');
 },4200);
 addEventListener('pagehide',()=>{clearInterval(mascotIdle);clearTimeout(mascotTapTimer);clearTimeout(mascotTiltTimer);});
-if(window.geoarEmbedded){
- $('browserHint').hidden=false;
- $('browserCopy').onclick=function(){window.geoarCopyLink(this);};
- $('browserDismiss').onclick=()=>$('browserHint').hidden=true;
-}
 window.geoarFinishBoot();
+</script>
+<aside id="installCoach" hidden aria-labelledby="installTitle" role="region">
+ <button id="installClose" class="installClose" type="button" aria-label="Закрыть подсказку">×</button>
+ <div class="installHead"><div class="installLogo"><img src="./favicon.svg" alt="" width="53" height="53"></div><div><div class="installKicker">Твой город в кармане</div><h2 id="installTitle">Добавь GEO AR на экран</h2></div></div>
+ <p id="installDescription">Открывай карту, находи друзей и места одним касанием — как обычное приложение.</p>
+ <div id="installSteps" class="installSteps"></div>
+ <div class="installActions"><button id="installPrimary" class="installPrimary" type="button">Понятно</button><button id="installLater" class="installLater" type="button">Позже</button></div>
+ <div class="installFoot" id="installFoot">Без App Store и Google Play</div>
+</aside>
+<script>
+(function(){
+ 'use strict';
+ var $=function(id){return document.getElementById(id);};
+ var coach=$('installCoach'),steps=$('installSteps'),primary=$('installPrimary'),desc=$('installDescription'),foot=$('installFoot');
+ var ua=navigator.userAgent||'',ios=/iPhone|iPad|iPod/i.test(ua)||(/Macintosh/i.test(ua)&&navigator.maxTouchPoints>1),android=/Android/i.test(ua),embedded=!!window.geoarEmbedded;
+ var dismissKey='geoar.installCoach.dismissed.v1',installKey='geoar.installCoach.installed.v1',closed=false,prompting=false,mode='',timer=null;
+ var icons={
+  share:'<path d="M12 15V3m-4 4 4-4 4 4M8 10H5v11h14V10h-3"/>',
+  menu:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+  vertical:'<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>',
+  external:'<path d="M14 4h6v6m0-6-9 9m7 0v7H4V6h7"/>',
+  plus:'<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/>',
+  check:'<path d="m5 12 4 4L19 6"/>',
+  download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>'
+ };
+ function read(key){try{return localStorage.getItem(key);}catch(e){return null;}}
+ function write(key,val){try{localStorage.setItem(key,val);}catch(e){}}
+ function standalone(){return navigator.standalone===true||window.geoarWasInstalled===true||read(installKey)==='1'||(window.matchMedia&&(matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches||matchMedia('(display-mode: minimal-ui)').matches));}
+ function step(icon,title,detail){
+  var el=document.createElement('div');el.className='installStep';
+  var glyph=document.createElement('span');glyph.className='installGlyph';glyph.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icons[icon]+'</svg>';
+  var copy=document.createElement('span');var b=document.createElement('b'),small=document.createElement('small');b.textContent=title;small.textContent=detail;copy.appendChild(b);copy.appendChild(small);
+  var arrow=document.createElement('span');arrow.className='installArrow';arrow.setAttribute('aria-hidden','true');arrow.textContent='›';
+  el.appendChild(glyph);el.appendChild(copy);el.appendChild(arrow);steps.appendChild(el);
+ }
+ function render(){
+  steps.textContent='';foot.textContent='Без App Store и Google Play';
+  desc.textContent='Открывай карту, находи друзей и места одним касанием — как обычное приложение.';
+  if(embedded){
+   mode='embedded';$('installTitle').textContent='GEO AR всегда под рукой';
+   desc.textContent='Сначала открой GEO AR в обычном браузере, затем добавь его на главный экран.';
+   step('menu','1. Открой меню ⋯ браузера','Обычно в верхнем или нижнем углу.');
+   step('external','2. Открой в '+(ios?'Safari':'Chrome или другом браузере'),'Если такого пункта нет, скопируй ссылку.');
+   step('plus','3. Добавь на экран «Домой»','В новом браузере появится подсказка установки.');
+   primary.textContent='Скопировать ссылку';foot.textContent='Встроенный браузер может не поддерживать установку.';
+  }else if(window.geoarInstallEvent){
+   mode='native';$('installTitle').textContent='Добавь GEO AR на экран';
+   step('download','Установи GEO AR','Иконка появится рядом с другими приложениями.');
+   primary.textContent='Установить приложение';
+  }else if(ios){
+   mode='ios';$('installTitle').textContent='Добавь GEO AR на экран';
+   step('share','1. Нажми «Поделиться»','Если кнопки не видно, открой меню страницы.');
+   step('plus','2. Выбери «На экран Домой»','Иногда пункт находится в разделе «Ещё».');
+   step('check','3. Нажми «Добавить»','Включи «Открывать как веб-приложение», если предложено.');
+   primary.textContent='Понятно';
+  }else{
+   mode='manual';$('installTitle').textContent='Добавь GEO AR на экран';
+   step('vertical','1. Открой меню браузера','Три точки или значок установки в адресной строке.');
+   step('plus','2. Выбери «Установить»','Или «Добавить на главный экран», если доступно.');
+   step('check','3. Подтверди установку','GEO AR будет открываться с отдельной иконки.');
+   primary.textContent='Понятно';
+  }
+ }
+ function close(remember){coach.hidden=true;closed=true;clearTimeout(timer);if(remember)write(dismissKey,String(Date.now()));}
+ function eligible(){if(closed||standalone())return false;var last=Number(read(dismissKey)||0);return !last||Date.now()-last>=3*86400000;}
+ function mapAvailable(){
+  if(!window.geoarBootComplete||document.hidden||$('mapHome').hidden)return false;
+  return ['profilePanel','socialProfile','communityPage','adminPanel','mapCard'].every(function(id){var el=$(id);return !el||el.hidden;});
+ }
+ function check(){
+  if(!eligible())return;
+  if(!mapAvailable()){timer=setTimeout(check,4000);return;}
+  if(!ios&&!android&&!embedded&&!window.geoarInstallEvent)return;
+  render();coach.hidden=false;
+ }
+ function sync(){
+  if(standalone()){close(false);return;}
+  if(!coach.hidden&&!mapAvailable()){coach.hidden=true;clearTimeout(timer);timer=setTimeout(check,4000);}
+ }
+ $('installClose').onclick=$('installLater').onclick=function(){close(true);};
+ primary.onclick=async function(){
+  if(mode==='embedded'){window.geoarCopyLink(primary);return;}
+  if(mode==='native'&&window.geoarInstallEvent&&!prompting){
+   var event=window.geoarInstallEvent;prompting=true;primary.disabled=true;
+   try{await event.prompt();var choice=await event.userChoice;if(choice&&choice.outcome==='accepted'){write(installKey,'1');close(false);}else close(true);}
+   catch(e){window.geoarInstallEvent=null;render();}
+   finally{window.geoarInstallEvent=null;prompting=false;primary.disabled=false;}
+   return;
+  }
+  close(true);
+ };
+ window.addEventListener('geoarinstallready',function(){if(!coach.hidden)render();else if(eligible()){clearTimeout(timer);timer=setTimeout(check,12000);}});
+ window.addEventListener('appinstalled',function(){write(installKey,'1');close(false);});
+ document.addEventListener('visibilitychange',sync);
+ if(window.MutationObserver){var observer=new MutationObserver(sync);['mapHome','profilePanel','socialProfile','communityPage','adminPanel','mapCard'].forEach(function(id){var el=$(id);if(el)observer.observe(el,{attributes:true,attributeFilter:['hidden']});});}
+ if(eligible())timer=setTimeout(check,12000);
+})();
 </script></body></html>
