@@ -270,6 +270,14 @@
 @keyframes installRise{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
 @keyframes installNudge{0%,100%{transform:translateX(0)}50%{transform:translateX(4px)}}
 @media(prefers-reduced-motion:reduce){#installCoach,#installCoach .installArrow{animation:none}}
+body.publicAR #setup,body.publicAR #controls #cal,body.publicAR #controls #smooth,body.publicAR #controls #visual,body.publicAR #controls #reset{display:none!important}
+body.publicAR #controls{left:50%;right:auto;transform:translateX(-50%);width:150px;padding:5px;border:0;border-radius:22px;background:#fcfdfbee;box-shadow:0 6px 26px #152a2133;z-index:5}
+body.publicAR #backMap{background:#244437;color:#e3ffba;border-radius:17px;font-size:14px}
+body.publicAR #status{left:50%;right:auto;transform:translateX(-50%);max-width:calc(100% - 24px);width:max-content;padding:9px 14px;border:0;border-radius:18px;background:#182b23b8;color:#fff;text-align:center;font-size:13px;pointer-events:none}
+#arPublicError{top:50%;transform:translateY(-50%);max-width:370px;margin:auto;background:#fcfdfb;color:#243a32;z-index:6;border:0;box-shadow:0 12px 45px #14281e66}
+#arPublicError p{color:#51665a}
+#arPublicError button{background:#244437;color:#e3ffba}
+#arPublicError #arErrorBack{background:#e5eee5;color:#244437}
 </style></head><body><aside id="startupRecovery" role="status"><div class="recoveryCard"><h2>GEO AR.</h2><p id="startupMessage">Открываем GEO AR…</p><a id="startupRetry" href="./">Попробовать снова</a><button type="button" class="recoverySecondary" id="startupCopy">Скопировать ссылку</button><noscript><p>Для GEO AR необходим JavaScript. Открой приложение в обычном браузере.</p></noscript></div></aside>
 <script>
 (function(){
@@ -338,11 +346,11 @@
 <label for="adScale">Масштаб AR (0.1–10)</label><input id="adScale" type="number" step="any" min=".1" max="10" required>
 <label for="adFile">Медиафайл — PNG, JPG, WebP или GLB до 1,5 МБ</label><input id="adFile" type="file" accept="image/png,image/jpeg,image/webp,.glb"><img id="adminPreview" hidden alt="Предпросмотр изображения"><div id="adminAssetStatus"></div><div class="adminActions"><button id="adRemoveAsset" type="button">Убрать файл</button></div>
 <div class="adminRow"><div><label for="adReward">Награда</label><select id="adReward"><option value="none">Нет</option><option value="points">Баллы</option><option value="coupon">Купон</option><option value="collectible">Предмет</option></select></div><div><label for="adAmount">Количество</label><input id="adAmount" type="number" min="0" max="1000000" step="1" required></div></div>
-<label for="adCover">Фото места (отдельно от AR)</label><input id="adCover" type="file" accept="image/png,image/jpeg,image/webp"><img id="adCoverPreview" hidden alt="Фото места" style="width:100%;max-height:130px;object-fit:contain;border-radius:12px"><div class="adminActions"><button id="adRemoveCover" type="button">Убрать фотографию</button></div><div id="adRefPackageBlock" hidden><label for="adRefPackage">Фото-эталоны AR · общий пакет</label><p id="adRefPackageStatus" style="font-size:12px;margin:6px 0;color:#51665a">Загрузи заранее размеченный JSON-пакет.</p><input id="adRefPackage" type="file" accept=".json,application/json"></div><label for="adSource">Источник (https://)</label><input id="adSource" type="url" maxlength="500" placeholder="https://…">
+<label for="adCover">Фото места (отдельно от AR)</label><input id="adCover" type="file" accept="image/png,image/jpeg,image/webp"><img id="adCoverPreview" hidden alt="Фото места" style="width:100%;max-height:130px;object-fit:contain;border-radius:12px"><div class="adminActions"><button id="adRemoveCover" type="button">Убрать фотографию</button></div><div id="adRefPackageBlock" hidden><div class="adminActions"><button id="adCalibration" type="button">Калибровка и тест камеры</button></div><label for="adRefPackage">Фото-эталоны AR · общий пакет</label><p id="adRefPackageStatus" style="font-size:12px;margin:6px 0;color:#51665a">Загрузи заранее размеченный JSON-пакет.</p><input id="adRefPackage" type="file" accept=".json,application/json"></div><label for="adSource">Источник (https://)</label><input id="adSource" type="url" maxlength="500" placeholder="https://…">
 <label><input id="adEnabled" type="checkbox" checked> Показывать на карте</label><label><input id="adDemo" type="checkbox"> Тестовый объект</label>
 <div class="adminActions"><button type="button" id="adBack">К списку</button><button type="submit" class="primary" id="adSave">Сохранить</button></div>
-</form><div id="adminMessage" role="status"></div></div><div class="mapTop"><div class="mapHeader"><div class="brandCluster"><button id="geoMascot" type="button" aria-label="Поздороваться с маскотом GEO AR"><svg viewBox="0 0 180 180" aria-hidden="true"><g class="mascotBody"><path d="M42 76 C39 63 41 43 52 42 C61 40 73 53 78 58 C86 56 94 56 102 58 C109 49 121 39 128 42 C139 44 138 63 135 76 C145 86 151 98 148 111 C144 131 123 141 90 141 C57 141 36 131 32 111 C29 98 33 86 42 76 Z" fill="#fffdfb"/><g class="mascotCheeks" fill="#ffafb8"><ellipse cx="56" cy="107" rx="6.8" ry="5.4"/><ellipse cx="124" cy="107" rx="6.8" ry="5.4"/></g><g class="mascotLook"><g class="mascotBlink" fill="#29272c"><ellipse cx="69" cy="96" rx="5.4" ry="5.9"/><ellipse cx="111" cy="96" rx="5.4" ry="5.9"/></g></g><g fill="#29272c" class="mascotNose"><path d="M84.6 103 C84.6 99.3 95.4 99.3 95.4 103 C95.4 106 92.4 109 90 109 C87.6 109 84.6 106 84.6 103Z"/></g><path class="mascotSmile" d="M83 103 Q90 115 97 103" fill="none" stroke="#29272c" stroke-width="3.5" stroke-linecap="round"/></g></svg></button><div><div class="mapBrand">GEO<b>AR.</b></div><div class="mapSub">Великий Новгород · прототип</div></div></div><div class="headerActions"><button id="profileOpen" class="profileAvatar" aria-label="Мой профиль">Я</button><button id="mapSettings" class="squareBtn" aria-label="Настройки AR и эталоны"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5" fill="#e7eee8"/><circle cx="15" cy="17" r="2.5" fill="#e7eee8"/></svg></button></div></div><div id="browserHint" hidden><span>Если карта, камера или геопозиция не работают в ВК, открой GEO AR через меню ⋯ во внешнем браузере.</span><div><button id="browserCopy" type="button">Скопировать ссылку</button><button id="browserDismiss" type="button">Закрыть</button></div></div><div class="mapFilters" aria-label="Слои карты"><button class="chip" data-layer="all" aria-pressed="true">Все</button><button class="chip" data-layer="people" aria-pressed="false">Люди</button><button class="chip" data-layer="friends" aria-pressed="false">Друзья</button><button class="chip" data-layer="places" aria-pressed="false">Места</button><button class="chip" data-layer="bonus" aria-pressed="false">Бонусы</button><button class="chip" data-layer="history" aria-pressed="false">История</button><button class="chip" data-layer="tourism" aria-pressed="false">Туризм</button><button class="chip" data-layer="business" aria-pressed="false">Заведения</button><button class="chip" data-layer="transport" aria-pressed="false">Транспорт</button><button class="chip" data-layer="event" aria-pressed="false">События</button><button class="chip" data-layer="ai" aria-pressed="false">Персонажи</button></div></div><div class="mapBottom"><div class="mapQuickActions"><div class="inviteFloat"><button id="inviteFriends" type="button" aria-label="Залетай! Пригласить друзей в GEO AR"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 9 15M22 2l-7 20-6-7-7-6 20-7Z"/></svg><span>Залетай!</span></button><span id="inviteFeedback" role="status" hidden></span></div><button class="squareBtn locateBtn" id="locateMe" aria-label="Моё местоположение"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></button></div><div id="offlineBadge" hidden role="status"></div><div id="mapNotice" role="status">Загружаем карту…</div><button id="mapRetry" hidden type="button" aria-label="Повторить загрузку карты">↻ Повторить загрузку карты</button><article id="mapCard" hidden><button class="cardClose" id="closeMapCard" aria-label="Закрыть">×</button><img id="mapCardPhoto" hidden alt=""><a id="mapCardCredit" hidden target="_blank" rel="noopener noreferrer">Фото · автор и лицензия</a><div class="tag" id="mapCardTag"></div><h2 id="mapCardTitle"></h2><p id="mapCardText"></p><div id="objectMeta" hidden></div><div id="poiDetails" hidden style="font-size:13px;line-height:1.55;color:#52675a;white-space:pre-line;margin-bottom:8px"></div><a id="poiWebsite" hidden target="_blank" rel="noopener noreferrer" style="display:block;color:#365f48;font-size:13px;margin:6px 0">Сайт заведения ↗</a><a id="objectSource" hidden target="_blank" rel="noopener noreferrer" style="display:block;color:#52675a;font-size:12px;margin:0 0 10px">Источник информации ↗</a><div id="presenceDetails" hidden><div><span>Активность</span><b id="presenceActivity"></b></div><div><span>Геопозиция</span><b id="presenceLocation"></b></div><div><span>Видимость</span><b id="presenceVisibility"></b></div></div><button id="mapFriendAction" class="cardAction" hidden>Добавить в друзья</button><button id="mapCommunity" class="cardAction" hidden>Сообщество</button><button id="mapCardAR" class="cardAction" hidden>Посмотреть в AR</button><button id="adminCardEdit" hidden>Редактировать объект</button></article><nav class="mapNav" aria-label="Режимы приложения"><button class="navBtn" id="mapResetView"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/></svg>Карта</button><button class="navBtn cameraBtn" id="mapOpenAR"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="15" rx="3"/><path d="m8 6 2-3h4l2 3"/><circle cx="12" cy="13" r="3.5"/></svg>AR-камера</button></nav></div></main><section id="setup" hidden><button id="setupMapBack" type="button">← Карта</button><h1>GEO AR<span style="color:#baff76">.</span> <small style="font-size:12px;color:#baff76">0.41</small></h1><p>Один цифровой объект в городе. Оставь координаты пустыми для теста: бабл закрепится в 150 метрах к северу от первой позиции.</p><p id="arObjectHint" hidden></p><label>Широта объекта</label><input id="lat" inputmode="decimal" placeholder="58.…"><label>Долгота объекта</label><input id="lon" inputmode="decimal" placeholder="31.…"><label>Высота относительно уровня камеры, м</label><input id="height" type="number" value="18" min="-20" max="100"><label>Радиус видимости, м</label><input id="radius" type="number" value="300" min="10" max="1000"><label>Виртуальная ширина бабла, м</label><input id="bubbleWidth" type="number" value="24" min="1" max="200" step="1"><label>Минимальная читаемая ширина на экране, px</label><input id="minBubblePx" type="number" value="136" min="100" max="240" step="4"><p style="font-size:12px;margin:6px 0">Размер и радиус независимы от фотографий. На расстоянии бабл уменьшается до читаемого минимума, а не до точки.</p><label>Эталонные фото здания (необязательно)</label><input id="photo" type="file" accept="image/*"><div id="refCount">Эталонов: 0 / 6</div><p id="refHint">Добавь фото, выдели фасад двумя нажатиями и поставь бабл третьим.</p><div id="refList"></div><canvas id="refPreview" hidden></canvas><div id="refActions" hidden><button id="saveRef" disabled>Сохранить эталон</button><button id="cancelRef">Отмена</button><button id="deleteRef" hidden>Удалить</button></div><button id="clearRefs" hidden>Удалить все эталоны</button><button id="start">Открыть камеру</button><p id="err" role="alert"></p></section>
-<section id="status" hidden></section><section id="controls" hidden><button id="cal">На север</button><button id="smooth" aria-pressed="true">Фильтр: ВКЛ</button><button id="visual" aria-pressed="false">Визуал: ВЫКЛ</button><button id="reset">К эталонам</button><button id="backMap">← Карта</button></section>
+</form><div id="adminMessage" role="status"></div></div><div class="mapTop"><div class="mapHeader"><div class="brandCluster"><button id="geoMascot" type="button" aria-label="Поздороваться с маскотом GEO AR"><svg viewBox="0 0 180 180" aria-hidden="true"><g class="mascotBody"><path d="M42 76 C39 63 41 43 52 42 C61 40 73 53 78 58 C86 56 94 56 102 58 C109 49 121 39 128 42 C139 44 138 63 135 76 C145 86 151 98 148 111 C144 131 123 141 90 141 C57 141 36 131 32 111 C29 98 33 86 42 76 Z" fill="#fffdfb"/><g class="mascotCheeks" fill="#ffafb8"><ellipse cx="56" cy="107" rx="6.8" ry="5.4"/><ellipse cx="124" cy="107" rx="6.8" ry="5.4"/></g><g class="mascotLook"><g class="mascotBlink" fill="#29272c"><ellipse cx="69" cy="96" rx="5.4" ry="5.9"/><ellipse cx="111" cy="96" rx="5.4" ry="5.9"/></g></g><g fill="#29272c" class="mascotNose"><path d="M84.6 103 C84.6 99.3 95.4 99.3 95.4 103 C95.4 106 92.4 109 90 109 C87.6 109 84.6 106 84.6 103Z"/></g><path class="mascotSmile" d="M83 103 Q90 115 97 103" fill="none" stroke="#29272c" stroke-width="3.5" stroke-linecap="round"/></g></svg></button><div><div class="mapBrand">GEO<b>AR.</b></div><div class="mapSub">Великий Новгород · прототип</div></div></div><div class="headerActions"><button id="profileOpen" class="profileAvatar" aria-label="Мой профиль">Я</button><button id="mapSettings" class="squareBtn" hidden aria-label="Настройки AR и эталоны"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5" fill="#e7eee8"/><circle cx="15" cy="17" r="2.5" fill="#e7eee8"/></svg></button></div></div><div id="browserHint" hidden><span>Если карта, камера или геопозиция не работают в ВК, открой GEO AR через меню ⋯ во внешнем браузере.</span><div><button id="browserCopy" type="button">Скопировать ссылку</button><button id="browserDismiss" type="button">Закрыть</button></div></div><div class="mapFilters" aria-label="Слои карты"><button class="chip" data-layer="all" aria-pressed="true">Все</button><button class="chip" data-layer="people" aria-pressed="false">Люди</button><button class="chip" data-layer="friends" aria-pressed="false">Друзья</button><button class="chip" data-layer="places" aria-pressed="false">Места</button><button class="chip" data-layer="bonus" aria-pressed="false">Бонусы</button><button class="chip" data-layer="history" aria-pressed="false">История</button><button class="chip" data-layer="tourism" aria-pressed="false">Туризм</button><button class="chip" data-layer="business" aria-pressed="false">Заведения</button><button class="chip" data-layer="transport" aria-pressed="false">Транспорт</button><button class="chip" data-layer="event" aria-pressed="false">События</button><button class="chip" data-layer="ai" aria-pressed="false">Персонажи</button></div></div><div class="mapBottom"><div class="mapQuickActions"><div class="inviteFloat"><button id="inviteFriends" type="button" aria-label="Залетай! Пригласить друзей в GEO AR"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 9 15M22 2l-7 20-6-7-7-6 20-7Z"/></svg><span>Залетай!</span></button><span id="inviteFeedback" role="status" hidden></span></div><button class="squareBtn locateBtn" id="locateMe" aria-label="Моё местоположение"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></button></div><div id="offlineBadge" hidden role="status"></div><div id="mapNotice" role="status">Загружаем карту…</div><button id="mapRetry" hidden type="button" aria-label="Повторить загрузку карты">↻ Повторить загрузку карты</button><article id="mapCard" hidden><button class="cardClose" id="closeMapCard" aria-label="Закрыть">×</button><img id="mapCardPhoto" hidden alt=""><a id="mapCardCredit" hidden target="_blank" rel="noopener noreferrer">Фото · автор и лицензия</a><div class="tag" id="mapCardTag"></div><h2 id="mapCardTitle"></h2><p id="mapCardText"></p><div id="objectMeta" hidden></div><div id="poiDetails" hidden style="font-size:13px;line-height:1.55;color:#52675a;white-space:pre-line;margin-bottom:8px"></div><a id="poiWebsite" hidden target="_blank" rel="noopener noreferrer" style="display:block;color:#365f48;font-size:13px;margin:6px 0">Сайт заведения ↗</a><a id="objectSource" hidden target="_blank" rel="noopener noreferrer" style="display:block;color:#52675a;font-size:12px;margin:0 0 10px">Источник информации ↗</a><div id="presenceDetails" hidden><div><span>Активность</span><b id="presenceActivity"></b></div><div><span>Геопозиция</span><b id="presenceLocation"></b></div><div><span>Видимость</span><b id="presenceVisibility"></b></div></div><button id="mapFriendAction" class="cardAction" hidden>Добавить в друзья</button><button id="mapCommunity" class="cardAction" hidden>Сообщество</button><button id="mapCardAR" class="cardAction" hidden>Посмотреть в AR</button><button id="adminCardEdit" hidden>Редактировать объект</button></article><nav class="mapNav" aria-label="Режимы приложения"><button class="navBtn" id="mapResetView"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/></svg>Карта</button><button class="navBtn cameraBtn" id="mapOpenAR"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="15" rx="3"/><path d="m8 6 2-3h4l2 3"/><circle cx="12" cy="13" r="3.5"/></svg>AR-камера</button></nav></div></main><section id="setup" hidden><button id="setupMapBack" type="button">← Карта</button><h1>GEO AR<span style="color:#baff76">.</span> <small style="font-size:12px;color:#baff76">0.41</small></h1><p>Один цифровой объект в городе. Оставь координаты пустыми для теста: бабл закрепится в 150 метрах к северу от первой позиции.</p><p id="arObjectHint" hidden></p><label>Широта объекта</label><input id="lat" inputmode="decimal" placeholder="58.…"><label>Долгота объекта</label><input id="lon" inputmode="decimal" placeholder="31.…"><label>Высота относительно уровня камеры, м</label><input id="height" type="number" value="18" min="-20" max="100"><label>Радиус видимости, м</label><input id="radius" type="number" value="300" min="10" max="1000"><label>Виртуальная ширина бабла, м</label><input id="bubbleWidth" type="number" value="24" min="1" max="200" step="1"><label>Минимальная читаемая ширина на экране, px</label><input id="minBubblePx" type="number" value="136" min="100" max="240" step="4"><p style="font-size:12px;margin:6px 0">Размер и радиус независимы от фотографий. На расстоянии бабл уменьшается до читаемого минимума, а не до точки.</p><label>Эталонные фото здания (необязательно)</label><input id="photo" type="file" accept="image/*"><div id="refCount">Эталонов: 0 / 6</div><p id="refHint">Добавь фото, выдели фасад двумя нажатиями и поставь бабл третьим.</p><div id="refList"></div><canvas id="refPreview" hidden></canvas><div id="refActions" hidden><button id="saveRef" disabled>Сохранить эталон</button><button id="cancelRef">Отмена</button><button id="deleteRef" hidden>Удалить</button></div><button id="clearRefs" hidden>Удалить все эталоны</button><button id="start">Открыть камеру</button><p id="err" role="alert"></p></section>
+<section id="arPublicError" hidden><h2 style="margin:0">Камера недоступна</h2><p id="arPublicErrorText" role="alert"></p><button id="arErrorRetry" type="button">Попробовать снова</button><button id="arErrorBack" type="button">Вернуться на карту</button></section><section id="status" hidden></section><section id="controls" hidden><button id="cal">На север</button><button id="smooth" aria-pressed="true">Фильтр: ВКЛ</button><button id="visual" aria-pressed="false">Визуал: ВЫКЛ</button><button id="reset">К эталонам</button><button id="backMap">← Карта</button></section>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), v=$('video'), c=$('canvas'), x=c.getContext('2d'), R=6371000, D=Math.PI/180;
@@ -371,6 +379,7 @@ function updateFilters(t){
   pos=smoothing?displayPos:rawPos;
  }
 }
+let adminLab=false,publicAR=false,publicPreferred=null,autoScanAt=-Infinity,autoTargetAt=-Infinity,sharedRefEpoch=0;
 const params=new URLSearchParams(location.search);if(!params.has('lat')&&!params.has('lon')&&params.get('view')!=='ar'){ $('lat').value='58.526708';$('lon').value='31.231747';$('height').value='20';}for(const k of ['lat','lon','height','radius','bubbleWidth','minBubblePx'])if(params.has(k))$(k).value=params.get(k);
 function resize(){const d=Math.min(devicePixelRatio||1,2);w=innerWidth;h=innerHeight;c.width=w*d;c.height=h*d;x.setTransform(d,0,0,d,0,0)}addEventListener('resize',resize);resize();
 function orientation(e){if(e.alpha==null||e.beta==null||e.gamma==null)return;
@@ -409,7 +418,7 @@ function gps(p){
    lastFix=now;
   }
  }
- if(!target)target={lat:rawPos.latitude+150/R/D,lon:rawPos.longitude};
+ if(adminLab&&!target)target={lat:rawPos.latitude+150/R/D,lon:rawPos.longitude};
 }
 function roundRect(x0,y0,ww,hh,r){x.beginPath();x.roundRect(x0,y0,ww,hh,r);}
 function legacyBubble(px,py,size,t){const scale=size/260;x.save();x.translate(px,py);x.scale(scale,scale);x.translate(-130,-60);
@@ -598,6 +607,7 @@ function scopeKey(){
 }
 function packRefs(refs){return JSON.stringify(refs.map(r=>({...r,points:r.points.map(p=>({x:p.x,y:p.y,descs:p.descs.map(d=>d.map(n=>Math.round(n*1000)/1000))}))})));}
 function persistRefs(){
+ if(!adminLab||!adminToken)return false;
  try{localStorage.setItem(refScope,packRefs(references));storageNote='сохранены на устройстве';return true;}
  catch(e){storageNote='НЕ сохранены: хранилище недоступно/переполнено';return false;}
 }
@@ -613,6 +623,7 @@ function refreshRefs(){
 }
 function closeEditor(){photoToken++;editing=null;refCorner=null;refCanvas.hidden=true;$('refActions').hidden=true;$('saveRef').disabled=true;$('start').disabled=false;}
 function loadScope(){
+ if(!adminLab)return;
  const key=scopeKey();if(key===refScope)return;closeEditor();refScope=key;references.length=0;refId=0;storageNote='';
  try{const saved=JSON.parse(localStorage.getItem(key)||'[]');if(Array.isArray(saved)){for(const r of saved.slice(0,6)){if(r&&r.anchor&&r.region&&Array.isArray(r.points)&&r.points.length>=12&&typeof r.photo==='string'){references.push(r);refId=Math.max(refId,Number(r.id)||0);}}}storageNote=references.length?'восстановлены с устройства':'на устройстве';}
  catch(e){storageNote='хранилище недоступно';}
@@ -636,14 +647,15 @@ function openPhoto(src,old=null,revoke=false){
  img.onerror=()=>{if(revoke)URL.revokeObjectURL(src);if(token===photoToken){closeEditor();$('refHint').textContent='Не удалось открыть фото. Попробуй JPEG или скриншот.';}};img.src=src;
 }
 $('photo').onchange=()=>{
+ if(!adminLab||!adminToken)return;
  const file=$('photo').files[0];$('photo').value='';if(!file)return;loadScope();if(references.length>=6){$('refHint').textContent='Максимум 6 фотографий';return;}
  openPhoto(URL.createObjectURL(file),null,true);
 };
 $('cancelRef').onclick=()=>{closeEditor();$('refHint').textContent='Добавь фото или выбери сохранённый ракурс.';};
-$('clearRefs').onclick=()=>{if(!confirm('Удалить все эталоны этого здания?'))return;closeEditor();references.length=0;persistRefs();refreshRefs();};
-$('deleteRef').onclick=()=>{if(!editing||!editing.id)return;const i=references.findIndex(r=>r.id===editing.id);if(i>=0)references.splice(i,1);closeEditor();persistRefs();refreshRefs();};
+$('clearRefs').onclick=()=>{if(!adminLab||!adminToken)return;if(!confirm('Удалить все эталоны этого здания?'))return;closeEditor();references.length=0;persistRefs();refreshRefs();};
+$('deleteRef').onclick=()=>{if(!adminLab||!adminToken||!editing||!editing.id)return;const i=references.findIndex(r=>r.id===editing.id);if(i>=0)references.splice(i,1);closeEditor();persistRefs();refreshRefs();};
 refCanvas.onclick=e=>{
- if(!editing)return;
+ if(!adminLab||!adminToken||!editing)return;
  const box=refCanvas.getBoundingClientRect(),p={x:(e.clientX-box.left)*refCanvas.width/box.width,y:(e.clientY-box.top)*refCanvas.height/box.height};
  if(editing.region){editing.anchor=p;drawEditor();$('saveRef').disabled=false;$('refHint').textContent='Положение бабла отмечено. Можно изменить нажатием или сохранить.';return;}
  if(!refCorner){refCorner=p;drawEditor();$('refHint').textContent='Теперь нижний правый угол фасада';return;}
@@ -654,7 +666,7 @@ refCanvas.onclick=e=>{
  editing.region=region;editing.points=points;refCorner=null;drawEditor();$('refHint').textContent='Теперь нажми точку, где должен висеть бабл (например, над крышей).';
 };
 $('saveRef').onclick=()=>{
- if(!editing||!editing.anchor||!editing.points)return;
+ if(!adminLab||!adminToken||!editing||!editing.anchor||!editing.points)return;
  const r={id:editing.id||++refId,points:editing.points,region:editing.region,anchor:editing.anchor,size:(editing.region.x1-editing.region.x0)*.65,photo:editing.photo,photoW:editing.photoW,photoH:editing.photoH};
  const i=references.findIndex(q=>q.id===r.id);if(i>=0)references[i]=r;else references.push(r);
  closeEditor();const ok=persistRefs();refreshRefs();$('refHint').textContent=ok?'Эталон сохранён. Можно добавить другой ракурс или открыть камеру.':'Эталон доступен в текущем тесте, но не сохранён на устройстве.';
@@ -829,8 +841,8 @@ function updateVision(t,geo){
  }catch(e){lock=null;visionLost=true;visionMessage='Ошибка визуального захвата';console.warn(e);}
 }
 function setVisual(value){visual=value;resetVision(value?'Наведи на здание':'ВЫКЛ');$('visual').textContent='Визуал: '+(value?'ВКЛ':'ВЫКЛ');$('visual').setAttribute('aria-pressed',String(value));lastStatus=-Infinity;}
-$('visual').onclick=()=>setVisual(!visual);
-v.addEventListener('click',e=>{if(!visual||!active||!geoView||references.length)return;resetVision('Захват фасада…');pendingTap={x:e.clientX,y:e.clientY};});
+$('visual').onclick=()=>{if(adminLab&&adminToken)setVisual(!visual);};
+v.addEventListener('click',e=>{if(!adminLab||!visual||!active||!geoView||references.length)return;resetVision('Захват фасада…');pendingTap={x:e.clientX,y:e.clientY};});
 
 let bubbleWidth=24,minBubblePx=136,renderWidth=null,renderSizeTime=null;
 function desiredBubbleWidth(distance,viewport,widthM,minPx){
@@ -849,7 +861,64 @@ function getRenderWidth(t,q){
  renderSizeTime=t;
  return clamp(renderWidth,Math.min(minBubblePx,w*.62,440),Math.min(w*.62,440));
 }
+function publicFrame(t){
+ const status=$('status');
+ if(!pos||!rotation){status.hidden=false;status.textContent=!pos?'Определяем местоположение…':'Определяем направление камеры…';return;}
+ const b=basis(),f=w/(2*Math.tan(65*D/2)),candidates=[];
+ for(const o of worldOnMap()){
+  if(o.demo||!o.ar)continue;
+  const phi=(pos.latitude+o.coords[1])*D/2;
+  const q=[(o.coords[0]-pos.longitude)*D*R*Math.cos(phi),(o.coords[1]-pos.latitude)*D*R,o.height];
+  const dist=Math.hypot(q[0],q[1]),z=dot(q,b.forward),size=desiredBubbleWidth(Math.hypot(dist,o.height),w,o.width,110);
+  if(dist>o.radius)continue;
+  const px=w/2+f*dot(q,b.right)/Math.max(z,.01),py=h/2-f*dot(q,b.up)/Math.max(z,.01);
+  const visible=z>1&&px>-size/2&&px<w+size/2&&py>-size/2&&py<h+size/2;
+  const facing=z>1&&Math.abs(px-w/2)<w*.85&&Math.abs(py-h/2)<h*.85;
+  const score=(Math.abs(px-w/2)/w+Math.abs(py-h/2)/h)*100+dist*.12-(o.id===publicPreferred?20:0);
+  candidates.push({o,px,py,size,dist,visible,facing,score});
+ }
+ if(t-autoScanAt>850){
+  autoScanAt=t;
+  const options=candidates.filter(p=>p.facing&&p.o.arReferences?.length).sort((a,b)=>a.score-b.score);
+  const current=options.find(p=>p.o.id===chosenWorld?.id);
+  const next=options[0];
+  if(!current||(!lock&&next&&next.o.id!==current.o.id&&next.score+14<current.score&&t-autoTargetAt>2500)){
+   const desired=next?.o||null;
+   if(desired?.id!==chosenWorld?.id){selectPublicReference(desired);autoTargetAt=t;}
+  }
+ }
+ const tracked=candidates.find(p=>p.o.id===chosenWorld?.id);
+ if(tracked&&visual&&references.length){geoView=tracked;updateVision(t,tracked);}
+ const placed=[];
+ const ordered=candidates.slice().sort((a,b)=>(b.o.id===chosenWorld?.id)-(a.o.id===chosenWorld?.id)||a.dist-b.dist);
+ for(const p of ordered){
+  let px=p.px,py=p.py,visible=p.visible;
+  if(p.o.id===chosenWorld?.id&&visual&&lock&&!badFrames){
+   px=lock.anchor.x/lock.kx;py=lock.anchor.y/lock.ky;
+   visible=px>-p.size/2&&px<w+p.size/2&&py>-p.size/2&&py<h+p.size/2;
+  }
+  if(!visible)continue;
+  const rect={x:px-p.size*.5,y:py-p.size*.58,w:p.size,h:p.size*.77};
+  if(placed.some(q=>rect.x<q.x+q.w&&rect.x+rect.w>q.x&&rect.y<q.y+q.h&&rect.y+rect.h>q.y))continue;
+  drawObject(p.o,px,py,p.size,t,p.dist);placed.push(rect);
+  if(placed.length>=3)break;
+ }
+ if(t-lastStatus>250){
+  lastStatus=t;
+  if(placed.length){status.hidden=true;}
+  else{status.hidden=false;status.textContent=worldLoadState==='loading'?'Ищем места рядом…':worldLoadState==='error'?'Не удалось загрузить места. Проверь интернет.':candidates.length?'Наведи камеру на город':'Пока нет AR-объектов поблизости';}
+ }
+}
+function selectPublicReference(o){
+ sharedRefEpoch++;stopWorker();setVisual(false);references.length=0;refId=0;refScope='';
+ chosenWorld=o;
+ if(!o){target=null;return;}
+ target={lat:o.coords[1],lon:o.coords[0]};height=o.height;radius=o.radius;bubbleWidth=o.width;
+ $('lat').value=String(o.coords[1]);$('lon').value=String(o.coords[0]);
+ refScope=scopeKey();loadSharedReferences(o);
+}
 function frame(t){if(!active)return;requestAnimationFrame(frame);updateFilters(t);x.clearRect(0,0,w,h);
+if(publicAR){publicFrame(t);return;}
 if(!pos||!target||!rotation){$('status').innerHTML='<strong>GEO AR 0.41 · DEMO</strong><br>'+(gpsError||(!pos?'Ожидаем GPS…':'Ожидаем датчики ориентации…'));return;}
 const q=delta(), dist=Math.hypot(q[0],q[1]), b=basis(), head=az(b.forward[0],b.forward[1]), dest=az(q[0],q[1]);// Fixed height for repeatable comparison; no artificial bobbing.
 const z=dot(q,b.forward), f=w/(2*Math.tan(65*D/2)), px=w/2+f*dot(q,b.right)/Math.max(z,.01),py=h/2-f*dot(q,b.up)/Math.max(z,.01);
@@ -869,14 +938,14 @@ if(t-lastStatus>250){
  $('status').innerHTML='<strong>GEO AR 0.41 · '+(smoothing?'ФИЛЬТР':'БЕЗ ФИЛЬТРА')+'</strong><br>Объект: '+Math.round(dist)+' м · азимут '+Math.round(dest)+'°<br>Камера: '+Math.round(head)+'° · датчик: '+Math.round(rawHead)+'°<br>GPS ±'+Math.round(rawPos.accuracy)+' м · разница позиций '+drift.toFixed(1)+' м<br>Отброшено GPS: '+rejected+' · '+(shown?'Бабл в кадре':'Бабл скрыт')+'<br>'+sensorNote+'<br><strong>Источник: '+(visual?(lock?(lock.referenceId?'ФОТО #'+(references.findIndex(r=>r.id===lock.referenceId)+1)+' + ТРЕКЕР':'ТРЕКЕР БЕЗ ФОТО'):(references.length?'ПОИСК ФОТО':'GPS + КОМПАС')):'GPS + КОМПАС')+'</strong><br>Визуал: '+visionMessage+'<br>Эталонов: '+references.length+' · радиус '+radius+' м · бабл '+Math.round(size)+' px'+(references.length?'<br>'+cvStatus():'');
 }
 }
-$('cal').onclick=()=>{if(!rotation)return;if(visual)resetVision();const b=basis();const yaw=Math.atan2(b.forward[0],b.forward[1]);correction+=yaw;};
-$('smooth').onclick=()=>{smoothing=!smoothing;$('smooth').textContent='Фильтр: '+(smoothing?'ВКЛ':'ВЫКЛ');$('smooth').setAttribute('aria-pressed',String(smoothing));lastStatus=-Infinity;};
-$('reset').onclick=()=>{const u=new URL(location.href);for(const id of ['lat','lon','height','radius','bubbleWidth','minBubblePx'])u.searchParams.set(id,$(id).value);u.searchParams.set('view','ar');location.href=u.href;};
-$('start').onclick=async()=>{loadScope();if(editing)return;const a=$('lat').value.trim(),b=$('lon').value.trim(),la=Number(a.replace(',','.')),lo=Number(b.replace(',','.'));height=Number($('height').value);radius=Number($('radius').value);bubbleWidth=Number($('bubbleWidth').value);minBubblePx=Number($('minBubblePx').value);if(!Number.isFinite(bubbleWidth)||bubbleWidth<1||bubbleWidth>200||!Number.isFinite(minBubblePx)||minBubblePx<100||minBubblePx>240){$('err').textContent='Ширина бабла: 1–200 м, минимум: 100–240 px';return;}renderWidth=null;renderSizeTime=null;if(!Number.isFinite(radius)||radius<10||radius>1000){$('err').textContent='Радиус от 10 до 1000 м';return;}if(!!a!==!!b||(a&&(!Number.isFinite(la)||!Number.isFinite(lo)||Math.abs(la)>85||Math.abs(lo)>180))||!Number.isFinite(height)||height<-20||height>100){$('err').textContent='Проверь координаты и высоту';return;}fixed=!!a;if(fixed)target={lat:la,lon:lo};if(!isSecureContext){$('err').textContent='Нужен HTTPS';return;}$('start').disabled=true;
+$('cal').onclick=()=>{if(!adminLab||!adminToken||!rotation)return;if(visual)resetVision();const b=basis();const yaw=Math.atan2(b.forward[0],b.forward[1]);correction+=yaw;};
+$('smooth').onclick=()=>{if(!adminLab||!adminToken)return;smoothing=!smoothing;$('smooth').textContent='Фильтр: '+(smoothing?'ВКЛ':'ВЫКЛ');$('smooth').setAttribute('aria-pressed',String(smoothing));lastStatus=-Infinity;};
+$('reset').onclick=()=>{if(!adminLab||!adminToken)return;active=false;resetVision();stopWorker();if(watch!==null){navigator.geolocation.clearWatch(watch);watch=null;}if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}v.srcObject=null;removeEventListener('deviceorientationabsolute',orientation,true);removeEventListener('deviceorientation',orientation,true);x.clearRect(0,0,w,h);$('start').disabled=false;$('status').hidden=true;$('controls').hidden=true;$('setup').hidden=false;};
+$('start').onclick=async()=>{if(!adminLab&&!publicAR)return;if(adminLab){loadScope();if(editing)return;}else{$('arPublicError').hidden=true;$('status').hidden=false;$('status').textContent='Открываем камеру…';$('controls').hidden=false;}const a=$('lat').value.trim(),b=$('lon').value.trim(),la=Number(a.replace(',','.')),lo=Number(b.replace(',','.'));height=Number($('height').value);radius=Number($('radius').value);bubbleWidth=Number($('bubbleWidth').value);minBubblePx=Number($('minBubblePx').value);if(!Number.isFinite(bubbleWidth)||bubbleWidth<1||bubbleWidth>200||!Number.isFinite(minBubblePx)||minBubblePx<100||minBubblePx>240){$('err').textContent='Ширина бабла: 1–200 м, минимум: 100–240 px';return;}renderWidth=null;renderSizeTime=null;if(!Number.isFinite(radius)||radius<10||radius>1000){$('err').textContent='Радиус от 10 до 1000 м';return;}if(!!a!==!!b||(a&&(!Number.isFinite(la)||!Number.isFinite(lo)||Math.abs(la)>85||Math.abs(lo)>180))||!Number.isFinite(height)||height<-20||height>100){$('err').textContent='Проверь координаты и высоту';return;}fixed=adminLab&&!!a;if(fixed)target={lat:la,lon:lo};if(!isSecureContext){if(publicAR){$('arPublicErrorText').textContent='Для камеры необходимо защищённое соединение.';$('arPublicError').hidden=false;$('status').hidden=true;}else $('err').textContent='Нужен HTTPS';return;}$('start').disabled=true;
 try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){const perm=await DeviceOrientationEvent.requestPermission();if(perm!=='granted')throw Error('Разреши доступ к датчикам движения');}
 addEventListener('deviceorientationabsolute',orientation,true);addEventListener('deviceorientation',orientation,true);
-stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30,max:30}},audio:false});v.srcObject=stream;await v.play();watch=navigator.geolocation.watchPosition(gps,e=>{gpsError='GPS: '+e.message},{enableHighAccuracy:true,maximumAge:1000,timeout:20000});$('setup').hidden=true;$('status').hidden=false;$('controls').hidden=false;active=true;if(references.length){initCv();setVisual(true);}requestAnimationFrame(frame);
-}catch(e){if(stream)stream.getTracks().forEach(t=>t.stop());$('err').textContent='Ошибка запуска: '+e.message;$('start').disabled=false;}};
+stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30,max:30}},audio:false});v.srcObject=stream;await v.play();watch=navigator.geolocation.watchPosition(gps,e=>{gpsError='GPS: '+e.message},{enableHighAccuracy:true,maximumAge:1000,timeout:20000});$('setup').hidden=true;$('status').hidden=false;$('controls').hidden=false;active=true;if(adminLab&&references.length){initCv();setVisual(true);}requestAnimationFrame(frame);
+}catch(e){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;removeEventListener('deviceorientationabsolute',orientation,true);removeEventListener('deviceorientation',orientation,true);if(publicAR){$('status').hidden=true;$('arPublicErrorText').textContent='Разреши доступ к камере, геопозиции и датчикам движения в настройках браузера.';$('arPublicError').hidden=false;}else $('err').textContent='Ошибка запуска: '+e.message;$('start').disabled=false;}};
 addEventListener('pagehide',()=>{active=false;resetVision();stopWorker();if(watch!==null)navigator.geolocation.clearWatch(watch);if(stream)stream.getTracks().forEach(t=>t.stop());});
 
 const cityCenter=[31.231747,58.526708];
@@ -996,7 +1065,7 @@ function filterCity(layer){mapLayer=layer;closeCityCard();for(const b of documen
 function destroyCityMap(){clearTimeout(restoreTimer);clearTimeout(poiRetryTimer);if(mapLayoutFrame!==null){cancelAnimationFrame(mapLayoutFrame);mapLayoutFrame=null;}stopMapTracking();clearInterval(realPeopleTimer);mapLeaving=true;clearTimeout(mapLoadTimer);for(const m of worldMarkers)clearTimeout(m.arrivalTimer);if(cityMap){cityMap.remove();cityMap=null;}worldMarkers=[];meMarker=null;}
 async function loadSharedReferences(o){
  if(!o?.arReferences?.length||references.length)return;
- const key=refScope,items=[];
+ const key=refScope,epoch=sharedRefEpoch,items=[];
  storageNote='загружаем общие эталоны';refreshRefs();
  for(const [i,ref] of o.arReferences.entries()){
   try{
@@ -1004,7 +1073,7 @@ async function loadSharedReferences(o){
     const im=new Image(),timeout=setTimeout(()=>reject(Error('Таймаут фото')),10000);
     im.onload=()=>{clearTimeout(timeout);resolve(im);};im.onerror=()=>{clearTimeout(timeout);reject(Error('Фото недоступно'));};im.src=ref.url;
    });
-   if(key!==refScope||chosenWorld?.id!==o.id)return;
+   if(key!==refScope||chosenWorld?.id!==o.id||epoch!==sharedRefEpoch)return;
    const ca=document.createElement('canvas'),W=img.naturalWidth,H=img.naturalHeight;
    if(!W||!H||W>1280||H>1280)continue;
    ca.width=W;ca.height=H;const ctx=ca.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0);
@@ -1014,13 +1083,33 @@ async function loadSharedReferences(o){
    await new Promise(resolve=>setTimeout(resolve,0));
   }catch(e){console.warn('AR reference:',e.message);}
  }
- if(key!==refScope||chosenWorld?.id!==o.id||references.length)return;
+ if(key!==refScope||chosenWorld?.id!==o.id||epoch!==sharedRefEpoch||references.length)return;
  references.push(...items);storageNote=items.length?'общие эталоны места':'эталоны недоступны';refreshRefs();
  if(active&&items.length){initCv();setVisual(true);if(workerReady){refsReady=false;loadWorkerRefs();}}
 }
-function showAR(startNow,o=null){if(o&&o.kind!=='people'){chosenWorld=o;$('lat').value=String(o.coords[1]);$('lon').value=String(o.coords[0]);$('height').value=String(o.height);$('radius').value=String(o.radius);$('bubbleWidth').value=String(o.width);loadScope();$('arObjectHint').textContent=o.title+' · '+o.tag;$('arObjectHint').hidden=false;loadSharedReferences(o);}destroyCityMap();$('mapHome').hidden=true;$('setup').hidden=false;const u=new URL(location.href);u.searchParams.set('view','ar');history.replaceState(null,'',u.href);if(startNow){if(!$('lat').value.trim()||!$('lon').value.trim()){$('lat').value=String(initialTarget[1]);$('lon').value=String(initialTarget[0]);loadScope();}$('start').click();}}
-function goMap(){const u=new URL(location.href);for(const id of ['lat','lon','height','radius','bubbleWidth','minBubblePx'])u.searchParams.set(id,$(id).value);if(chosenWorld){for(const [id,value] of Object.entries(mapBaseValues))u.searchParams.set(id,value);}u.searchParams.delete('view');location.href=u.href;}
-$('setupMapBack').onclick=goMap;$('backMap').onclick=goMap;$('mapOpenAR').onclick=()=>showAR(true);$('mapSettings').onclick=()=>showAR(false);$('mapCardAR').onclick=()=>showAR(true,mapSelected);$('closeMapCard').onclick=closeCityCard;
+function showAR(startNow,o=null,lab=false){
+ adminLab=!!lab&&!!adminToken;publicAR=!adminLab;
+ if(lab&&!adminLab)return;
+ if(publicAR){
+  document.body.classList.add('publicAR');publicPreferred=o?.id||null;
+  sharedRefEpoch++;chosenWorld=null;target=null;references.length=0;refScope='';setVisual(false);stopWorker();
+  $('lat').value='';$('lon').value='';$('height').value='18';$('radius').value='300';$('bubbleWidth').value='24';$('minBubblePx').value='136';
+  autoScanAt=-Infinity;autoTargetAt=-Infinity;
+ }else if(o&&o.kind!=='people'){
+  chosenWorld=o;$('lat').value=String(o.coords[1]);$('lon').value=String(o.coords[0]);$('height').value=String(o.height);$('radius').value=String(o.radius);$('bubbleWidth').value=String(o.width);loadScope();$('arObjectHint').textContent=o.title+' · '+o.tag;$('arObjectHint').hidden=false;loadSharedReferences(o);
+ }
+ destroyCityMap();$('mapHome').hidden=true;$('setup').hidden=publicAR;
+ const u=new URL(location.href);u.searchParams.set('view','ar');history.replaceState(null,'',u.href);
+ if(publicAR||startNow)$('start').click();
+}
+function goMap(){
+ const u=new URL(location.href);
+ if(adminLab){for(const id of ['lat','lon','height','radius','bubbleWidth','minBubblePx'])u.searchParams.set(id,$(id).value);if(chosenWorld){for(const [id,value] of Object.entries(mapBaseValues))u.searchParams.set(id,value);}}
+ else for(const id of ['lat','lon','height','radius','bubbleWidth','minBubblePx'])u.searchParams.delete(id);
+ u.searchParams.delete('view');location.href=u.href;
+}
+$('setupMapBack').onclick=goMap;$('backMap').onclick=goMap;$('arErrorBack').onclick=goMap;$('arErrorRetry').onclick=()=>{if(publicAR&&!active)$('start').click();};
+$('mapOpenAR').onclick=()=>showAR(true);$('mapSettings').onclick=()=>{if(adminToken)showAR(false,null,true);};$('mapCardAR').onclick=()=>showAR(true,mapSelected);$('closeMapCard').onclick=closeCityCard;
 function invitePayload(){
  return {title:'GEO AR',text:'Залетай в GEO AR! Давай исследовать город вместе.',url:'https://cityai.site/'};
 }
@@ -1513,7 +1602,7 @@ function bootCityMap(){
  loadEngine(0);
  clearTimeout(mapLoadTimer);mapLoadTimer=setTimeout(()=>{if(!mapLeaving&&!cityMap)mapNotice('Карта долго загружается. Проверь подключение. AR-камера доступна отдельно.');},15000);
 }
-if(params.get('view')==='ar'){$('mapHome').hidden=true;$('setup').hidden=false;mapLeaving=true;}else setTimeout(bootCityMap,0);
+if(params.get('view')==='ar'){const u=new URL(location.href);u.searchParams.delete('view');history.replaceState(null,'',u.href);}setTimeout(bootCityMap,0);
 
 let adminToken='',adminRows=[],adminId=null,adminOsmRef='',adminAsset='',adminCover=undefined,adminPicking=false,adminBusy=false;
 const adminMode=params.get('admin')==='1';
@@ -1553,7 +1642,7 @@ function openAdminForm(o=null){
  adminCover=undefined;$('adCover').value='';const cover=safeCover(o?.photo);$('adCoverPreview').hidden=!cover;if(cover)$('adCoverPreview').src=cover.url;else $('adCoverPreview').removeAttribute('src');adminView('form');adminAssetPreview();$('adRefPackageBlock').hidden=!adminId;$('adRefPackage').value='';$('adRefPackageStatus').textContent=(o?.arReferences?.length||0)+' общих эталонов · выбери размеченный JSON-пакет';
 }
 function closeAdmin(){if(adminBusy)return;adminPicking=false;$('adminPickHint').hidden=true;$('adminPanel').hidden=true;}
-function adminSetLoggedIn(yes){$('adminNew').hidden=!yes;$('adminExit').hidden=!yes;$('adminCardEdit').hidden=!yes||!mapSelected||mapSelected.kind==='people';}
+function adminSetLoggedIn(yes){$('mapSettings').hidden=!yes;$('adminNew').hidden=!yes;$('adminExit').hidden=!yes;$('adminCardEdit').hidden=!yes||!mapSelected||mapSelected.kind==='people';}
 $('adminTools').hidden=!adminMode;
 $('adminOpen').onclick=()=>{if(adminBusy)return;adminView(adminToken?'catalog':'login');};
 $('adminClose').onclick=closeAdmin;
@@ -1578,6 +1667,7 @@ $('adminCardEdit').onclick=()=>{
  const item=adminRows.find(o=>String(o._id)===mapSelected.id);if(item)openAdminForm(item);
 };
 $('adBack').onclick=()=>{if(!adminBusy)adminView('catalog');};
+$('adCalibration').onclick=()=>{if(!adminToken||adminBusy||!adminId)return;const row=adminRows.find(o=>String(o._id)===adminId);if(row)showAR(false,normalizeWorld(row),true);};
 $('adType').onchange=()=>{if(adminId)return;const rank=mapRank({type:$('adType').value,demo:$('adDemo').checked});$('adPriority').value=rank.priority;$('adMinZoom').value=rank.minZoom;};
 $('adPick').onclick=()=>{if(!cityMap||adminBusy){adminMsg('Карта пока не готова');return;}adminPicking=true;$('adminPanel').hidden=true;$('adminPickHint').hidden=false;closeCityCard();};
 function finishAdminPick(ll){if(!adminPicking)return;adminPicking=false;$('adLat').value=ll.lat.toFixed(6);$('adLon').value=ll.lng.toFixed(6);$('adminPickHint').hidden=true;$('adminPanel').hidden=false;adminMsg('Координаты выбраны');}
