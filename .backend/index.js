@@ -34,6 +34,7 @@ const userSchema = new mongoose.Schema({
  visibility:{type:String,enum:['public','friends','private'],default:'private'},
  showActivity:{type:Boolean,default:true},
  exactFriends:{type:Boolean,default:false},
+ exactPublic:{type:Boolean,default:false},
  lastSeenAt:{type:Date,default:Date.now},
  location:{lat:Number,lon:Number,publicLat:Number,publicLon:Number,accuracy:Number,updatedAt:Date}
 },{timestamps:true});
@@ -52,7 +53,7 @@ function friendshipState(row,viewer){
 }
 function sharedCoordinates(user,isFriend){
  const l=user.location;
- const exact=isFriend&&user.exactFriends===true&&Number.isFinite(l?.lat)&&Number.isFinite(l?.lon);
+ const exact=((user.visibility==='public'&&user.exactPublic===true)||(isFriend&&['friends','public'].includes(user.visibility)&&user.exactFriends===true))&&Number.isFinite(l?.lat)&&Number.isFinite(l?.lon);
  return {lat:exact?l.lat:l?.publicLat,lon:exact?l.lon:l?.publicLon,exact};
 }
 const sessionSchema=new mongoose.Schema({_id:String,userId:{type:mongoose.Schema.Types.ObjectId,required:true},expiresAt:{type:Date,required:true}},{versionKey:false});
@@ -128,7 +129,7 @@ async function auth(req,res,next){
 const route=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
 const authLimit=rateLimit({windowMs:15*60*1000,limit:30,standardHeaders:true,legacyHeaders:false});
 function profile(user){
- return {id:String(user._id),login:user.login,name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,visibility:user.visibility,showActivity:user.showActivity,exactFriends:user.exactFriends===true,lastSeenAt:user.lastSeenAt,location:user.location};
+ return {id:String(user._id),login:user.login,name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,visibility:user.visibility,showActivity:user.showActivity,exactFriends:user.exactFriends===true,exactPublic:user.exactPublic===true,lastSeenAt:user.lastSeenAt,location:user.location};
 }
 function normalizeLogin(value){return typeof value==='string'?value.trim().normalize('NFC').toLowerCase():'';}
 function validLogin(value){return /^(?:[a-z0-9_]{3,30}|[а-яё0-9_]{3,30})$/.test(value);}
@@ -203,6 +204,8 @@ app.patch('/api/me',auth,route(async(req,res)=>{
  }
  if(typeof body.showActivity==='boolean')update.showActivity=body.showActivity;
  if(typeof body.exactFriends==='boolean')update.exactFriends=body.exactFriends;
+ if(typeof body.exactPublic==='boolean')update.exactPublic=body.exactPublic;
+ if(update.visibility&&update.visibility!=='public')update.exactPublic=false;
  const operation={$set:update};
  if(update.visibility==='private')operation.$unset={location:1};
  const user=await User.findByIdAndUpdate(req.userId,operation,{new:true,runValidators:true});
@@ -262,7 +265,7 @@ app.get('/api/people',auth,route(async(req,res)=>{
  const relations=new Map(rows.map(row=>[String(row.members.find(id=>String(id)!==req.userId)),friendshipState(row,req.userId)]));
  const friends=[...relations].filter(([,state])=>state==='accepted').map(([id])=>id);
  const users=await User.find({_id:{$ne:req.userId},$or:[{visibility:'public'},{_id:{$in:friends},visibility:'friends'}],'location.updatedAt':{$gte:new Date(now-7*86400000)},lastSeenAt:{$gte:new Date(now-7*86400000)}})
- .select('name avatar avatarPhoto bio location lastSeenAt showActivity visibility exactFriends').sort({'location.updatedAt':-1}).limit(200).lean();
+ .select('name avatar avatarPhoto bio location lastSeenAt showActivity visibility exactFriends exactPublic').sort({'location.updatedAt':-1}).limit(200).lean();
  res.set('Cache-Control','no-store').json(users.map(user=>{
   const state=relations.get(String(user._id))||'none',friend=state==='accepted';
   return {id:String(user._id),name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,...sharedCoordinates(user,friend),friend,friendState:state,visibility:user.visibility,locationAt:user.location.updatedAt,lastSeenAt:user.showActivity?user.lastSeenAt:null,online:user.showActivity?now-new Date(user.lastSeenAt).getTime()<60000:null,stale:now-new Date(user.location.updatedAt).getTime()>1800000};
@@ -431,7 +434,7 @@ app.put('/api/admin/objects/:id',route(async(req,res)=>{
 }));
 app.get('/api/health',(req,res)=>{
  const ready=mongoose.connection.readyState===1;
- res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.8.0',revision:REVISION,database:ready?'connected':'disconnected'});
+ res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.8.1',revision:REVISION,database:ready?'connected':'disconnected'});
 });
 app.use((err,req,res,next)=>{if(err.status===400)return res.status(400).json({error:err.message});if(err.status===413)return res.status(413).json({error:'Файл слишком большой (максимум 1,5 МБ)'});console.error(err.message);res.status(500).json({error:'Server error'});});
 
