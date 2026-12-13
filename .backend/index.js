@@ -38,6 +38,29 @@ const userSchema = new mongoose.Schema({
 },{timestamps:true});
 userSchema.index({visibility:1,'location.publicLat':1,'location.publicLon':1});
 const User=mongoose.model('User',userSchema);
+const sessionSchema=new mongoose.Schema({_id:String,userId:{type:mongoose.Schema.Types.ObjectId,required:true},expiresAt:{type:Date,required:true}},{versionKey:false});
+sessionSchema.index({expiresAt:1},{expireAfterSeconds:0});
+const LoginSession=mongoose.model('LoginSession',sessionSchema,'login_sessions');
+const SESSION_COOKIE='__Host-geoar_session',SESSION_MS=30*86400000;
+const cookieOptions={httpOnly:true,secure:true,sameSite:'strict',path:'/'};
+function sessionSecret(req){
+ const prefix=SESSION_COOKIE+'=';
+ const value=(req.headers.cookie||'').split(';').map(v=>v.trim()).find(v=>v.startsWith(prefix))?.slice(prefix.length)||'';
+ return /^[a-f0-9]{64}$/.test(value)?value:'';
+}
+function sessionHash(secret){return crypto.createHash('sha256').update(secret).digest('hex');}
+async function issueSession(req,res,user){
+ const secret=crypto.randomBytes(32).toString('hex');
+ const old=sessionSecret(req);
+ await LoginSession.create({_id:sessionHash(secret),userId:user._id,expiresAt:new Date(Date.now()+SESSION_MS)});
+ if(old)await LoginSession.deleteOne({_id:sessionHash(old)});
+ res.cookie(SESSION_COOKIE,secret,{...cookieOptions,maxAge:SESSION_MS});
+}
+function isTrustedWrite(req){
+ if(['GET','HEAD','OPTIONS'].includes(req.method))return true;
+ const origin=req.get('Origin');
+ return origin==='https://cityai.site'||origin==='https://www.cityai.site'||(!origin&&req.get('Sec-Fetch-Site')==='same-origin');
+}
 
 const objectSchema=new mongoose.Schema({
  type:{type:String,enum:['bonus','tourism','history','business','ai_character','event'],required:true},
@@ -69,12 +92,21 @@ function verifyToken(token){
  if(!mongoose.isValidObjectId(payload.sub))throw Error('Invalid user');
  return payload.sub;
 }
-function auth(req,res,next){
+async function auth(req,res,next){
+ const secret=sessionSecret(req);
  try{
- const header=req.headers.authorization||'';
- if(!header.startsWith('Bearer '))return res.status(401).json({error:'Unauthorized'});
- req.userId=verifyToken(header.slice(7));next();
- }catch{res.status(401).json({error:'Invalid token'});}
+  if(secret){
+   const session=await LoginSession.findOne({_id:sessionHash(secret),expiresAt:{$gt:new Date()}}).lean();
+   if(session){
+    if(!isTrustedWrite(req))return res.status(403).json({error:'Недопустимый источник запроса'});
+    req.userId=String(session.userId);req.cookieSession=true;return next();
+   }
+  }
+  const header=req.headers.authorization||'';
+  if(!header.startsWith('Bearer '))return res.status(401).json({error:'Требуется вход'});
+  try{req.userId=verifyToken(header.slice(7));}catch{return res.status(401).json({error:'Сессия истекла'});}
+  req.legacySession=true;next();
+ }catch(e){next(e);}
 }
 const route=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
 const authLimit=rateLimit({windowMs:15*60*1000,limit:30,standardHeaders:true,legacyHeaders:false});
@@ -94,6 +126,7 @@ app.post('/api/auth/register',authLimit,route(async(req,res)=>{
  const passwordHash=await bcrypt.hash(body.password,12);
  try{
  const user=await User.create({login,name,passwordHash});
+ await issueSession(req,res,user);
  res.status(201).json({token:tokenFor(user),user:profile(user)});
  }catch(e){if(e.code===11000)return res.status(409).json({error:'Этот логин уже занят'});throw e;}
 }));
@@ -103,9 +136,17 @@ app.post('/api/auth/login',authLimit,route(async(req,res)=>{
  const user=await User.findOne({login}).select('+passwordHash');
  if(!user||!(await bcrypt.compare(body.password,user.passwordHash)))return res.status(401).json({error:'Неверный логин или пароль'});
  user.lastSeenAt=new Date();await user.save();notifyMap();
+ await issueSession(req,res,user);
  res.json({token:tokenFor(user),user:profile(user)});
 }));
 
+app.post('/api/auth/logout',route(async(req,res)=>{
+ if(!isTrustedWrite(req))return res.status(403).json({error:'Недопустимый источник запроса'});
+ const secret=sessionSecret(req);
+ if(secret)await LoginSession.deleteOne({_id:sessionHash(secret)});
+ res.clearCookie(SESSION_COOKIE,cookieOptions);
+ res.set('Cache-Control','no-store').json({ok:true});
+}));
 let notifyTimer=null;
 function notifyMap(){
  if(notifyTimer)return;
@@ -121,8 +162,9 @@ io.use(async(socket,next)=>{
 
 app.get('/api/me',auth,route(async(req,res)=>{
  const user=await User.findById(req.userId);
- if(!user)return res.status(404).json({error:'User not found'});
- res.json(profile(user));
+ if(!user)return res.status(401).json({error:'Аккаунт не найден'});
+ if(req.legacySession)await issueSession(req,res,user);
+ res.set('Cache-Control','no-store').json(profile(user));
 }));
 app.patch('/api/me',auth,route(async(req,res)=>{
  const body=req.body||{},update={};
@@ -332,7 +374,7 @@ app.put('/api/admin/objects/:id',route(async(req,res)=>{
 }));
 app.get('/api/health',(req,res)=>{
  const ready=mongoose.connection.readyState===1;
- res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.6.1',revision:REVISION,database:ready?'connected':'disconnected'});
+ res.status(ready?200:503).json({status:ready?'ok':'unavailable',service:'geoar',version:'0.7.0',revision:REVISION,database:ready?'connected':'disconnected'});
 });
 app.use((err,req,res,next)=>{if(err.status===400)return res.status(400).json({error:err.message});if(err.status===413)return res.status(413).json({error:'Файл слишком большой (максимум 1,5 МБ)'});console.error(err.message);res.status(500).json({error:'Server error'});});
 
@@ -1013,7 +1055,7 @@ async function seedCityCatalog(){
 }
 async function start(){
  await mongoose.connect(process.env.MONGO_URI,{maxPoolSize:5,serverSelectionTimeoutMS:5000});
- await Promise.all([User.init(),WorldObject.init()]);
+ await Promise.all([User.init(),WorldObject.init(),LoginSession.init()]);
  await seedCityCatalog();
  console.log('MongoDB connected');
  server.listen(PORT,'127.0.0.1',()=>{
