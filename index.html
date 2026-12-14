@@ -1677,12 +1677,13 @@ function mapPinSize(zoom){
 }
 function chooseMapPins(candidates,obstacles,zoom){
  const accepted=obstacles.slice(),visible=new Set(),size=mapPinSize(zoom);
- const ordered=candidates.slice().sort((a,b)=>Number(!!b.mustShow)-Number(!!a.mustShow)||b.priority-a.priority||a.minZoom-b.minZoom||String(a.id).localeCompare(String(b.id)));
+ const ordered=candidates.slice().sort((a,b)=>Number(!!b.fixedAnchor)-Number(!!a.fixedAnchor)||Number(!!b.mustShow)-Number(!!a.mustShow)||b.priority-a.priority||a.minZoom-b.minZoom||String(a.id).localeCompare(String(b.id)));
  for(const p of ordered){
   p.offset=[0,0];if(zoom<p.minZoom)continue;
   const radius=size/2+3;
   const free=(dx,dy)=>!accepted.some(q=>Math.abs(p.x+dx-q.x)<radius+q.r&&Math.abs(p.y+dy-q.y)<radius+q.r);
-  if(!free(0,0)){
+  // Real venues stay at their geographic coordinates, even when pins overlap.
+  if(!p.fixedAnchor&&!free(0,0)){
    if(!p.mustShow)continue;
    let found=false;
    for(let ring=1;ring<=3&&!found;ring++){
@@ -2168,7 +2169,7 @@ function layoutMapObjects(){
    continue;
   }
   updateRouteNumber(m);updateTourVisitMarker(m);m.el.style.setProperty('--pin-size',size+'px');m.el.style.setProperty('--pin-font',Math.round(size*.46)+'px');m.el.style.setProperty('--pin-radius',Math.round(size*.32)+'px');
-  if(layerMatches(o)&&inView(p)&&!selected)candidates.push({id:o.id,mustShow:(o.type==='business'&&!o.demo)||(routeDisplayed()&&routeIndex(o)>=0),priority:adminToken&&placeFxPreview?.id===o.id?1000:routeDisplayed()&&routeIndex(o)>=0?100-routeIndex(o):o.priority,minZoom:adminToken&&placeFxPreview?.id===o.id?3:routeDisplayed()&&routeIndex(o)>=0?3:o.minZoom,x:p.x,y:p.y-(m.el.classList.contains('categoryPin')?size*.52:0)});
+  if(layerMatches(o)&&inView(p)&&!selected)candidates.push({id:o.id,fixedAnchor:o.type==='business'&&!o.demo,mustShow:(o.type==='business'&&!o.demo)||(routeDisplayed()&&routeIndex(o)>=0),priority:adminToken&&placeFxPreview?.id===o.id?1000:routeDisplayed()&&routeIndex(o)>=0?100-routeIndex(o):o.priority,minZoom:adminToken&&placeFxPreview?.id===o.id?3:routeDisplayed()&&routeIndex(o)>=0?3:o.minZoom,x:p.x,y:p.y-(m.el.classList.contains('categoryPin')?size*.52:0)});
  }
  if(meMarker){const q=meMarker.getLngLat(),p=cityMap.project(q);if(inView(p))obstacles.push({x:p.x,y:p.y,r:28});}
  const visible=chooseMapPins(candidates,obstacles,zoom);
