@@ -600,7 +600,7 @@ body.publicAR #status{left:50%;right:auto;transform:translateX(-50%);max-width:c
 <div id="adminTools" hidden><button id="adminOpen">Редактор объектов</button><button id="adminNew" hidden>＋ Объект</button><button id="adminFxQuick" hidden>✦ Эффекты</button><button id="adminExit" hidden>Выйти</button><div id="adminPickHint" hidden>Нажми на нужную точку карты <button id="adminCancelPick">Отмена</button></div></div>
 <div id="adminPanel" hidden><button id="adminClose" aria-label="Закрыть">×</button><h2 id="adminHeading">Редактор объектов</h2>
 <div id="adminLogin"><label for="adminKey">Ключ администратора</label><input id="adminKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="adminActions"><button id="adminSignIn" class="primary">Войти</button></div></div>
-<div id="adminCatalog" hidden><input id="adminSearch" placeholder="Поиск по названию" autocomplete="off"><div class="adminActions"><button id="adminCreate" class="primary">＋ Новый объект</button></div><div class="adminActions"><button id="adminIntroPreview" type="button">Онбординг · открыть заново</button><button id="adminIntroReset" type="button">Сбросить просмотр</button></div><div class="adminActions"><button id="adminFxOpen" type="button">✦ Эффекты карты · тест</button></div><div id="adminList"></div></div>
+<div id="adminCatalog" hidden><input id="adminSearch" placeholder="Поиск по названию" autocomplete="off"><div class="adminActions"><button id="adminCreate" class="primary">＋ Новый объект</button></div><div class="adminActions"><button id="adminIntroPreview" type="button">Онбординг · открыть заново</button><button id="adminIntroReset" type="button">Сбросить просмотр</button></div><div class="adminActions"><button id="adminFxOpen" type="button">✦ Эффекты карты · тест</button></div><div style="font-size:12px;color:#51665a;margin-top:12px">Подсказки добавления на домашний экран · предпросмотр</div><div class="adminActions"><button id="adminInstallIOS" type="button">iPhone</button><button id="adminInstallAndroid" type="button">Android</button><button id="adminInstallEmbedded" type="button">Встроенный браузер</button><button id="adminInstallNative" type="button">Автоустановка Android</button></div><div id="adminList"></div></div>
 <form id="adminForm" hidden>
 <label for="adTitle">Название</label><input id="adTitle" maxlength="100" required>
 <div class="adminRow"><div><label for="adType">Категория</label><select id="adType"><option value="history">История</option><option value="tourism">Туризм</option><option value="bonus">Бонус</option><option value="business">Бизнес</option><option value="ai_character">Персонаж</option><option value="event">Событие</option></select></div><div><label for="adIcon">Иконка AR (старый формат)</label><input id="adIcon" maxlength="16" placeholder="🏛️"></div></div><label for="adMapCategory">Иконка на карте</label><select id="adMapCategory"><option value="">Автоматически</option><option value="restaurant">Ресторан</option><option value="bar">Бар / паб</option><option value="coffee">Кофейня</option><option value="bakery">Пекарня</option><option value="fastfood">Фастфуд</option><option value="shop">Магазин</option><option value="clothes">Одежда</option><option value="souvenir">Сувениры</option><option value="beauty">Салон красоты</option><option value="hair">Парикмахерская / барбершоп</option><option value="nails">Маникюр</option><option value="spa">SPA / массаж</option><option value="pharmacy">Аптека</option><option value="medical">Медицина</option><option value="fitness">Фитнес</option><option value="event">События</option><option value="culture">Культура / досуг</option><option value="hotel">Отель</option><option value="bonus">Бонус</option><option value="park">Парк</option><option value="transport">Транспорт</option><option value="history">История</option><option value="other">Другое</option></select><div id="adMapIconPreview" style="width:48px;height:57px;margin:6px auto"></div>
@@ -3189,7 +3189,7 @@ window.geoarFinishBoot();
  var $=function(id){return document.getElementById(id);};
  var coach=$('installCoach'),steps=$('installSteps'),primary=$('installPrimary'),desc=$('installDescription'),foot=$('installFoot');
  var ua=navigator.userAgent||'',ios=/iPhone|iPad|iPod/i.test(ua)||(/Macintosh/i.test(ua)&&navigator.maxTouchPoints>1),android=/Android/i.test(ua),embedded=!!window.geoarEmbedded;
- var dismissKey='geoar.installCoach.dismissed.v1',installKey='geoar.installCoach.installed.v1',closed=false,prompting=false,mode='',timer=null;
+ var dismissKey='geoar.installCoach.dismissed.v1',installKey='geoar.installCoach.installed.v1',closed=false,prompting=false,mode='',timer=null,preview='';
  var icons={
   share:'<path d="M12 15V3m-4 4 4-4 4 4M8 10H5v11h14V10h-3"/>',
   menu:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
@@ -3210,20 +3210,21 @@ window.geoarFinishBoot();
   el.appendChild(glyph);el.appendChild(copy);el.appendChild(arrow);steps.appendChild(el);
  }
  function render(){
+  var platform=preview||(embedded?'embedded':window.geoarInstallEvent?'native':ios?'ios':'manual');
   steps.textContent='';foot.textContent='Без App Store и Google Play';
   desc.textContent='Открывай карту, находи друзей и места одним касанием — как обычное приложение.';
-  if(embedded){
+  if(platform==='embedded'){
    mode='embedded';$('installTitle').textContent='GEO AR всегда под рукой';
    desc.textContent='Сначала открой GEO AR в обычном браузере, затем добавь его на главный экран.';
    step('menu','1. Открой меню ⋯ браузера','Обычно в верхнем или нижнем углу.');
    step('external','2. Открой во внешнем браузере','Если такого пункта нет, скопируй ссылку.');
    step('plus','3. Добавь на главный экран','В новом браузере появится подсказка установки.');
    primary.textContent='Скопировать ссылку';foot.textContent='Встроенный браузер может не поддерживать установку.';
-  }else if(window.geoarInstallEvent){
+  }else if(platform==='native'){
    mode='native';$('installTitle').textContent='Добавь GEO AR на экран';
    step('download','Установи GEO AR','Иконка появится рядом с другими приложениями.');
    primary.textContent='Установить приложение';
-  }else if(ios){
+  }else if(platform==='ios'){
    mode='ios';$('installTitle').textContent='Добавь GEO AR на экран';
    step('share','1. Нажми «Поделиться»','Если кнопки не видно, открой меню страницы.');
    step('plus','2. Выбери «На экран Домой»','Иногда пункт находится в разделе «Ещё».');
@@ -3237,24 +3238,26 @@ window.geoarFinishBoot();
    primary.textContent='Понятно';
   }
  }
- function close(remember){coach.hidden=true;closed=true;clearTimeout(timer);if(remember)write(dismissKey,String(Date.now()));}
+ function close(remember){coach.hidden=true;if(preview){preview='';clearTimeout(timer);timer=null;return;}closed=true;clearTimeout(timer);if(remember)write(dismissKey,String(Date.now()));}
  function eligible(){if(closed||standalone())return false;var last=Number(read(dismissKey)||0);return !last||Date.now()-last>=3*86400000;}
  function mapAvailable(){
   if(!window.geoarBootComplete||document.hidden||$('mapHome').hidden)return false;
   return ['geoIntro','profilePanel','socialProfile','communityPage','adminPanel','mapCard','routePanel'].every(function(id){var el=$(id);return !el||el.hidden;});
  }
  function check(){
-  if(!eligible())return;
+  if(preview||!eligible())return;
   if(!mapAvailable()){timer=setTimeout(check,4000);return;}
   if(!ios&&!android&&!embedded&&!window.geoarInstallEvent)return;
   render();coach.hidden=false;
  }
  function sync(){
+  if(preview){if(!adminToken||!mapAvailable())close(false);return;}
   if(standalone()){close(false);return;}
   if(!coach.hidden&&!mapAvailable()){coach.hidden=true;clearTimeout(timer);timer=setTimeout(check,4000);}
  }
  $('installClose').onclick=$('installLater').onclick=function(){close(true);};
  primary.onclick=async function(){
+  if(preview){close(false);return;}
   if(mode==='embedded'){window.geoarCopyLink(primary);return;}
   if(mode==='native'&&window.geoarInstallEvent&&!prompting){
    var event=window.geoarInstallEvent;prompting=true;primary.disabled=true;
@@ -3265,10 +3268,16 @@ window.geoarFinishBoot();
   }
   close(true);
  };
- window.addEventListener('geoarinstallready',function(){if(!coach.hidden)render();else if(eligible()){clearTimeout(timer);timer=setTimeout(check,12000);}});
+ window.addEventListener('geoarinstallready',function(){if(preview)return;if(!coach.hidden)render();else if(eligible()){clearTimeout(timer);timer=setTimeout(check,12000);}});
  window.addEventListener('appinstalled',function(){write(installKey,'1');close(false);});
  document.addEventListener('visibilitychange',sync);
  if(window.MutationObserver){var observer=new MutationObserver(sync);['geoIntro','mapHome','profilePanel','socialProfile','communityPage','adminPanel','mapCard','routePanel'].forEach(function(id){var el=$(id);if(el)observer.observe(el,{attributes:true,attributeFilter:['hidden']});});}
+ function previewCoach(platform){
+  if(!adminToken||adminBusy||$('mapHome').hidden)return;
+  closeAdminFx();closeCityCard();closeAdmin();clearTimeout(timer);timer=null;
+  preview=platform;render();coach.hidden=false;
+ }
+ [['adminInstallIOS','ios'],['adminInstallAndroid','manual'],['adminInstallEmbedded','embedded'],['adminInstallNative','native']].forEach(function(pair){$(pair[0]).onclick=function(){previewCoach(pair[1]);};});
  if(eligible())timer=setTimeout(check,12000);
 })();
 </script></body></html>
