@@ -143,8 +143,8 @@
 #mapHome .profileAvatar{width:42px;height:42px;border-radius:50%;background:#dfede3;color:#274737;display:grid;place-items:center;overflow:hidden;font-weight:800;border:2px solid #fff;box-shadow:0 2px 6px #20352c24}
 #mapHome .selfPin{position:absolute;width:52px;height:52px;display:grid;place-items:center}
 #mapHome .selfAvatar{width:48px;height:48px;background:#4279e8;border:3px solid white;border-radius:50%;display:grid;place-items:center;color:white;box-shadow:0 0 0 5px #4279e837,0 4px 12px #19334d55;font-weight:800;font-size:19px;overflow:hidden}
-#mapHome .selfMovement{position:absolute;right:-3px;bottom:0;width:23px;height:23px;border:2px solid #fff;border-radius:50%;background:#2865cf;color:white;display:grid;place-items:center;box-shadow:0 2px 6px #19334d44;pointer-events:none;z-index:2;box-sizing:border-box}
-#mapHome .selfMovement svg{display:block;width:15px;height:15px}
+#mapHome .selfMovement{position:absolute;right:-11px;bottom:-5px;width:40px;height:30px;display:grid;place-items:center;background:transparent;border:0;border-radius:0;pointer-events:none;z-index:2;box-sizing:border-box}
+#mapHome .selfMovement svg{display:block;width:40px;height:30px;overflow:visible;filter:drop-shadow(0 2px 2px #20263255)}
 #mapHome .selfSpeed{position:absolute;top:51px;left:50%;transform:translateX(-50%);white-space:nowrap;background:#2256b9;color:white;font-size:11px;padding:4px 8px;border-radius:10px;font-weight:750;box-shadow:0 2px 7px #18376638}
 #mapHome #locateMe[aria-pressed=true]{background:#e1ecff;color:#2256b9}
 #mapHome #profilePanel{position:absolute;z-index:12;left:10px;right:10px;bottom:calc(12px + env(safe-area-inset-bottom));max-height:calc(100dvh - 45px);overflow:auto;padding:18px;border-radius:24px;background:white;color:#243a32;box-shadow:0 8px 45px #14281e66}
@@ -1218,7 +1218,7 @@ function selectCityObject(o){if(o.kind==='people'){openSocialProfile(o);return;}
  $('objectMeta').textContent=mode+' · радиус '+o.radius+' м'+(reward?'\n'+reward:'');$('objectMeta').hidden=false;if(o.sourceUrl){$('objectSource').href=o.sourceUrl;$('objectSource').hidden=false;}
  }$('mapCommunity').hidden=!isCommunity(o);$('mapCardAR').hidden=!o.ar;$('adminCardEdit').hidden=!adminToken||o.kind==='people';$('adminCardEdit').textContent=o.kind==='poi'?'Активировать в GEO AR':'Редактировать объект';$('mapCard').hidden=false;for(const m of worldMarkers)m.el.setAttribute('aria-pressed',String(m.o.id===o.id));scheduleMapLayout();}
 function filterCity(layer){if(layer!=='routes'){routeCatalogOpen=false;resetRouteOrigin();}mapLayer=layer;closeCityCard();for(const b of document.querySelectorAll('#mapHome [data-layer]'))b.setAttribute('aria-pressed',String(b.dataset.layer===layer||(b.dataset.layer==='routes'&&layer==='tourism')));updatePresence();layoutMapObjects();updatePoiLayers();renderTouristLine();renderRoutePanel();if(cityMap){mapNotice(mapDefaultNotice());if(layer==='routes'&&!routeCatalogOpen)requestTouristGeometry();}}
-function destroyCityMap(){routeRequestEpoch++;resetRouteOrigin();clearRouteParking();clearTimeout(restoreTimer);clearTimeout(poiRetryTimer);if(mapLayoutFrame!==null){cancelAnimationFrame(mapLayoutFrame);mapLayoutFrame=null;}stopMapTracking();clearInterval(realPeopleTimer);mapLeaving=true;clearTimeout(mapLoadTimer);for(const m of worldMarkers)clearTimeout(m.arrivalTimer);if(cityMap){cityMap.remove();cityMap=null;}worldMarkers=[];meMarker=null;}
+function destroyCityMap(){if(mapTrailTimer!==null){clearInterval(mapTrailTimer);mapTrailTimer=null;}mapTrailSignature='';routeRequestEpoch++;resetRouteOrigin();clearRouteParking();clearTimeout(restoreTimer);clearTimeout(poiRetryTimer);if(mapLayoutFrame!==null){cancelAnimationFrame(mapLayoutFrame);mapLayoutFrame=null;}stopMapTracking();clearInterval(realPeopleTimer);mapLeaving=true;clearTimeout(mapLoadTimer);for(const m of worldMarkers)clearTimeout(m.arrivalTimer);if(cityMap){cityMap.remove();cityMap=null;}worldMarkers=[];meMarker=null;}
 async function loadSharedReferences(o){
  if(!o?.arReferences?.length||references.length)return;
  const key=refScope,epoch=sharedRefEpoch,items=[];
@@ -1343,13 +1343,39 @@ function disableMapTracking(){
  mapGps.fix=null;mapGps.received=0;scheduleMapLayout();mapNotice(mapDefaultNotice());
 }
 function mapGpsDistance(a,b){const rad=Math.PI/180,dy=(b[1]-a[1])*rad,dx=(b[0]-a[0])*rad;const h=Math.sin(dy/2)**2+Math.cos(a[1]*rad)*Math.cos(b[1]*rad)*Math.sin(dx/2)**2;return 6371000*2*Math.asin(Math.min(1,Math.sqrt(h)));}
-function drawMapTrail(){const src=cityMap?.getSource('my-trail');if(src)src.setData({type:'FeatureCollection',features:mapGps.trail.length<2?[]:[{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:mapGps.trail.map(t=>t.q)}}]});}
+const MAP_TRAIL_FADE_MS=45000;
+let mapTrailTimer=null,mapTrailSignature='';
+function trailGradient(points,now=Date.now(),glow=false){
+ const distances=[0];for(let i=1;i<points.length;i++)distances.push(distances[i-1]+mapGpsDistance(points[i-1].q,points[i].q));
+ const total=distances[distances.length-1]||0;
+ const expr=['interpolate',['linear'],['line-progress']];
+ if(total<=0)return 'rgba(57,121,255,0)';
+ for(let i=0;i<points.length;i++){
+  const p=distances[i]/total;if(i>0&&p<=distances[i-1]/total)continue;
+  const age=Math.max(0,Math.min(1,1-(now-points[i].t)/MAP_TRAIL_FADE_MS));
+  const strength=Math.pow(age,1.65)*Math.pow(p,.65);
+  expr.push(p,'rgba('+(glow?'70,145,255,':'49,113,240,')+(strength*(glow?.42:.96)).toFixed(4)+')');
+ }
+ return expr.length>=7?expr:'rgba(57,121,255,0)';
+}
+function drawMapTrail(){
+ const src=cityMap?.getSource('my-trail');if(!src)return;
+ const now=Date.now();mapGps.trail=mapGps.trail.filter(t=>now-t.t<MAP_TRAIL_FADE_MS).slice(-80);
+ const points=mapGps.trail;
+ const signature=points.length<2?'':points.map(t=>t.q.join(',')).join(';');
+ if(signature!==mapTrailSignature){mapTrailSignature=signature;src.setData({type:'FeatureCollection',features:points.length<2?[]:[{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:points.map(t=>t.q)}}]});}
+ if(points.length>=2){
+  cityMap.setPaintProperty('my-trail-outline','line-gradient',trailGradient(points,now,true));
+  cityMap.setPaintProperty('my-trail-line','line-gradient',trailGradient(points,now,false));
+  if(mapTrailTimer===null)mapTrailTimer=setInterval(drawMapTrail,180);
+ }else if(mapTrailTimer!==null){clearInterval(mapTrailTimer);mapTrailTimer=null;}
+}
 function placeSelfMarker(q){
  if(!meMarker){
  const el=document.createElement('button');el.className='selfPin';el.type='button';el.setAttribute('aria-label','Моё местоположение и профиль');
  const face=document.createElement('span');face.className='selfAvatar';const speedEl=document.createElement('span');speedEl.className='selfSpeed';speedEl.hidden=true;
  const movement=document.createElement('span');movement.className='selfMovement';movement.hidden=true;movement.setAttribute('aria-hidden','true');
- movement.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m5 11 1.8-4.3A2 2 0 0 1 8.6 5.5h6.8a2 2 0 0 1 1.8 1.2L19 11M5 11h14a2 2 0 0 1 2 2v4H3v-4a2 2 0 0 1 2-2ZM5 17v2m14-2v2M6.5 14h2m7 0h2"/></svg>';
+ movement.innerHTML="<svg viewBox=\"0 0 64 44\" xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\"><ellipse cx=\"32\" cy=\"38\" rx=\"27\" ry=\"4\" fill=\"#26354a\" opacity=\".22\"/><path d=\"M5 25l5-8 9-3 9-9h15l10 12 6 4v12H5z\" fill=\"#ac202c\" stroke=\"#fff\" stroke-width=\"2.8\" stroke-linejoin=\"round\"/><path d=\"M7 23l5-6 10-3 8-7h12l10 12 5 3-2 8H8z\" fill=\"#f83d42\"/><path d=\"M24 15l7-7h10l6 9z\" fill=\"#a5d5f8\"/><path d=\"M16 19l7-3 24 2 6 4H14z\" fill=\"#ff7777\"/><path d=\"M7 25h50v6H7z\" fill=\"#df2835\"/><path d=\"M13 21l8-1 1 4h-9z\" fill=\"#fff5db\"/><path d=\"M52 22h6v4h-6z\" fill=\"#ffbd87\"/><circle cx=\"17\" cy=\"32\" r=\"8\" fill=\"#252c38\" stroke=\"#fff\" stroke-width=\"1.2\"/><circle cx=\"47\" cy=\"32\" r=\"8\" fill=\"#252c38\" stroke=\"#fff\" stroke-width=\"1.2\"/><circle cx=\"17\" cy=\"32\" r=\"3.7\" fill=\"#bbc6d4\"/><circle cx=\"47\" cy=\"32\" r=\"3.7\" fill=\"#bbc6d4\"/><path d=\"M35 9v8\" stroke=\"#6b9dc4\" stroke-width=\"1.6\"/><path d=\"M29 22h7\" stroke=\"#a81c2a\" stroke-width=\"1.8\" stroke-linecap=\"round\"/></svg>";
  el.append(face,movement,speedEl);el.onclick=e=>{e.stopPropagation();openOwnSocial();};
  meMarker=new maplibregl.Marker({element:el,anchor:'center'}).setLngLat(q).addTo(cityMap);refreshMyAvatar();
  }else meMarker.setLngLat(q);
@@ -1879,7 +1905,9 @@ function updatePoiLayers(){
 function syncPoiSource(){
  const source=cityMap?.getSource('geoar-pois');if(!source)return;
  const active=new Set(serverObjects.map(o=>o.osmRef).filter(Boolean));
- source.setData({type:'FeatureCollection',features:poiRows.filter(p=>!active.has(p._id)).map(p=>({type:'Feature',geometry:{type:'Point',coordinates:[p.lon,p.lat]},properties:{id:p._id,title:p.title,category:p.category,tier:poiTier(p),rank:poiRank(p)}}))});
+ const churchill=serverObjects.find(o=>o.type==='business'&&/^(?:черчилль?|churchill|cherchill)(?:[\s-]+(?:бар|гастробар|bar))?$/i.test(o.title));
+ const duplicatesChurchill=p=>!!churchill&&p.category==='food'&&/^(?:черчилль?|churchill|cherchill)(?:[\s-]+(?:бар|гастробар|bar))?$/i.test(p.title)&&mapGpsDistance(churchill.coords,[p.lon,p.lat])<150;
+ source.setData({type:'FeatureCollection',features:poiRows.filter(p=>!active.has(p._id)&&!duplicatesChurchill(p)).map(p=>({type:'Feature',geometry:{type:'Point',coordinates:[p.lon,p.lat]},properties:{id:p._id,title:p.title,category:p.category,tier:poiTier(p),rank:poiRank(p)}}))});
  updatePoiLayers();
 }
 async function loadPoiCatalog(){
@@ -1926,9 +1954,9 @@ function initCityMap(){
   cityMap=new maplibregl.Map({container:'cityMap',style:'https://tiles.openfreemap.org/styles/liberty',center:[31.276,58.520],zoom:13.6,minZoom:3,maxZoom:20,attributionControl:true,maxPitch:60});
   cityMap.on('load',()=>{
    clearTimeout(mapLoadTimer);if(!cityMap||mapLeaving)return;
-   cityMap.addSource('my-trail',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
-   cityMap.addLayer({id:'my-trail-outline',type:'line',source:'my-trail',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#fff','line-width':8,'line-opacity':.8}});
-   cityMap.addLayer({id:'my-trail-line',type:'line',source:'my-trail',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#4284ed','line-width':4,'line-opacity':.85}});
+   mapTrailSignature='';cityMap.addSource('my-trail',{type:'geojson',lineMetrics:true,data:{type:'FeatureCollection',features:[]}});
+   cityMap.addLayer({id:'my-trail-outline',type:'line',source:'my-trail',layout:{'line-cap':'round','line-join':'round'},paint:{'line-gradient':'rgba(70,145,255,0)','line-width':14,'line-blur':5}});
+   cityMap.addLayer({id:'my-trail-line',type:'line',source:'my-trail',layout:{'line-cap':'round','line-join':'round'},paint:{'line-gradient':'rgba(49,113,240,0)','line-width':4,'line-blur':.7}});
    cityMap.on('move',scheduleMapLayout);cityMap.on('resize',scheduleMapLayout);
    cityMap.on('dragstart',()=>{mapGps.follow=false;$('locateMe').setAttribute('aria-pressed','false');});
    installTouristRoutes();mapMarkersReady=true;syncWorldMarkers();

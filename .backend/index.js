@@ -1444,6 +1444,27 @@ async function seedCityCatalog(){
   await WorldObject.updateOne({_id:zavodExisting._id,$or:[{mapCategory:{$exists:false}},{mapCategory:null},{mapCategory:''}]},{$set:{mapCategory:'bar'}},{timestamps:false});
   await WorldObject.updateOne({_id:zavodExisting._id,minZoom:13.5},{$set:{minZoom:12.5}},{timestamps:false});
  }
+
+ // Churchill: insert once, preserve all later admin edits and existing matching places.
+ const churchillId=new mongoose.Types.ObjectId('690000000000000000000002');
+ const churchillLat=58.539060,churchillLon=31.300746;
+ const churchillName=/^(?:черчилль?|churchill|cherchill)(?:[\s-]+(?:бар|гастробар|bar))?$/i;
+ const churchillPoi=await CityPoi.findOne({title:churchillName,category:'food',lat:{$gte:churchillLat-.001,$lte:churchillLat+.001},lon:{$gte:churchillLon-.002,$lte:churchillLon+.002}}).select('_id').lean();
+ const churchillMatches=[{_id:churchillId},{type:'business',title:churchillName,lat:{$gte:churchillLat-.001,$lte:churchillLat+.001},lon:{$gte:churchillLon-.002,$lte:churchillLon+.002}}];
+ if(churchillPoi)churchillMatches.push({osmRef:churchillPoi._id});
+ const churchillExisting=await WorldObject.findOne({$or:churchillMatches}).select('_id osmRef mapCategory').lean();
+ if(!churchillExisting){
+  await WorldObject.updateOne({_id:churchillId},{$setOnInsert:{
+   type:'business',title:'Черчилль',description:'Гастробар. Великий Новгород, Большая Московская улица, 55.',
+   sourceUrl:'https://yandex.ru/maps/org/cherchill/62192052222/',osmRef:churchillPoi?._id||'',
+   lat:churchillLat,lon:churchillLon,height:2,visibilityRadius:150,interactionRadius:50,
+   priority:75,minZoom:12.5,mapIcon:'🍸',mapCategory:'bar',demo:false,enabled:true,
+   ar:{mode:'bubble',scale:.65},reward:{type:'none',amount:0},createdAt:now,updatedAt:now
+  }},{upsert:true,timestamps:false,runValidators:true});
+ }else if(churchillPoi&&!churchillExisting.osmRef){
+  await WorldObject.updateOne({_id:churchillExisting._id,$or:[{osmRef:{$exists:false}},{osmRef:''}]},{$set:{osmRef:churchillPoi._id}},{timestamps:false});
+ }
+
  // Mark known legacy test records explicitly; don't alter other records or delete data.
  await WorldObject.updateMany({_id:{$in:[1,2,3,4,5,6].map(i=>new mongoose.Types.ObjectId('67000000000000000000000'+i))}},{$set:{demo:true}});
  // Retire old fictional history, tourism, AI and event placeholders, if present.
