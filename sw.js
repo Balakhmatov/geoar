@@ -1,6 +1,6 @@
 /* GEO AR offline shell and bounded runtime map cache. No private API caching. */
 const VERSION='geoar-offline-v1';
-const SHELL=VERSION+'-shell',MAP=VERSION+'-map',PUBLIC=VERSION+'-public';
+const SHELL=VERSION+'-shell-v2',MAP=VERSION+'-map',PUBLIC=VERSION+'-public';
 const ROOT=new URL('./',self.registration.scope).href;
 const CDN='https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/';
 const MAX_MAP=700;
@@ -35,7 +35,7 @@ function trimMap(){
 async function networkFirst(req,cacheName,key,timeout,allowFallback){
  let cache;try{cache=await caches.open(cacheName);}catch(e){return timedFetch(req,timeout);}
  try{
-  const res=await timedFetch(req,timeout);
+  const res=await timedFetch(new Request(req,{cache:'no-store'}),timeout);
   if(res.ok){await save(cache,key,res);return res;}
   if(!allowFallback(res))return res;
   const old=await cache.match(key);return old||res;

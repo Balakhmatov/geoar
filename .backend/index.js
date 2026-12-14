@@ -1344,6 +1344,11 @@ async function seedCityCatalog(){
  }else if(!zavodExisting.osmRef){
   await WorldObject.updateOne({_id:zavodExisting._id,$or:[{osmRef:{$exists:false}},{osmRef:''}]},{$set:{osmRef:zavodRef}},{timestamps:false});
  }
+ // Existing ZAVOD records predate the category icon field. Migrate only the automatic/unset choice and the old default zoom; never overwrite a manually selected icon or threshold.
+ if(zavodExisting){
+  await WorldObject.updateOne({_id:zavodExisting._id,$or:[{mapCategory:{$exists:false}},{mapCategory:null},{mapCategory:''}]},{$set:{mapCategory:'bar'}},{timestamps:false});
+  await WorldObject.updateOne({_id:zavodExisting._id,minZoom:13.5},{$set:{minZoom:12.5}},{timestamps:false});
+ }
  // Mark known legacy test records explicitly; don't alter other records or delete data.
  await WorldObject.updateMany({_id:{$in:[1,2,3,4,5,6].map(i=>new mongoose.Types.ObjectId('67000000000000000000000'+i))}},{$set:{demo:true}});
  // Retire old fictional history, tourism, AI and event placeholders, if present.
