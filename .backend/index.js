@@ -105,7 +105,7 @@ const objectSchema=new mongoose.Schema({
  ar:{mode:{type:String,enum:['bubble','hologram','model3d','image','character'],default:'bubble'},assetUrl:String,scale:{type:Number,default:1}},
  arReferences:{type:[new mongoose.Schema({url:String,region:{x0:Number,y0:Number,x1:Number,y1:Number},anchor:{x:Number,y:Number}},{_id:false})],default:undefined},
  reward:{type:{type:String,enum:['none','points','coupon','collectible'],default:'none'},amount:{type:Number,default:0}},
- activeFrom:Date,activeTo:Date,enabled:{type:Boolean,default:true}
+ socialPeakFollowers:{type:Number,default:0,min:0},socialEventUntil:Date,activeFrom:Date,activeTo:Date,enabled:{type:Boolean,default:true}
 },{timestamps:true});
 objectSchema.index({enabled:1,lat:1,lon:1});
 const WorldObject=mongoose.model('WorldObject',objectSchema,'world_objects');
@@ -570,6 +570,39 @@ app.post('/api/tourist-routes/:id/:mode/approach',touristApproachLimit,route(asy
  finally{touristApproachActive--;}
 }));
 
+
+/* Public activity contains only aggregate counts; friend identities are authenticated and scoped. */
+let publicActivityCache=null,publicActivityExpires=0,publicActivityPending=null;
+async function buildPlaceActivity(){
+ const now=new Date(),places=await WorldObject.find(communityFilter(now)).select('_id type socialPeakFollowers socialEventUntil activeFrom activeTo').limit(500).lean();
+ const ids=places.map(p=>p._id);
+ const [members,circles]=await Promise.all([
+  CommunityMember.aggregate([{$match:{placeId:{$in:ids},$or:[{following:true},{intent:'here',intentUntil:{$gt:now}}]}},{$group:{_id:'$placeId',followers:{$sum:{$cond:[{$eq:['$following',true]},1,0]}},here:{$sum:{$cond:[{$and:[{$eq:['$intent','here']},{$gt:['$intentUntil',now]}]},1,0]}}}}]),
+  CommunityCircle.aggregate([{$match:{placeId:{$in:ids},expiresAt:{$gt:now}}},{$group:{_id:'$placeId',latest:{$max:'$updatedAt'}}}])
+ ]);
+ const counts=new Map(members.map(r=>[String(r._id),r])),latest=new Map(circles.map(r=>[String(r._id),+new Date(r.latest)]));
+ const rows=places.map(p=>{const id=String(p._id),c=counts.get(id)||{},followers=c.followers||0,peakFollowers=Math.max(p.socialPeakFollowers||0,followers),eventUntil=Math.max(+new Date(p.socialEventUntil||0),p.type==='event'&&p.activeTo?+new Date(p.activeTo):0);return {id,followers,peakFollowers,here:c.here||0,circleAt:latest.get(id)||0,eventUntil:eventUntil>+now?eventUntil:0};});
+ const ops=rows.filter((r,i)=>r.peakFollowers>(places[i].socialPeakFollowers||0)&&r.peakFollowers>=10).map(r=>({updateOne:{filter:{_id:r.id},update:{$max:{socialPeakFollowers:r.peakFollowers}},timestamps:false}}));
+ if(ops.length)await WorldObject.bulkWrite(ops,{ordered:false});
+ return rows;
+}
+app.get('/api/place-activity',route(async(req,res)=>{
+ if(!publicActivityCache||Date.now()>=publicActivityExpires){
+  if(!publicActivityPending)publicActivityPending=buildPlaceActivity().then(rows=>{publicActivityCache=rows;publicActivityExpires=Date.now()+15000;return rows;}).finally(()=>{publicActivityPending=null;});
+  await publicActivityPending;
+ }
+ res.set('Cache-Control','public, max-age=10').json(publicActivityCache);
+}));
+app.get('/api/place-activity/friends',auth,route(async(req,res)=>{
+ const now=new Date(),relations=await Friendship.find({members:req.userId,status:'accepted'}).select('members').limit(300).lean();
+ const ids=relations.map(r=>r.members.find(id=>String(id)!==req.userId)).filter(Boolean);
+ const places=await WorldObject.find(communityFilter(now)).select('_id').limit(500).lean();
+ const rows=await CommunityMember.find({placeId:{$in:places.map(p=>p._id)},userId:{$in:ids},intent:'here',intentUntil:{$gt:now}}).select('placeId userId').sort({updatedAt:-1}).limit(300).lean();
+ const users=await User.find({_id:{$in:rows.map(r=>r.userId)},guest:{$ne:true}}).select('name avatarPhoto').lean(),byId=new Map(users.map(u=>[String(u._id),u])),result=new Map();
+ for(const row of rows){const user=byId.get(String(row.userId));if(!user)continue;const id=String(row.placeId),list=result.get(id)||[];if(list.length<2)list.push({id:String(user._id),name:user.name,avatarPhoto:user.avatarPhoto||''});result.set(id,list);}
+ res.set('Cache-Control','no-store').json([...result].map(([id,friends])=>({id,friends})));
+}));
+
 // Place communities: only activated non-demo city places, with deliberate public check-ins.
 async function findCommunity(id){
  if(!mongoose.isValidObjectId(id))return null;
@@ -670,6 +703,8 @@ app.patch('/api/communities/:id',auth,registeredOnly,route(async(req,res)=>{
  if(!Object.keys(update).length)return res.status(400).json({error:'Нет изменений'});
  const filter={placeId:place._id,userId:req.userId};
  const row=await CommunityMember.findOneAndUpdate(filter,{$set:update},{upsert:true,new:true,runValidators:true,setDefaultsOnInsert:true});
+ if(update.following===true){const n=await CommunityMember.countDocuments({placeId:place._id,following:true});if(n>=10)await WorldObject.updateOne({_id:place._id},{$max:{socialPeakFollowers:n}},{timestamps:false});}
+ publicActivityExpires=0;
  res.set('Cache-Control','no-store').json(activeCommunityState(row));
 }));
 // Separate admin credential; never expose or reuse the JWT signing secret.
@@ -715,6 +750,7 @@ function defaultMapRank(type,demo=false){
  if(demo)return {priority:20,minZoom:15};
  return ({history:{priority:55,minZoom:14},tourism:{priority:60,minZoom:14},business:{priority:40,minZoom:12.5},bonus:{priority:55,minZoom:14.5},event:{priority:65,minZoom:14},ai_character:{priority:50,minZoom:14.5}})[type]||{priority:40,minZoom:15};
 }
+function validateSocialEventUntil(value){if(value===null||value==='')return null;const t=typeof value==='string'?Date.parse(value):NaN;if(!Number.isFinite(t)||t>Date.now()+30*86400000)throw Object.assign(Error('Событие: укажи дату не позднее 30 дней от текущей'),{status:400});return new Date(t);}
 function validateWorld(body){
  const fail=msg=>{throw Object.assign(Error(msg),{status:400});};
  if(!body||typeof body!=='object'||Array.isArray(body))fail('Неверные данные');
@@ -740,7 +776,7 @@ function validateWorld(body){
  return {...osmLink,...rank,...(photoUrl===undefined?{}:{photo:{url:photoUrl,thumbUrl:photoUrl,creditUrl:''}}),type,title:str(body.title,100,'название',true),description:str(body.description,3000,'описание'),sourceUrl,
  lat:num(body.lat,-85,85,'широта'),lon:num(body.lon,-180,180,'долгота'),height:num(body.height,-20,100,'высота'),
  visibilityRadius:num(body.visibilityRadius,10,1000,'радиус видимости'),interactionRadius:num(body.interactionRadius,1,1000,'радиус действия'),
- mapIcon:str(body.mapIcon,16,'иконка'),...(body.mapCategory===undefined?{}:{mapCategory:en(body.mapCategory,["","restaurant","bar","coffee","bakery","fastfood","shop","clothes","souvenir","beauty","hair","nails","spa","pharmacy","medical","fitness","event","culture","hotel","bonus","park","transport","history","other"],'иконка на карте')}),ar:{mode,assetUrl,scale:num(body.ar?.scale,.1,10,'масштаб')},
+ ...(body.socialEventUntil===undefined?{}:{socialEventUntil:validateSocialEventUntil(body.socialEventUntil)}),mapIcon:str(body.mapIcon,16,'иконка'),...(body.mapCategory===undefined?{}:{mapCategory:en(body.mapCategory,["","restaurant","bar","coffee","bakery","fastfood","shop","clothes","souvenir","beauty","hair","nails","spa","pharmacy","medical","fitness","event","culture","hotel","bonus","park","transport","history","other"],'иконка на карте')}),ar:{mode,assetUrl,scale:num(body.ar?.scale,.1,10,'масштаб')},
  reward:{type:rewardType,amount:rewardType==='none'?0:amount},enabled:body.enabled,demo:body.demo};
 }
 app.get('/api/admin/objects',route(async(req,res)=>{
