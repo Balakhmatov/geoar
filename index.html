@@ -13,6 +13,7 @@
 #mapHome{position:fixed;inset:0;z-index:10;background:#e9ece6;color:#23372f;font:15px system-ui;overflow:hidden}
 #cityMap{position:absolute;inset:0;background:#e9ece6}
 #cityMap canvas{position:absolute;inset:auto;pointer-events:auto;object-fit:initial}
+#cityMap #mapCometTrail{position:absolute;inset:0;width:100%;height:100%;pointer-events:none!important;z-index:0;object-fit:initial}
 #mapHome button{width:auto;margin:0;padding:0;cursor:pointer;background:none;color:inherit;font-weight:600;touch-action:manipulation}
 #mapHome .maplibregl-ctrl button{width:29px;height:29px;border-radius:0}
 #mapHome .maplibregl-ctrl-bottom-left,#mapHome .maplibregl-ctrl-bottom-right{bottom:calc(104px + env(safe-area-inset-bottom))}
@@ -384,6 +385,23 @@ body.publicAR #status{left:50%;right:auto;transform:translateX(-50%);max-width:c
 #mapHome #communityPage #circleStart,#mapHome #communityAR{background:#f83d42;color:white}
 #mapHome #communityPage .communityStats span,#mapHome #communityPage .communityMessage{color:#667085}
 #mapHome #communityPage .communityAvatar{background:#edf3ff;color:#2459c4}
+
+#mapHome #communityPage .communityMemberTabs{gap:4px;margin:0 0 12px;border-bottom:1px solid #e8ebef}
+#mapHome #communityPage .communityMemberTabs button{position:relative;width:100%;padding:5px 2px 12px;border-radius:0;color:#202632;text-align:center;min-width:0}
+#mapHome #communityPage .communityMemberTabs button[aria-pressed=true]:after{content:'';position:absolute;bottom:-1px;left:12%;right:12%;height:3px;border-radius:3px;background:#f83d42}
+#mapHome #communityPage .communityMemberTabs button[aria-pressed=true] b,#mapHome #communityPage .communityMemberTabs button[aria-pressed=true] span{color:#d82f38}
+#mapHome #communityPage .communityMemberTabs b{font-size:25px;line-height:1.2}
+#mapHome #communityPage .communityMemberTabs span{font-size:12px;line-height:1.25}
+#mapHome #communityPage .communityMemberList{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:13px 8px;max-height:260px;overflow:auto;overscroll-behavior:contain;padding:7px 1px 10px}
+#mapHome #communityPage .communityMember{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;color:#202632;font-size:12px;text-align:center}
+#mapHome #communityPage .communityMemberFace{position:relative;width:52px;height:52px}
+#mapHome #communityPage .communityMemberFace .communityAvatar{width:52px;height:52px;font-size:18px}
+#mapHome #communityPage .communityMemberName{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mapHome #communityPage .communityMemberOnline{position:absolute;bottom:0;right:0;width:14px;height:14px;border:2px solid white;background:#28b779;border-radius:50%}
+#mapHome #communityPage .communityMemberHere{font-size:10px;font-weight:700;color:#2459c4}
+#mapHome #communityPage .communityMemberEmpty,#mapHome #communityPage .communityMemberMore,#mapHome #communityPage .communityGoingSummary{font-size:12px;color:#667085;line-height:1.4;padding:5px 0 9px}
+#mapHome #communityPage .communityMemberEmpty:empty{display:none}
+
 #mapHome #communityPage .communityPostRow{border-color:#eceef1}
 #mapHome #communityPage .communityHero{background:#202632}
 #mapHome #communityPage .communityHero:after{background:linear-gradient(0deg,#202632e6,transparent 95%)}
@@ -464,9 +482,9 @@ body.publicAR #status{left:50%;right:auto;transform:translateX(-50%);max-width:c
  <div class="communityTop"><button id="communityBack" aria-label="Назад">‹</button><b id="communityHeading">GEO AR · Места</b><span style="width:44px"></span></div>
  <div class="communityHero"><img id="communityCover" alt="" hidden><div class="communityHeroText"><div class="communityTag" id="communityTag"></div><h1 id="communityTitle"></h1></div></div><div id="communityRouteBlock" class="communityBlock" hidden><h2>В туристических маршрутах</h2><div id="communityRouteList"></div></div>
  <div class="communityBlock"><div id="communityGuest" hidden><p>Войди, чтобы подписываться на места и видеть друзей.</p><button id="communityLogin">Войти</button></div><div id="communityControls" hidden>
- <div class="communityStats"><div><b id="communityFollowers">—</b><span>Подписчики</span></div><div><b id="communityHereCount">—</b><span>Отметились здесь</span></div><div><b id="communityGoingCount">—</b><span>Собираются</span></div></div>
- <button id="communityFollow" aria-pressed="false" disabled>Подписаться</button><p>Друзья увидят твою подписку.</p>
- <div class="communityButtons"><button id="communityHere" aria-pressed="false" disabled>Я здесь</button><button id="communityGoing" aria-pressed="false" disabled>Собираюсь</button></div><p id="communityIntentHint">Отметка добровольная. «Я здесь» видна 2 часа, «Собираюсь» — 24 часа.</p>
+ <div class="communityStats communityMemberTabs" role="group" aria-label="Участники места"><button type="button" data-member-tab="followers" aria-pressed="true"><b id="communityFollowers">—</b><span>Подписчики</span></button><button type="button" data-member-tab="online" aria-pressed="false"><b id="communityOnlineCount">—</b><span>Онлайн</span></button><button type="button" data-member-tab="here" aria-pressed="false"><b id="communityHereCount">—</b><span>Сейчас здесь</span></button></div><div id="communityMemberList" class="communityMemberList" aria-label="Участники места"></div><div id="communityMemberEmpty" class="communityMemberEmpty" role="status"></div><div id="communityMemberMore" class="communityMemberMore" hidden></div>
+ <button id="communityFollow" aria-pressed="false" disabled>Подписаться</button><p>Твоя подписка видна участникам сообщества.</p>
+ <div class="communityButtons"><button id="communityHere" aria-pressed="false" disabled>Я здесь</button><button id="communityGoing" aria-pressed="false" disabled>Собираюсь</button></div><p id="communityIntentHint">Отметка добровольная и видна участникам места. «Я здесь» — 2 часа, «Собираюсь» — 24 часа.</p><div class="communityGoingSummary"><span id="communityGoingCount">—</span> собираются посетить место</div>
  </div><div id="communityMessage" class="communityMessage" role="status"></div></div>
  <div id="communityFriendBlock" class="communityBlock" hidden><h2 id="communityFriendTitle">Твои друзья</h2><div id="communityFriends" class="communityFriends"></div></div>
  <div id="communityCircleBlock" class="communityBlock" hidden><h2>Кружки места</h2><p>До 10 секунд · исчезают через сутки.</p><div class="circleRail"><button id="circleRecord" class="circleTile" type="button"><span class="circleBubble">+</span><span>Записать</span></button><div id="circleList" style="display:flex;gap:12px"></div></div><div id="circlePreview" class="circlePreview" hidden><div class="circleCameraWrap"><video id="circleVideo" class="circleVideo" playsinline></video><button id="circleFlip" type="button" hidden aria-label="Переключить камеру" title="Переключить камеру"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M8 6l1.5-2h5L16 6M8.5 12a3.5 3.5 0 0 1 6-1.6l1.5 1.6m0-3v3h-3M15.5 14a3.5 3.5 0 0 1-6 1.6L8 14m0 3v-3h3"/></svg></button></div><div id="circleHint" class="communityMessage" role="status"></div><div class="communityButtons"><button id="circleStart" type="button" hidden>● Записать</button><button id="circleStop" hidden>Остановить</button><button id="circleSend" hidden>Опубликовать</button><button id="circleClose">Закрыть</button><button id="circleDelete" hidden>Удалить свой</button></div></div><div id="circleMessage" class="communityMessage" role="status"></div></div><div id="communityStatusBlock" class="communityBlock" hidden><h2>Что здесь происходит</h2><p>Статусы посетителей видны участникам в течение 24 часов.</p><label for="communityStatusInput" style="color:#625970;font-size:12px">Твой статус <span id="communityStatusCount" style="float:right">0/50</span></label><input id="communityStatusInput" maxlength="50" placeholder="Например, сегодня танцуем!"><div class="communityButtons"><button id="communityPost" disabled>Опубликовать</button><button id="communityClearStatus" hidden>Удалить статус</button></div><div id="communityPosts" style="margin-top:10px"></div></div>
@@ -1249,7 +1267,7 @@ function selectCityObject(o){if(o.kind==='people'){openSocialProfile(o);return;}
  $('objectMeta').textContent=mode+' · радиус '+o.radius+' м'+(reward?'\n'+reward:'');$('objectMeta').hidden=false;if(o.sourceUrl){$('objectSource').href=o.sourceUrl;$('objectSource').hidden=false;}
  }$('mapCommunity').hidden=!isCommunity(o);$('mapCardAR').hidden=!o.ar;$('adminCardEdit').hidden=!adminToken||o.kind==='people';$('adminCardEdit').textContent=o.kind==='poi'?'Активировать в GEO AR':'Редактировать объект';$('mapCard').hidden=false;for(const m of worldMarkers)m.el.setAttribute('aria-pressed',String(m.o.id===o.id));scheduleMapLayout();}
 function filterCity(layer){if(layer!=='routes'){routeCatalogOpen=false;resetRouteOrigin();}mapLayer=layer;closeCityCard();for(const b of document.querySelectorAll('#mapHome [data-layer]'))b.setAttribute('aria-pressed',String(b.dataset.layer===layer||(b.dataset.layer==='routes'&&layer==='tourism')));updatePresence();layoutMapObjects();updatePoiLayers();renderTouristLine();renderRoutePanel();if(cityMap){mapNotice(mapDefaultNotice());if(layer==='routes'&&!routeCatalogOpen)requestTouristGeometry();}}
-function destroyCityMap(){if(mapTrailTimer!==null){clearInterval(mapTrailTimer);mapTrailTimer=null;}mapTrailSignature='';routeRequestEpoch++;resetRouteOrigin();clearRouteParking();clearTimeout(restoreTimer);clearTimeout(poiRetryTimer);if(mapLayoutFrame!==null){cancelAnimationFrame(mapLayoutFrame);mapLayoutFrame=null;}stopMapTracking();clearInterval(realPeopleTimer);mapLeaving=true;clearTimeout(mapLoadTimer);for(const m of worldMarkers)clearTimeout(m.arrivalTimer);if(cityMap){cityMap.remove();cityMap=null;}worldMarkers=[];meMarker=null;}
+function destroyCityMap(){if(mapTrailTimer!==null){clearInterval(mapTrailTimer);mapTrailTimer=null;}mapTrailCanvas=null;routeRequestEpoch++;resetRouteOrigin();clearRouteParking();clearTimeout(restoreTimer);clearTimeout(poiRetryTimer);if(mapLayoutFrame!==null){cancelAnimationFrame(mapLayoutFrame);mapLayoutFrame=null;}stopMapTracking();clearInterval(realPeopleTimer);mapLeaving=true;clearTimeout(mapLoadTimer);for(const m of worldMarkers)clearTimeout(m.arrivalTimer);if(cityMap){cityMap.remove();cityMap=null;}worldMarkers=[];meMarker=null;}
 async function loadSharedReferences(o){
  if(!o?.arReferences?.length||references.length)return;
  const key=refScope,epoch=sharedRefEpoch,items=[];
@@ -1374,32 +1392,68 @@ function disableMapTracking(){
  mapGps.fix=null;mapGps.received=0;scheduleMapLayout();mapNotice(mapDefaultNotice());
 }
 function mapGpsDistance(a,b){const rad=Math.PI/180,dy=(b[1]-a[1])*rad,dx=(b[0]-a[0])*rad;const h=Math.sin(dy/2)**2+Math.cos(a[1]*rad)*Math.cos(b[1]*rad)*Math.sin(dx/2)**2;return 6371000*2*Math.asin(Math.min(1,Math.sqrt(h)));}
-const MAP_TRAIL_FADE_MS=45000;
-let mapTrailTimer=null,mapTrailSignature='';
-function trailGradient(points,now=Date.now(),glow=false){
- const distances=[0];for(let i=1;i<points.length;i++)distances.push(distances[i-1]+mapGpsDistance(points[i-1].q,points[i].q));
- const total=distances[distances.length-1]||0;
- const expr=['interpolate',['linear'],['line-progress']];
- if(total<=0)return 'rgba(57,121,255,0)';
- for(let i=0;i<points.length;i++){
-  const p=distances[i]/total;if(i>0&&p<=distances[i-1]/total)continue;
-  const age=Math.max(0,Math.min(1,1-(now-points[i].t)/MAP_TRAIL_FADE_MS));
-  const strength=Math.pow(age,1.65)*Math.pow(p,.65);
-  expr.push(p,'rgba('+(glow?'70,145,255,':'49,113,240,')+(strength*(glow?.42:.96)).toFixed(4)+')');
+
+const MAP_TRAIL_FADE_MS=35000,MAP_COMET_LENGTH=190;
+let mapTrailTimer=null,mapTrailCanvas=null;
+function cometScreenPoints(points,maxLength=MAP_COMET_LENGTH){
+ const out=[];let remaining=maxLength;
+ for(let i=points.length-1;i>=0;i--){
+  const p=points[i];if(!Number.isFinite(p.x)||!Number.isFinite(p.y))break;
+  if(!out.length){out.push({...p});continue;}
+  const last=out[out.length-1],d=Math.hypot(p.x-last.x,p.y-last.y);
+  if(d<.05)continue;
+  if(d>remaining){const k=remaining/d;out.push({x:last.x+(p.x-last.x)*k,y:last.y+(p.y-last.y)*k});break;}
+  out.push({...p});remaining-=d;if(remaining<=.05)break;
  }
- return expr.length>=7?expr:'rgba(57,121,255,0)';
+ return out.reverse();
+}
+function cometRibbon(points,halfWidth){
+ const len=[0];for(let i=1;i<points.length;i++)len.push(len[i-1]+Math.hypot(points[i].x-points[i-1].x,points[i].y-points[i-1].y));
+ const total=len[len.length-1];if(total<1)return null;
+ const left=[],right=[];
+ for(let i=0;i<points.length;i++){
+  const p=points[i],a=points[Math.max(0,i-1)],z=points[Math.min(points.length-1,i+1)];
+  let dx=z.x-a.x,dy=z.y-a.y,d=Math.hypot(dx,dy);
+  if(d<.01){dx=1;dy=0;d=1;}
+  const width=halfWidth*Math.pow(len[i]/total,1.3);
+  left.push({x:p.x-dy/d*width,y:p.y+dx/d*width});right.push({x:p.x+dy/d*width,y:p.y-dx/d*width});
+ }
+ return {left,right};
+}
+function smoothCometEdge(ctx,points){
+ for(let i=1;i<points.length-1;i++){const p=points[i],n=points[i+1];ctx.quadraticCurveTo(p.x,p.y,(p.x+n.x)/2,(p.y+n.y)/2);}
+ const last=points[points.length-1];ctx.lineTo(last.x,last.y);
+}
+function paintCometRibbon(ctx,points,width,color,shadow,dpr){
+ const shape=cometRibbon(points,width);if(!shape)return;
+ const head=points[points.length-1],tail=points[0];
+ let gradient;
+ if(Math.hypot(head.x-tail.x,head.y-tail.y)>1){gradient=ctx.createLinearGradient(tail.x,tail.y,head.x,head.y);gradient.addColorStop(0,'rgba(76,154,255,0)');gradient.addColorStop(.28,'rgba(76,154,255,.15)');gradient.addColorStop(.72,color[0]);gradient.addColorStop(1,color[1]);}else gradient=color[0];
+ ctx.beginPath();ctx.moveTo(shape.left[0].x,shape.left[0].y);smoothCometEdge(ctx,shape.left);ctx.lineTo(shape.right[shape.right.length-1].x,shape.right[shape.right.length-1].y);smoothCometEdge(ctx,shape.right.slice().reverse());ctx.closePath();
+ ctx.fillStyle=gradient;ctx.shadowColor='rgba(58,139,255,.8)';ctx.shadowBlur=shadow*dpr;ctx.fill();ctx.shadowBlur=0;
+}
+function installCometTrail(){
+ const host=cityMap.getCanvasContainer(),canvas=document.createElement('canvas');canvas.id='mapCometTrail';canvas.setAttribute('aria-hidden','true');host.append(canvas);mapTrailCanvas=canvas;
+ cityMap.on('move',drawMapTrail);cityMap.on('resize',drawMapTrail);
 }
 function drawMapTrail(){
- const src=cityMap?.getSource('my-trail');if(!src)return;
+ if(!cityMap||!mapTrailCanvas)return;
  const now=Date.now();mapGps.trail=mapGps.trail.filter(t=>now-t.t<MAP_TRAIL_FADE_MS).slice(-80);
- const points=mapGps.trail;
- const signature=points.length<2?'':points.map(t=>t.q.join(',')).join(';');
- if(signature!==mapTrailSignature){mapTrailSignature=signature;src.setData({type:'FeatureCollection',features:points.length<2?[]:[{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:points.map(t=>t.q)}}]});}
- if(points.length>=2){
-  cityMap.setPaintProperty('my-trail-outline','line-gradient',trailGradient(points,now,true));
-  cityMap.setPaintProperty('my-trail-line','line-gradient',trailGradient(points,now,false));
-  if(mapTrailTimer===null)mapTrailTimer=setInterval(drawMapTrail,180);
- }else if(mapTrailTimer!==null){clearInterval(mapTrailTimer);mapTrailTimer=null;}
+ const canvas=mapTrailCanvas,host=cityMap.getContainer(),w=host.clientWidth,h=host.clientHeight,dpr=Math.min(2,window.devicePixelRatio||1);
+ if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}
+ const ctx=canvas.getContext('2d');if(!ctx)return;
+ ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+ const raw=mapGps.trail;if(raw.length<2){if(mapTrailTimer!==null){clearInterval(mapTrailTimer);mapTrailTimer=null;}return;}
+ const age=Math.max(0,Math.min(1,1-(now-raw[raw.length-1].t)/MAP_TRAIL_FADE_MS));
+ const points=cometScreenPoints(raw.map(t=>cityMap.project(t.q)));
+ if(points.length>=2&&age>0){
+  ctx.save();ctx.globalAlpha=Math.pow(age,1.65);
+  paintCometRibbon(ctx,points,15,['rgba(78,155,255,.13)','rgba(78,155,255,.38)'],12,dpr);
+  paintCometRibbon(ctx,points,8.5,['rgba(69,153,255,.44)','rgba(82,177,255,.9)'],5,dpr);
+  paintCometRibbon(ctx,points,3.8,['rgba(98,189,255,.54)','rgba(220,247,255,.98)'],2,dpr);
+  const p=points[points.length-1];const glow=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,17);glow.addColorStop(0,'rgba(224,249,255,.98)');glow.addColorStop(.23,'rgba(117,204,255,.82)');glow.addColorStop(.58,'rgba(65,151,255,.35)');glow.addColorStop(1,'rgba(65,151,255,0)');ctx.fillStyle=glow;ctx.fillRect(p.x-17,p.y-17,34,34);ctx.restore();
+ }
+ if(mapTrailTimer===null)mapTrailTimer=setInterval(drawMapTrail,100);
 }
 function placeSelfMarker(q){
  if(!meMarker){
@@ -1985,9 +2039,7 @@ function initCityMap(){
   cityMap=new maplibregl.Map({container:'cityMap',style:'https://tiles.openfreemap.org/styles/liberty',center:[31.276,58.520],zoom:13.6,minZoom:3,maxZoom:20,attributionControl:true,maxPitch:60});
   cityMap.on('load',()=>{
    clearTimeout(mapLoadTimer);if(!cityMap||mapLeaving)return;
-   mapTrailSignature='';cityMap.addSource('my-trail',{type:'geojson',lineMetrics:true,data:{type:'FeatureCollection',features:[]}});
-   cityMap.addLayer({id:'my-trail-outline',type:'line',source:'my-trail',layout:{'line-cap':'round','line-join':'round'},paint:{'line-gradient':'rgba(70,145,255,0)','line-width':14,'line-blur':5}});
-   cityMap.addLayer({id:'my-trail-line',type:'line',source:'my-trail',layout:{'line-cap':'round','line-join':'round'},paint:{'line-gradient':'rgba(49,113,240,0)','line-width':4,'line-blur':.7}});
+   installCometTrail();
    cityMap.on('move',scheduleMapLayout);cityMap.on('resize',scheduleMapLayout);
    cityMap.on('dragstart',()=>{mapGps.follow=false;$('locateMe').setAttribute('aria-pressed','false');});
    installTouristRoutes();mapMarkersReady=true;syncWorldMarkers();
@@ -2230,22 +2282,42 @@ function closeCommunity(){
 function openCommunity(o,fromOwn=false){
  if(!isCommunity(o))return;
  closeCityCard();closeSocialProfile();$('profilePanel').hidden=true;communityEpoch++;communityObject=o;communityData=null;communityBusy=false;communityLoading=false;communityDirty=false;communityReturnOwn=fromOwn;closeCircle();$('circleList').replaceChildren();$('circleMessage').textContent='';
- $('communityPage').hidden=false;$('communityPage').scrollTop=0;renderCommunityRoutes(o);$('communityTitle').textContent=o.title;$('communityTag').textContent=o.tag||'Место GEO AR';
+ communityMemberTab='followers';$('communityMemberList').scrollTop=0;$('communityPage').hidden=false;$('communityPage').scrollTop=0;renderCommunityRoutes(o);$('communityTitle').textContent=o.title;$('communityTag').textContent=o.tag||'Место GEO AR';
  $('communityDescription').textContent=o.description||'Активированное место GEO AR.';
  const photo=$('communityCover');photo.hidden=!o.photo?.url;photo.removeAttribute('src');if(o.photo?.url){photo.src=o.photo.url;photo.onerror=()=>{photo.hidden=true;};}
  for(const [id,url] of [['communitySource',o.sourceUrl],['communityCredit',o.photo?.creditUrl]]){const el=$(id);el.hidden=!url;el.removeAttribute('href');if(url)el.href=url;}
  $('communityAR').hidden=!o.ar;$('communityStatusInput').value='';$('communityStatusCount').textContent='0/50';
  $('communityFriends').replaceChildren();$('communityPosts').replaceChildren();communityMsg('');renderCommunity();refreshCommunity();loadCircles();
 }
+
+let communityMemberTab='followers';
+function renderCommunityMembers(){
+ const data=communityData,items=data?.members?.[communityMemberTab]||[],list=$('communityMemberList'),empty=$('communityMemberEmpty'),more=$('communityMemberMore'),top=list.scrollTop;
+ for(const btn of document.querySelectorAll('[data-member-tab]'))btn.setAttribute('aria-pressed',String(btn.dataset.memberTab===communityMemberTab));
+ list.replaceChildren();list.hidden=!items.length;
+ empty.textContent=!data?'Загрузка участников…':items.length?'':({followers:'Пока нет подписчиков',online:'Сейчас нет подписчиков онлайн',here:'Пока никто не отметил присутствие'})[communityMemberTab];
+ for(const p of items){
+  const node=document.createElement('div');node.className='communityMember';
+  const face=document.createElement('span');face.className='communityMemberFace';const avatar=document.createElement('span');avatar.className='communityAvatar';putAvatar(avatar,p.avatarPhoto,p.name);face.append(avatar);
+  if(p.online){const dot=document.createElement('span');dot.className='communityMemberOnline';dot.setAttribute('aria-label','Онлайн');face.append(dot);}
+  const name=document.createElement('span');name.className='communityMemberName';name.textContent=p.name;name.title=p.name;node.append(face,name);
+  if(p.here){const tag=document.createElement('span');tag.className='communityMemberHere';tag.textContent='Здесь';node.append(tag);}
+  list.append(node);
+ }
+ const count=Number(data?.[communityMemberTab]||0);more.hidden=count<=items.length||!items.length;more.textContent=more.hidden?'':'Показано '+items.length+' из '+count;
+ list.scrollTop=top;
+}
+for(const btn of document.querySelectorAll('[data-member-tab]'))btn.onclick=()=>{communityMemberTab=btn.dataset.memberTab;$('communityMemberList').scrollTop=0;renderCommunityMembers();};
+
 function renderCommunity(){
  if(!communityObject)return;
  $('communityGuest').hidden=!!myUser&&!myUser.guest;$('communityControls').hidden=!myUser;$('communityStatusBlock').hidden=!myUser||!!myUser?.guest;$('communityCircleBlock').hidden=!myUser;$('circleRecord').hidden=!!myUser?.guest;
  const data=communityData,mine=data?.mine||{},disabled=!data||communityBusy||!!myUser?.guest;
- $('communityFollowers').textContent=data?.followers??'—';$('communityHereCount').textContent=data?.here??'—';$('communityGoingCount').textContent=data?.going??'—';
+ $('communityFollowers').textContent=data?.followers??'—';$('communityOnlineCount').textContent=data?.online??'—';$('communityHereCount').textContent=data?.here??'—';$('communityGoingCount').textContent=data?.going??'—';renderCommunityMembers();
  const follow=$('communityFollow');follow.disabled=disabled;follow.setAttribute('aria-pressed',String(!!mine.following));follow.textContent=mine.following?'Ты подписан · отписаться':'Подписаться';
  for(const [id,intent] of [['communityHere','here'],['communityGoing','going']]){const btn=$(id);btn.disabled=disabled;btn.setAttribute('aria-pressed',String(mine.intent===intent));}
  $('communityHere').textContent=mine.intent==='here'?'✓ Я здесь':'Я здесь';$('communityGoing').textContent=mine.intent==='going'?'✓ Собираюсь':'Собираюсь';
- $('communityIntentHint').textContent=mine.intent==='here'?'Ты отметил присутствие. Отметка действует до 2 часов. Нажми ещё раз, чтобы убрать.':mine.intent==='going'?'Ты собираешься сюда. Отметка действует до 24 часов. Нажми ещё раз, чтобы убрать.':'Отметка добровольная. «Я здесь» видна 2 часа, «Собираюсь» — 24 часа.';
+ $('communityIntentHint').textContent=mine.intent==='here'?'Ты отметил присутствие. Отметка действует до 2 часов. Нажми ещё раз, чтобы убрать.':mine.intent==='going'?'Ты собираешься сюда. Отметка действует до 24 часов. Нажми ещё раз, чтобы убрать.':'Отметка добровольная и видна участникам места. «Я здесь» — 2 часа, «Собираюсь» — 24 часа.';
  $('communityPost').disabled=disabled;$('communityClearStatus').hidden=!mine.status;$('communityClearStatus').disabled=disabled;
  if(!communityDirty){$('communityStatusInput').value=mine.status||'';$('communityStatusCount').textContent=$('communityStatusInput').value.length+'/50';}
  $('communityFriendBlock').hidden=!data?.friendCount;

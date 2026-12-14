@@ -580,13 +580,32 @@ app.get('/api/communities/mine',auth,registeredOnly,route(async(req,res)=>{
  const places=await WorldObject.find({_id:{$in:rows.map(r=>r.placeId)},...communityFilter()}).select('title type mapIcon mapCategory photo lat lon').lean();
  res.set('Cache-Control','no-store').json(places);
 }));
+
+function communityMemberPipeline(placeId,now){
+ const onlineSince=new Date(now.getTime()-60000);
+ const project={_id:0,id:{$toString:'$user._id'},name:'$user.name',avatarPhoto:{$ifNull:['$user.avatarPhoto','']},online:1,here:1};
+ const list=filter=>[{$match:filter},{$sort:{online:-1,here:-1,'user.name':1,'user._id':1}},{$limit:50},{$project:project}];
+ const count=filter=>[{$match:filter},{$count:'n'}];
+ const followerFilter={following:true},onlineFilter={following:true,online:true},hereFilter={here:true};
+ return [
+  {$match:{placeId,$or:[{following:true},{intent:'here',intentUntil:{$gt:now}}]}},
+  {$lookup:{from:User.collection.name,let:{uid:'$userId'},pipeline:[{$match:{$expr:{$eq:['$_id','$$uid']},guest:{$ne:true}}},{$project:{name:1,avatarPhoto:1,showActivity:1,lastSeenAt:1}}],as:'user'}},
+  {$unwind:'$user'},
+  {$set:{online:{$and:[{$eq:['$user.showActivity',true]},{$gte:['$user.lastSeenAt',onlineSince]},{$lte:['$user.lastSeenAt',now]}]},here:{$and:[{$eq:['$intent','here']},{$gt:['$intentUntil',now]}]}}},
+  {$facet:{followers:list(followerFilter),online:list(onlineFilter),here:list(hereFilter),followersCount:count(followerFilter),onlineCount:count(onlineFilter),hereCount:count(hereFilter)}}
+ ];
+}
+async function listCommunityMembers(placeId,now){
+ const [result]=await CommunityMember.aggregate(communityMemberPipeline(placeId,now));
+ return {followers:result?.followersCount?.[0]?.n||0,online:result?.onlineCount?.[0]?.n||0,here:result?.hereCount?.[0]?.n||0,members:{followers:result?.followers||[],online:result?.online||[],here:result?.here||[]}};
+}
+
 app.get('/api/communities/:id',auth,route(async(req,res)=>{
  const place=await findCommunity(req.params.id);if(!place)return res.status(404).json({error:'Сообщество недоступно'});
  const now=new Date(),placeId=place._id;
- const [mine,followers,here,going,relations,posts]=await Promise.all([
+ const [mine,membership,going,relations,posts]=await Promise.all([
   CommunityMember.findOne({placeId,userId:req.userId}).lean(),
-  CommunityMember.countDocuments({placeId,following:true}),
-  CommunityMember.countDocuments({placeId,intent:'here',intentUntil:{$gt:now}}),
+  listCommunityMembers(placeId,now),
   CommunityMember.countDocuments({placeId,intent:'going',intentUntil:{$gt:now}}),
   Friendship.find({members:req.userId,status:'accepted'}).select('members').lean(),
   CommunityMember.find({placeId,status:{$ne:''},statusUntil:{$gt:now}}).sort({statusAt:-1}).limit(30).select('userId status statusUntil statusAt updatedAt').lean()
@@ -597,7 +616,7 @@ app.get('/api/communities/:id',auth,route(async(req,res)=>{
  const people=await User.find({_id:{$in:[...friendRows.map(r=>r.userId),...posts.map(r=>r.userId)]}}).select('name avatarPhoto').lean();
  const byId=new Map(people.map(p=>[String(p._id),p]));
  const person=r=>{const p=byId.get(String(r.userId));return p?{id:String(p._id),name:p.name,avatarPhoto:p.avatarPhoto||''}:null;};
- res.set('Cache-Control','no-store').json({mine:activeCommunityState(mine),followers,here,going,friendCount,friends:friendRows.map(person).filter(Boolean),posts:posts.map(r=>{const p=person(r);return p?{...p,status:r.status,updatedAt:r.statusAt||r.updatedAt,mine:String(r.userId)===req.userId}:null;}).filter(Boolean)});
+ res.set('Cache-Control','no-store').json({mine:activeCommunityState(mine),...membership,going,friendCount,friends:friendRows.map(person).filter(Boolean),posts:posts.map(r=>{const p=person(r);return p?{...p,status:r.status,updatedAt:r.statusAt||r.updatedAt,mine:String(r.userId)===req.userId}:null;}).filter(Boolean)});
 }));
 const circleUploadLimit=rateLimit({windowMs:60000,limit:10,standardHeaders:true,legacyHeaders:false,keyGenerator:req=>String(req.userId)});
 app.get('/api/communities/:id/circles',auth,route(async(req,res)=>{
