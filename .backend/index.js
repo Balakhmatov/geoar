@@ -41,6 +41,7 @@ const userSchema = new mongoose.Schema({
  exactFriends:{type:Boolean,default:false},
  exactPublic:{type:Boolean,default:false},
  lastSeenAt:{type:Date,default:Date.now},
+ tourVisits:{type:Map,of:Date,default:undefined},
  tourProgress:{type:Map,of:new mongoose.Schema({visited:{type:[String],default:[]},startedAt:Date,completedAt:Date,mode:{type:String,enum:['walk','car'],default:'walk'}},{_id:false}),default:undefined},
  location:{lat:Number,lon:Number,publicLat:Number,publicLon:Number,accuracy:Number,updatedAt:Date}
 },{timestamps:true});
@@ -481,18 +482,28 @@ app.get('/api/objects',route(async(req,res)=>{
 /* Curated sightseeing routes: no GPS, traffic or arbitrary client coordinates. */
 const TOURIST_ROUTE_IDS={"heart":["68000000000000000000000d","680000000000000000000001","680000000000000000000003","680000000000000000000002","680000000000000000000004"],"trade":["680000000000000000000006","680000000000000000000007","680000000000000000000008","68000000000000000000000a","680000000000000000000009"],"evening":["680000000000000000000015","68000000000000000000000d","68000000000000000000000c","68000000000000000000000e","680000000000000000000017","680000000000000000000006"],"origins":["680000000000000000000010","680000000000000000000011","680000000000000000000014"]};
 
-/* Private route passport; guest upgrade keeps the same user ID and progress. */
-function touristProgressView(raw){
- const result={};
+
+/* Private landmark passport: each unique place is collected once, across every route. */
+function touristProgressView(raw,globalVisits){
+ const get=(map,key)=>map instanceof Map?map.get(key):map?.[key],visits={};
+ for(const [id,date] of (globalVisits instanceof Map?[...globalVisits]:Object.entries(globalVisits||{}))){
+  if(/^[a-f0-9]{24}$/.test(id)&&date&&Number.isFinite(+new Date(date)))visits[id]=date;
+ }
  for(const [id,ids] of Object.entries(TOURIST_ROUTE_IDS)){
-  const row=raw instanceof Map?raw.get(id):raw?.[id];if(!row?.startedAt)continue;
-  const visited=[];for(let i=0;i<ids.length;i++){if(row.visited?.[i]!==ids[i])break;visited.push(ids[i]);}
-  result[id]={visited,startedAt:row.startedAt,completedAt:visited.length===ids.length?row.completedAt||row.startedAt:null,mode:row.mode==='car'?'car':'walk'};
+  const row=get(raw,id);if(!row?.startedAt)continue;
+  for(const point of row.visited||[]){if(ids.includes(point)&&!visits[point])visits[point]=row.completedAt||row.startedAt;}
+ }
+ const result={_visits:visits};
+ for(const [id,ids] of Object.entries(TOURIST_ROUTE_IDS)){
+  const row=get(raw,id),visited=ids.filter(point=>!!visits[point]);
+  if(!row?.startedAt&&!visited.length)continue;
+  const dates=visited.map(point=>+new Date(visits[point])).filter(Number.isFinite);
+  result[id]={visited,startedAt:row?.startedAt||(dates.length?new Date(Math.min(...dates)):null),completedAt:visited.length===ids.length?new Date(Math.max(...dates)):null,mode:row?.mode==='car'?'car':'walk'};
  }
  return result;
 }
 async function touristUserProgress(uid){
- const u=await User.findById(uid).select('tourProgress').lean();return u?touristProgressView(u.tourProgress):null;
+ const u=await User.findById(uid).select('tourProgress tourVisits').lean();return u?touristProgressView(u.tourProgress,u.tourVisits):null;
 }
 app.get('/api/tour-progress',auth,route(async(req,res)=>{
  const progress=await touristUserProgress(req.userId);if(!progress)return res.status(401).json({error:'Требуется вход'});
@@ -508,27 +519,25 @@ app.post('/api/tour-progress/:id/start',auth,tourProgressLimit,route(async(req,r
  res.set('Cache-Control','no-store').json(progress);
 }));
 function touristCheckinAllowed(fix,place,now=Date.now()){
- if(!fix||!Number.isFinite(fix.lat)||Math.abs(fix.lat)>85||!Number.isFinite(fix.lon)||Math.abs(fix.lon)>180||!Number.isFinite(fix.accuracy)||fix.accuracy<0||fix.accuracy>65||!Number.isFinite(fix.t)||fix.t>now+5000||now-fix.t>30000)return false;
- return communityDistance(fix.lat,fix.lon,place.lat,place.lon)<=80+Math.min(20,fix.accuracy*.5);
+ if(!fix||!Number.isFinite(fix.lat)||Math.abs(fix.lat)>85||!Number.isFinite(fix.lon)||Math.abs(fix.lon)>180||!Number.isFinite(fix.accuracy)||fix.accuracy<0||fix.accuracy>50||!Number.isFinite(fix.t)||fix.t>now+5000||now-fix.t>30000)return false;
+ return communityDistance(fix.lat,fix.lon,place.lat,place.lon)<=50+Math.min(10,fix.accuracy*.25);
 }
-app.post('/api/tour-progress/:id/visit',auth,tourProgressLimit,route(async(req,res)=>{
- const id=req.params.id,ids=Object.prototype.hasOwnProperty.call(TOURIST_ROUTE_IDS,id)?TOURIST_ROUTE_IDS[id]:null;
- if(!ids)return res.status(404).json({error:'Маршрут не найден'});
+async function collectTouristPlace(req,res){
+ const point=req.body?.pointId;
+ if(typeof point!=='string'||!/^[a-f0-9]{24}$/.test(point))return res.status(400).json({error:'Неверная достопримечательность'});
+ if(req.params.id){const ids=Object.prototype.hasOwnProperty.call(TOURIST_ROUTE_IDS,req.params.id)?TOURIST_ROUTE_IDS[req.params.id]:null;if(!ids?.includes(point))return res.status(404).json({error:'Точка не входит в маршрут'});}
  const progress=await touristUserProgress(req.userId);if(!progress)return res.status(401).json({error:'Требуется вход'});
- const p=progress[id];if(!p)return res.status(409).json({error:'Сначала начни маршрут'});
- const point=req.body?.pointId,index=p.visited.length;
- if(p.visited.includes(point)){res.set('Cache-Control','no-store');return res.json(progress);}
- if(index>=ids.length||point!==ids[index])return res.status(409).json({error:'Посети следующую точку маршрута по порядку'});
- const place=await WorldObject.findOne({_id:point,...communityFilter()}).select('lat lon').lean();
- if(!place)return res.status(409).json({error:'Точка пока недоступна'});
- if(!touristCheckinAllowed(req.body?.fix,place))return res.status(400).json({error:'Подойди ближе к достопримечательности и проверь точность GPS (до 65 м)'});
- const field='tourProgress.'+id,filter={_id:req.userId,[field+'.startedAt']:{$exists:true},[field+'.visited.'+index]:{$exists:false}};
- if(index>0)filter[field+'.visited.'+(index-1)]=ids[index-1];
- const set={[field+'.mode']:req.body?.mode==='car'?'car':'walk'};if(index===ids.length-1)set[field+'.completedAt']=new Date();
- await User.updateOne(filter,{$push:{[field+'.visited']:point},$set:set},{runValidators:true});
+ if(progress._visits[point]){res.set('Cache-Control','no-store');return res.json(progress);}
+ const place=await WorldObject.findOne({_id:point,...communityFilter(),type:{$in:['history','tourism']}}).select('lat lon').lean();
+ if(!place)return res.status(409).json({error:'Достопримечательность пока недоступна'});
+ if(!touristCheckinAllowed(req.body?.fix,place))return res.status(400).json({error:'Подойди ближе к достопримечательности. Нужна точная GPS-позиция (до 50 м).'});
+ const field='tourVisits.'+point;
+ await User.updateOne({_id:req.userId,[field]:{$exists:false}},{$set:{[field]:new Date()}},{runValidators:true});
  const updated=await touristUserProgress(req.userId);if(!updated)return res.status(401).json({error:'Требуется вход'});
  res.set('Cache-Control','no-store').json(updated);
-}));
+}
+app.post('/api/tour-progress/visit',auth,tourProgressLimit,route(collectTouristPlace));
+app.post('/api/tour-progress/:id/visit',auth,tourProgressLimit,route(collectTouristPlace));
 
 const touristRouteCache=new Map(),touristRoutePending=new Map(),touristRouteFailures=new Map();
 const touristGeometrySchema=new mongoose.Schema({_id:String,result:mongoose.Schema.Types.Mixed,expiresAt:Date},{versionKey:false});
