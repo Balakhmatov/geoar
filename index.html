@@ -1363,7 +1363,7 @@ function chooseMapPins(candidates,obstacles,zoom){
  }
  return visible;
 }
-const PLACE_LABEL_MIN_ZOOM=16;
+const PLACE_LABEL_MIN_ZOOM=14;
 function mapLabelOverlaps(a,b,gap=2){return a.left<b.right+gap&&a.right>b.left-gap&&a.top<b.bottom+gap&&a.bottom>b.top-gap;}
 function ensurePlaceName(m){
  let label=m.el.querySelector('.placeName');
