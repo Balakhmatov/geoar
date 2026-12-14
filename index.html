@@ -454,7 +454,8 @@ body.publicAR #status{left:50%;right:auto;transform:translateX(-50%);max-width:c
 #mapHome .placeSocialFx svg{position:absolute;overflow:visible;pointer-events:none}
 #mapHome .placeFxBack,#mapHome .placeFxFront{position:absolute;inset:0;pointer-events:none;overflow:visible}
 #mapHome .placeFxBack{z-index:0}
-#mapHome .categoryPinArt,#mapHome .pinPhoto{position:relative;z-index:1}
+#mapHome .categoryPinArt{position:relative;z-index:1}
+#mapHome .pinPhoto{z-index:1}
 #mapHome .placeFxFront{z-index:3}
 #mapHome .placeFxDisc{position:absolute;left:50%;top:40.8%;width:112%;height:auto;aspect-ratio:1;transform:translate(-50%,-50%);overflow:visible}
 #mapHome .photoPin .placeFxDisc{top:50%;width:110%}
@@ -1859,7 +1860,7 @@ function fxStar(x,y,r){return '<path class="placeFxSpark" d="M'+x+' '+(y-r)+' Q'
 function updatePlaceFx(m,zoom){
  const o=m.o,existing=m.el.querySelector('.placeSocialFx');
  const demo=!!adminToken&&placeFxPreview?.id===o.id;
- if(!isCommunity(o)||(!demo&&(mapLayer==='routes'||zoom<13.7||m.el.hidden))){
+ if(!isCommunity(o)||m.el.hidden||(!demo&&(mapLayer==='routes'||zoom<13.7))){
   existing?.remove();m.fxSignature='';return;
  }
  const data=demo?previewPlaceFx():actualPlaceFx(o);
@@ -1890,7 +1891,7 @@ async function refreshPlaceFx(){
   const res=await fetch('./api/place-activity',{cache:'no-store',signal:AbortSignal.timeout?AbortSignal.timeout(10000):undefined});
   if(res.ok){const rows=await res.json();if(Array.isArray(rows)){placeFxData.clear();for(const a of rows)if(typeof a.id==='string')placeFxData.set(a.id,a);}}
   if(myUser&&!myUser.guest){
-   try{const rows=await profileRequest('/api/place-activity/friends');if(epoch===placeFxFriendEpoch&&Array.isArray(rows)){placeFxFriends.clear();for(const row of rows)if(typeof row.id==='string'&&Array.isArray(row.friends))placeFxFriends.set(row.id,row.friends);}}catch{}
+   try{const rows=await profileRequest('/api/place-activity/friends');if(epoch===placeFxFriendEpoch&&Array.isArray(rows)){placeFxFriends.clear();for(const row of rows)if(typeof row.id==='string'&&Array.isArray(row.friends))placeFxFriends.set(row.id,row.friends);}}catch{if(epoch===placeFxFriendEpoch)placeFxFriends.clear();}
   }
  }catch{}finally{placeFxBusy=false;scheduleMapLayout();if(communityObject)renderPlaceAchievement();}
 }
@@ -1940,6 +1941,7 @@ function layoutMapObjects(){
  }
  if(meMarker){const q=meMarker.getLngLat(),p=cityMap.project(q);if(inView(p))obstacles.push({x:p.x,y:p.y,r:28});}
  const visible=chooseMapPins(candidates,obstacles,zoom);
+ if(adminToken&&placeFxPreview&&candidates.some(p=>p.id===placeFxPreview.id))visible.add(placeFxPreview.id);
  for(const m of worldMarkers)if(m.o.kind!=='people'){m.el.hidden=!visible.has(m.o.id);updatePlaceFx(m,zoom);}
  layoutPlaceNames(zoom,visible,canvas);
 }
