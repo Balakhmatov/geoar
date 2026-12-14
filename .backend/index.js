@@ -542,6 +542,34 @@ app.get('/api/tourist-routes/:id/:mode',route(async(req,res)=>{
  try{const result=await pending;res.set('Cache-Control','public, max-age=300');res.json(result);}catch(e){console.warn('Tourist routing:',e.message);res.status(503).json({error:'Маршрут временно недоступен'});}
 }));
 
+
+/* The user-specific first leg is calculated on demand; never put it in the shared route cache. */
+let touristApproachActive=0;
+const touristApproachLimit=rateLimit({windowMs:60000,limit:8,standardHeaders:true,legacyHeaders:false});
+app.post('/api/tourist-routes/:id/:mode/approach',touristApproachLimit,route(async(req,res)=>{
+ res.set('Cache-Control','no-store');
+ const ids=Object.prototype.hasOwnProperty.call(TOURIST_ROUTE_IDS,req.params.id)?TOURIST_ROUTE_IDS[req.params.id]:null,mode=req.params.mode;
+ if(!ids||!['walk','car'].includes(mode))return res.status(404).json({error:'Маршрут не найден'});
+ const origin=req.body?.origin;
+ if(!Array.isArray(origin)||origin.length!==2||!origin.every(Number.isFinite)||Math.abs(origin[0])>180||Math.abs(origin[1])>85)return res.status(400).json({error:'Неверная геопозиция'});
+ const first=await WorldObject.findOne({_id:ids[0],enabled:true,demo:{$ne:true}}).select('lat lon').lean();
+ if(!first)return res.status(409).json({error:'Первая точка недоступна'});
+ let target=[first.lon,first.lat];
+ if(touristMeters(origin,target)>100000)return res.status(422).json({error:'Стартовый участок доступен в пределах 100 км от первой точки'});
+ if(mode==='car'){
+  const lots=await CityPoi.find({subtype:'parking',lat:{$gte:CITY_BBOX[0],$lte:CITY_BBOX[2]},lon:{$gte:CITY_BBOX[1],$lte:CITY_BBOX[3]}}).select('title lat lon').lean();
+  const parking=nearestTouristParking(target,lots);
+  if(parking)target=parking.coords;
+ }
+ if(touristApproachActive>=3)return res.status(503).json({error:'Маршрутизатор занят'});
+ touristApproachActive++;
+ try{
+  const result=touristMeters(origin,target)<8?{geometry:null,distance:0}:await touristOsrm(mode,[origin,target]);
+  return res.json({...result,target});
+ }catch(e){return res.status(503).json({error:'Не удалось построить путь до первой точки'});}
+ finally{touristApproachActive--;}
+}));
+
 // Place communities: only activated non-demo city places, with deliberate public check-ins.
 async function findCommunity(id){
  if(!mongoose.isValidObjectId(id))return null;
