@@ -1345,7 +1345,7 @@ let mapMarkersReady=false;
 function worldOnMap(){return serverObjects;}
 function mapNotice(message){$('mapNotice').textContent=message;$('mapNotice').hidden=!message;const retry=$('mapRetry');if(retry)retry.hidden=mapMarkersReady||!/недоступ|не загруз|не удалось загруз|долго загружается|ещё не сохранена/i.test(message);}
 function mapDefaultNotice(){if(mapLayer==='routes')return worldLoadState==='loading'?'Загрузка точек маршрутов…':worldLoadState==='error'?'Не удалось загрузить точки маршрутов.':'';if(mapLayer==='people'||mapLayer==='friends')return myUser?(mapLayer==='friends'?'Друзья · точность зависит от настроек каждого.':'Реальные пользователи · GPS по разрешению.'):'Войди в профиль, чтобы видеть людей на карте.';if(worldLoadState==='loading')return 'Загрузка объектов города…';if(worldLoadState==='error')return navigator.onLine===false?'Офлайн · каталог объектов ещё не сохранён.':'Сервер временно недоступен. Обнови страницу.';if(!serverObjects.length)return 'В базе пока нет объектов.';return (poiReady?'Места OSM: '+poiRows.length.toLocaleString('ru-RU'):'Места города · OpenStreetMap')+' · GEO AR: '+serverObjects.filter(o=>!o.demo).length;}
-function layerMatches(o){if(routeDisplayed()&&o.kind!=='people'&&routeIndex(o)>=0)return true;if(mapLayer==='routes')return !routeCatalogOpen&&o.kind!=='people'&&routeIndex(o)>=0;return mapLayer==='all'||mapLayer===o.kind||mapLayer===o.type||(mapLayer==='friends'&&o.kind==='people'&&o.friend);}
+function layerMatches(o){if(routeDisplayed()&&o.kind!=='people'&&routeIndex(o)>=0)return true;if(mapLayer==='routes')return false;return mapLayer==='all'||mapLayer===o.kind||mapLayer===o.type||(mapLayer==='friends'&&o.kind==='people'&&o.friend);}
 function renderPersonCard(o,now=Date.now()){
  const st=personState(o,now);
  $('mapCardText').textContent=(o.friend?'Друг · ':'Публичный профиль · ')+(o.bio||'Участник GEO AR');
@@ -1761,7 +1761,7 @@ function applyTourProgress(data){
 }
 async function loadTourProgress(){
  const owner=myUser?.id||'';
- if(owner!==tourProgressOwner){const previousOwner=tourProgressOwner;tourProgressOwner=owner;if(previousOwner){routeShown=false;selectedRoute=null;resetRouteGeometry();}if(owner){if(selectedRoute)saveRouteDisplay();else restoreRouteDisplay();}tourProgress={};tourProgressLoaded=false;tourProgressLoading=false;tourActionBusy=false;tourProgressMessage='';tourProgressEpoch++;clearTourCandidate();renderTourVisitCard();scheduleMapLayout();}
+ if(owner!==tourProgressOwner){const previousOwner=tourProgressOwner;tourProgressOwner=owner;if(previousOwner){routeShown=false;selectedRoute=null;routeFitPending=false;resetRouteGeometry();routeOriginRefreshAt=0;if(mapLayer==='routes'){routeCatalogOpen=false;mapLayer='all';}}if(owner){if(selectedRoute)saveRouteDisplay();else restoreRouteDisplay();}tourProgress={};tourProgressLoaded=false;tourProgressLoading=false;tourActionBusy=false;tourProgressMessage='';tourProgressEpoch++;clearTourCandidate();renderTourVisitCard();renderTouristLine();renderRoutePanel();scheduleMapLayout();}
  if(!owner||tourProgressLoading||tourActionBusy)return;
  tourProgressLoading=true;const epoch=++tourProgressEpoch;
  try{const data=await profileRequest('/api/tour-progress');if(epoch!==tourProgressEpoch||myUser?.id!==owner)return;tourProgressMessage='';applyTourProgress(data);}
