@@ -98,6 +98,7 @@ const objectSchema=new mongoose.Schema({
  visibilityRadius:{type:Number,default:300},
  interactionRadius:{type:Number,default:25},
  mapIcon:String,
+ mapCategory:{type:String,enum:["","restaurant","bar","coffee","bakery","fastfood","shop","clothes","souvenir","beauty","hair","nails","spa","pharmacy","medical","fitness","event","culture","hotel","bonus","park","transport","history","other"]},
  osmRef:String,
  priority:{type:Number,min:1,max:100},
  minZoom:{type:Number,min:3,max:20},
@@ -481,7 +482,7 @@ async function findCommunity(id){
 }
 app.get('/api/communities/mine',auth,registeredOnly,route(async(req,res)=>{
  const rows=await CommunityMember.find({userId:req.userId,following:true}).sort({updatedAt:-1}).limit(300).select('placeId').lean();
- const places=await WorldObject.find({_id:{$in:rows.map(r=>r.placeId)},...communityFilter()}).select('title type mapIcon photo lat lon').lean();
+ const places=await WorldObject.find({_id:{$in:rows.map(r=>r.placeId)},...communityFilter()}).select('title type mapIcon mapCategory photo lat lon').lean();
  res.set('Cache-Control','no-store').json(places);
 }));
 app.get('/api/communities/:id',auth,route(async(req,res)=>{
@@ -598,7 +599,7 @@ app.get('/api/assets/:name',(req,res,next)=>{
 });
 function defaultMapRank(type,demo=false){
  if(demo)return {priority:20,minZoom:15};
- return ({history:{priority:55,minZoom:14},tourism:{priority:60,minZoom:14},business:{priority:40,minZoom:15},bonus:{priority:55,minZoom:14.5},event:{priority:65,minZoom:14},ai_character:{priority:50,minZoom:14.5}})[type]||{priority:40,minZoom:15};
+ return ({history:{priority:55,minZoom:14},tourism:{priority:60,minZoom:14},business:{priority:40,minZoom:12.5},bonus:{priority:55,minZoom:14.5},event:{priority:65,minZoom:14},ai_character:{priority:50,minZoom:14.5}})[type]||{priority:40,minZoom:15};
 }
 function validateWorld(body){
  const fail=msg=>{throw Object.assign(Error(msg),{status:400});};
@@ -625,7 +626,7 @@ function validateWorld(body){
  return {...osmLink,...rank,...(photoUrl===undefined?{}:{photo:{url:photoUrl,thumbUrl:photoUrl,creditUrl:''}}),type,title:str(body.title,100,'название',true),description:str(body.description,3000,'описание'),sourceUrl,
  lat:num(body.lat,-85,85,'широта'),lon:num(body.lon,-180,180,'долгота'),height:num(body.height,-20,100,'высота'),
  visibilityRadius:num(body.visibilityRadius,10,1000,'радиус видимости'),interactionRadius:num(body.interactionRadius,1,1000,'радиус действия'),
- mapIcon:str(body.mapIcon,16,'иконка'),ar:{mode,assetUrl,scale:num(body.ar?.scale,.1,10,'масштаб')},
+ mapIcon:str(body.mapIcon,16,'иконка'),...(body.mapCategory===undefined?{}:{mapCategory:en(body.mapCategory,["","restaurant","bar","coffee","bakery","fastfood","shop","clothes","souvenir","beauty","hair","nails","spa","pharmacy","medical","fitness","event","culture","hotel","bonus","park","transport","history","other"],'иконка на карте')}),ar:{mode,assetUrl,scale:num(body.ar?.scale,.1,10,'масштаб')},
  reward:{type:rewardType,amount:rewardType==='none'?0:amount},enabled:body.enabled,demo:body.demo};
 }
 app.get('/api/admin/objects',route(async(req,res)=>{
@@ -1337,7 +1338,7 @@ async function seedCityCatalog(){
    type:'business',title:'ZAVOD-бар',description:'Гастрономический бар и купеческая лавка. Великий Новгород, ул. Германа, 2. Русская кухня и блюда из печи.',
    sourceUrl:'https://zavod-group.ru/zavod-novgorod/',osmRef:zavodRef,
    lat:58.52701,lon:31.25969,height:6,visibilityRadius:150,interactionRadius:50,
-   priority:75,minZoom:13.5,mapIcon:'🍴',demo:false,enabled:true,
+   priority:75,minZoom:12.5,mapIcon:'🍴',mapCategory:'bar',demo:false,enabled:true,
    ar:{mode:'bubble',scale:0.65},reward:{type:'none',amount:0},createdAt:now,updatedAt:now
   }},{upsert:true,timestamps:false,runValidators:true});
  }else if(!zavodExisting.osmRef){
