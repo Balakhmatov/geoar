@@ -100,7 +100,7 @@ const objectSchema=new mongoose.Schema({
  visibilityRadius:{type:Number,default:300},
  interactionRadius:{type:Number,default:25},
  mapIcon:String,
- mapCategory:{type:String,enum:["","restaurant","bar","coffee","bakery","fastfood","shop","clothes","souvenir","beauty","hair","nails","spa","pharmacy","medical","fitness","event","culture","hotel","bonus","park","transport","history","other"]},
+ mapCategory:{type:String,enum:["","restaurant","bar","coffee","bakery","fastfood","shop","clothes","souvenir","beauty","hair","nails","spa","pharmacy","medical","fitness","event","culture","nightclub","hotel","bonus","park","transport","history","other"]},
  osmRef:String,
  priority:{type:Number,min:1,max:100},
  minZoom:{type:Number,min:3,max:20},
@@ -565,9 +565,11 @@ function touristOsrm(mode,waypoints){
  });
  touristRoutingQueue=run.catch(()=>{});return run;
 }
+function touristRouteSubset(ids,value){if(value===undefined)return ids;if(typeof value!=='string'||!/^\d+(,\d+)*$/.test(value))return null;const idx=value.split(',').map(Number);if(idx.length>ids.length||idx.some((n,i)=>!Number.isInteger(n)||n<0||n>=ids.length||i>0&&n<=idx[i-1]))return null;return idx.map(n=>ids[n]);}
 app.get('/api/tourist-routes/:id/:mode',route(async(req,res)=>{
- const ids=Object.prototype.hasOwnProperty.call(TOURIST_ROUTE_IDS,req.params.id)?TOURIST_ROUTE_IDS[req.params.id]:null,mode=req.params.mode;
- if(!ids||!['walk','car'].includes(mode))return res.status(404).json({error:'Маршрут не найден'});
+ const allIds=Object.prototype.hasOwnProperty.call(TOURIST_ROUTE_IDS,req.params.id)?TOURIST_ROUTE_IDS[req.params.id]:null,mode=req.params.mode;
+ if(!allIds||!['walk','car'].includes(mode))return res.status(404).json({error:'Маршрут не найден'});
+ const ids=touristRouteSubset(allIds,req.query.stops);if(!ids)return res.status(400).json({error:'Неверные точки маршрута'});
  const rows=await WorldObject.find({_id:{$in:ids},enabled:true,demo:{$ne:true}}).select('lat lon').lean();
  const stops=ids.map(id=>rows.find(o=>String(o._id)===id));
  if(stops.some(o=>!o))return res.status(409).json({error:'Не все точки доступны'});
@@ -810,7 +812,7 @@ app.get('/api/assets/:name',(req,res,next)=>{
 });
 function defaultMapRank(type,demo=false){
  if(demo)return {priority:20,minZoom:15};
- return ({history:{priority:55,minZoom:14},tourism:{priority:60,minZoom:14},business:{priority:40,minZoom:12.5},bonus:{priority:55,minZoom:14.5},event:{priority:65,minZoom:14},ai_character:{priority:50,minZoom:14.5}})[type]||{priority:40,minZoom:15};
+ return ({history:{priority:55,minZoom:14},tourism:{priority:60,minZoom:14},business:{priority:40,minZoom:12.6},bonus:{priority:55,minZoom:14.5},event:{priority:65,minZoom:14},ai_character:{priority:50,minZoom:14.5}})[type]||{priority:40,minZoom:15};
 }
 function validateSocialEventUntil(value){if(value===null||value==='')return null;const t=typeof value==='string'?Date.parse(value):NaN;if(!Number.isFinite(t)||t>Date.now()+30*86400000)throw Object.assign(Error('Событие: укажи дату не позднее 30 дней от текущей'),{status:400});return new Date(t);}
 function validateWorld(body){
@@ -838,7 +840,7 @@ function validateWorld(body){
  return {...osmLink,...rank,...(photoUrl===undefined?{}:{photo:{url:photoUrl,thumbUrl:photoUrl,creditUrl:''}}),type,title:str(body.title,100,'название',true),description:str(body.description,3000,'описание'),sourceUrl,
  lat:num(body.lat,-85,85,'широта'),lon:num(body.lon,-180,180,'долгота'),height:num(body.height,-20,100,'высота'),
  visibilityRadius:num(body.visibilityRadius,10,1000,'радиус видимости'),interactionRadius:num(body.interactionRadius,1,1000,'радиус действия'),
- ...(body.socialEventUntil===undefined?{}:{socialEventUntil:validateSocialEventUntil(body.socialEventUntil)}),mapIcon:str(body.mapIcon,16,'иконка'),...(body.mapCategory===undefined?{}:{mapCategory:en(body.mapCategory,["","restaurant","bar","coffee","bakery","fastfood","shop","clothes","souvenir","beauty","hair","nails","spa","pharmacy","medical","fitness","event","culture","hotel","bonus","park","transport","history","other"],'иконка на карте')}),ar:{mode,assetUrl,scale:num(body.ar?.scale,.1,10,'масштаб')},
+ ...(body.socialEventUntil===undefined?{}:{socialEventUntil:validateSocialEventUntil(body.socialEventUntil)}),mapIcon:str(body.mapIcon,16,'иконка'),...(body.mapCategory===undefined?{}:{mapCategory:en(body.mapCategory,["","restaurant","bar","coffee","bakery","fastfood","shop","clothes","souvenir","beauty","hair","nails","spa","pharmacy","medical","fitness","event","culture","nightclub","hotel","bonus","park","transport","history","other"],'иконка на карте')}),ar:{mode,assetUrl,scale:num(body.ar?.scale,.1,10,'масштаб')},
  reward:{type:rewardType,amount:rewardType==='none'?0:amount},enabled:body.enabled,demo:body.demo};
 }
 app.get('/api/admin/objects',route(async(req,res)=>{
@@ -1550,7 +1552,7 @@ async function seedCityCatalog(){
    type:'business',title:'ZAVOD-бар',description:'Гастрономический бар и купеческая лавка. Великий Новгород, ул. Германа, 2. Русская кухня и блюда из печи.',
    sourceUrl:'https://zavod-group.ru/zavod-novgorod/',osmRef:zavodRef,
    lat:58.52701,lon:31.25969,height:6,visibilityRadius:150,interactionRadius:50,
-   priority:75,minZoom:12.5,mapIcon:'🍴',mapCategory:'bar',demo:false,enabled:true,
+   priority:75,minZoom:12.6,mapIcon:'🍴',mapCategory:'bar',demo:false,enabled:true,
    ar:{mode:'bubble',scale:0.65},reward:{type:'none',amount:0},createdAt:now,updatedAt:now
   }},{upsert:true,timestamps:false,runValidators:true});
  }else if(!zavodExisting.osmRef){
@@ -1575,7 +1577,7 @@ async function seedCityCatalog(){
    type:'business',title:'Черчилль',description:'Гастробар. Великий Новгород, Большая Московская улица, 55.',
    sourceUrl:'https://yandex.ru/maps/org/cherchill/62192052222/',osmRef:churchillPoi?._id||'',
    lat:churchillLat,lon:churchillLon,height:2,visibilityRadius:150,interactionRadius:50,
-   priority:75,minZoom:12.5,mapIcon:'🍸',mapCategory:'bar',demo:false,enabled:true,
+   priority:75,minZoom:12.6,mapIcon:'🍸',mapCategory:'bar',demo:false,enabled:true,
    ar:{mode:'bubble',scale:.65},reward:{type:'none',amount:0},createdAt:now,updatedAt:now
   }},{upsert:true,timestamps:false,runValidators:true});
  }else if(churchillPoi&&!churchillExisting.osmRef){
@@ -1588,7 +1590,7 @@ async function seedCityCatalog(){
   {id:'690000000000000000000003',title:'ХочуТорт',description:'Кафе-кондитерская. Великий Новгород, Чудинцева улица, 1/1.',lat:58.522269,lon:31.268144,match:/^(?:хочу\s*торт|khochu\s*tort|hochu\s*tort)$/i,category:'coffee',icon:'☕',sourceUrl:'https://htort.ru/'},
   {id:'690000000000000000000004',title:'Чародейка-бар',description:'Ресторан-бар. Великий Новгород, улица Мерецкова-Волосова, 1/1.',lat:58.5217,lon:31.2687,match:/^(?:чародейка|charodeyka|charodeika)(?:[\s-]+(?:бар|bar))?$/i,category:'bar',icon:'🍸',sourceUrl:'https://zavod-group.ru/charodeyka/'},
   {id:'690000000000000000000005',title:'Фрегат Флагман',description:'Ресторанный комплекс на Волхове. Великий Новгород, набережная Александра Невского, 22/1.',lat:58.521163,lon:31.283839,match:/^(?:фрегат[\s«»"'-]*(?:флагман)?|fregat[\s-]*flagman)$/i,category:'restaurant',icon:'🍴',sourceUrl:'https://novgorod.travel/restaurants/restorannyy-kompleks-na-volkhove-fregat-flagman/'},
-  {id:'690000000000000000000006',title:'MAX',description:'Ночной клуб. Великий Новгород, улица Германа, 23.',lat:58.532434,lon:31.259656,match:/^(?:(?:night\s*club|ночной\s*клуб|клуб)[\s-]*)?(?:max|макс)(?:[\s-]+(?:club|клуб))?$/i,category:'event',icon:'🎵',sourceUrl:'https://yandex.com/maps/org/max/202438069529/'}
+  {id:'690000000000000000000006',title:'MAX · ночной клуб',description:'Ночной клуб. Великий Новгород, улица Германа, 23.',lat:58.532434,lon:31.259656,match:/^(?:(?:night\s*club|ночной\s*клуб|клуб)[\s-]*)?(?:max|макс)(?:[\s-]+(?:club|клуб))?$/i,category:'nightclub',icon:'🎵',sourceUrl:'https://yandex.com/maps/org/max/202438069529/'}
  ];
  for(const v of localVenues){
   const id=new mongoose.Types.ObjectId(v.id),bounds={lat:{$gte:v.lat-.002,$lte:v.lat+.002},lon:{$gte:v.lon-.004,$lte:v.lon+.004}};
@@ -1600,7 +1602,7 @@ async function seedCityCatalog(){
    await WorldObject.updateOne({_id:id},{$setOnInsert:{
     type:'business',title:v.title,description:v.description,sourceUrl:v.sourceUrl,osmRef:poi?._id||'',
     lat:poi?.lat??v.lat,lon:poi?.lon??v.lon,height:2,visibilityRadius:150,interactionRadius:50,
-    priority:75,minZoom:12.5,mapIcon:v.icon,mapCategory:v.category,demo:false,enabled:true,
+    priority:75,minZoom:12.6,mapIcon:v.icon,mapCategory:v.category,demo:false,enabled:true,
     ar:{mode:'bubble',scale:.65},reward:{type:'none',amount:0},createdAt:now,updatedAt:now
    }},{upsert:true,timestamps:false,runValidators:true});
   }else if(poi&&!existing.osmRef){
@@ -1608,6 +1610,9 @@ async function seedCityCatalog(){
   }
  }
 
+ // Standardize business display threshold and repair the old MAX category without touching landmark zooms.
+ await WorldObject.updateMany({type:'business',demo:{$ne:true},minZoom:{$ne:12.6}},{$set:{minZoom:12.6}},{timestamps:false});
+ await WorldObject.updateMany({type:'business',$or:[{_id:new mongoose.Types.ObjectId('690000000000000000000006')},{title:/^(?:max|макс)$/i,lat:{$gte:58.5304,$lte:58.5345},lon:{$gte:31.2556,$lte:31.2637}}]},{$set:{title:'MAX · ночной клуб',mapCategory:'nightclub',mapIcon:'🎵'}},{timestamps:false});
  // Mark known legacy test records explicitly; don't alter other records or delete data.
  await WorldObject.updateMany({_id:{$in:[1,2,3,4,5,6].map(i=>new mongoose.Types.ObjectId('67000000000000000000000'+i))}},{$set:{demo:true}});
  // Retire old fictional history, tourism, AI and event placeholders, if present.
