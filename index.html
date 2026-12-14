@@ -451,15 +451,17 @@ body.publicAR #status{left:50%;right:auto;transform:translateX(-50%);max-width:c
 
 /* GEO AR social layer: flat vector effects, original venue art unchanged. */
 
-/* Static community ranks are different silhouettes, never thicker outlines. */
-.categoryPinArt .pinTier{display:none}
-.categoryPinArt .pinTier0{display:inline}
-#mapHome .worldMarker[data-achievement-tier="1"] .pinTier0,#mapHome .worldMarker[data-achievement-tier="2"] .pinTier0,#mapHome .worldMarker[data-achievement-tier="3"] .pinTier0{display:none}
-#mapHome .worldMarker[data-achievement-tier="1"] .pinTier1,#mapHome .worldMarker[data-achievement-tier="2"] .pinTier2,#mapHome .worldMarker[data-achievement-tier="3"] .pinTier3{display:inline}
-/* Historical photo markers retain their photographs; small static rank tabs. */
-#mapHome .photoPin[data-achievement-tier="1"] .pinRankTab,#mapHome .photoPin[data-achievement-tier="2"] .pinRankTab,#mapHome .photoPin[data-achievement-tier="3"] .pinRankTab{display:grid}
-#mapHome .pinRankTab{position:absolute;left:2px;top:-5px;width:16px;height:12px;display:none;place-items:center;background:#f83d42;color:white;border:1.5px solid white;border-radius:4px;z-index:3;pointer-events:none}
-#mapHome .pinRankTab svg{width:9px;height:9px}
+/* One rounded pin silhouette for all ranks. Small integrated pearl accents. */
+.categoryPinArt .pinRankPearls{display:none}
+#mapHome .worldMarker[data-achievement-tier="1"] .pinRankPearls,#mapHome .worldMarker[data-achievement-tier="2"] .pinRankPearls,#mapHome .worldMarker[data-achievement-tier="3"] .pinRankPearls{display:inline}
+.categoryPinArt .pinRankPearls .rankPearl2,.categoryPinArt .pinRankPearls .rankPearl3{display:none}
+#mapHome .worldMarker[data-achievement-tier="1"] .rankPearlBase{transform:translateX(15px) scaleX(.53)}
+#mapHome .worldMarker[data-achievement-tier="2"] .rankPearlBase{transform:translateX(6px) scaleX(.81)}
+#mapHome .worldMarker[data-achievement-tier="2"] .rankPearl1{transform:translateX(4.1px)}
+#mapHome .worldMarker[data-achievement-tier="2"] .rankPearl2{transform:translateX(4.1px)}
+#mapHome .worldMarker[data-achievement-tier="2"] .rankPearl2,#mapHome .worldMarker[data-achievement-tier="3"] .rankPearl2,#mapHome .worldMarker[data-achievement-tier="3"] .rankPearl3{display:inline}
+#mapHome .pinRankTab{position:absolute;left:2px;top:-5px;height:12px;padding:0 3px;display:flex;align-items:center;gap:2px;background:#ff353d;border:1.5px solid white;border-radius:10px;z-index:3;pointer-events:none}
+#mapHome .pinRankTab i{display:block;width:4px;height:4px;border-radius:50%;background:#fff}
 
 #mapHome .placeSocialFx{position:absolute;inset:0;pointer-events:none;overflow:visible}
 #mapHome .placeSocialFx svg{position:absolute;overflow:visible;pointer-events:none}
@@ -1304,14 +1306,7 @@ function mapIconCategory(o){
 function mapIconSvg(category,pin=true){
  const shape=(categoryIcons[category]||categoryIcons.other)[1];
  if(!pin)return '<svg class="categoryItemArt" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">'+shape+'</svg>';
- // All levels use the same tip, art scale and light face. Silhouette and facets distinguish ranks.
- const shells=[
- '<g class="pinTier pinTier0"><path d="M32 2C15 2 3 14 3 31c0 15 13 28 29 43 16-15 29-28 29-43C61 14 49 2 32 2z" fill="#ff353d"/><circle cx="32" cy="31" r="25.5" fill="#fff"/></g>',
- '<g class="pinTier pinTier1"><path d="M19 3H45Q61 3 61 19V39Q61 49 50 58L32 74 14 58Q3 49 3 39V19Q3 3 19 3Z" fill="#f83d42"/><path d="M20 8H44Q56 8 56 21V39Q56 50 44 54H20Q8 50 8 39V21Q8 8 20 8Z" fill="#fff"/><path d="M6 45Q8 53 17 61L32 74 23 57Q12 53 6 45Z" fill="#df2835" opacity=".8"/></g>',
- '<g class="pinTier pinTier2"><path d="M32 2 59 12Q62 14 62 19V37Q62 53 48 63L32 74 16 63Q2 53 2 37V19Q2 14 5 12Z" fill="#f83d42"/><path d="M32 2 5 12Q2 14 2 19V37Q2 53 16 63L32 74V57Q7 49 7 28V18Z" fill="#de303b"/><path d="M32 8 54 16Q57 17 57 21V35Q57 47 45 53L32 59 19 53Q7 47 7 35V21Q7 17 10 16Z" fill="#fff"/></g>',
- '<g class="pinTier pinTier3"><path d="M18 3H46L61 18V44L48 59 32 74 16 59 3 44V18Z" fill="#f83d42" stroke-linejoin="round"/><path d="M18 3H46L40 9H24L9 23 3 18Z" fill="#ff777a"/><path d="M61 18V44L48 59 32 74 38 55 54 40V23Z" fill="#cd2836"/><path d="M3 44 16 59 32 74 26 55 10 40Z" fill="#e22b38"/><path d="M21 8H43L56 21V41L43 54H21L8 41V21Z" fill="#fff"/></g>'
- ];
- return '<svg class="categoryPinArt" viewBox="0 0 64 76" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">'+shells.join('')+'<g transform="translate(9 8) scale(.72)">'+shape+'</g></svg>';
+ return '<svg class="categoryPinArt" viewBox="0 0 64 76" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M32 2C15 2 3 14 3 31c0 15 13 28 29 43 16-15 29-28 29-43C61 14 49 2 32 2z" fill="#ff353d"/><circle cx="32" cy="31" r="25.5" fill="#fff"/><g transform="translate(9 8) scale(.72)">'+shape+'</g><g class="pinRankPearls"><rect class="rankPearlBase" x="17" y="0" width="30" height="10" rx="5" fill="#ff353d"/><circle class="rankPearl1" cx="32" cy="4.8" r="2.8" fill="#fff"/><circle class="rankPearl2" cx="23.8" cy="4.8" r="2.8" fill="#fff"/><circle class="rankPearl3" cx="40.2" cy="4.8" r="2.8" fill="#fff"/></g></svg>';
 }
 function setCategoryPin(el,o){el.classList.remove('photoPin');el.classList.add('categoryPin');el.innerHTML=mapIconSvg(mapIconCategory(o));}
 
@@ -2056,7 +2051,7 @@ function updatePlaceFx(m,zoom){
  const rankTab=m.el.querySelector('.pinRankTab');
  if(m.el.classList.contains('photoPin')&&Number(tier)>0){
   if(!rankTab){const tab=document.createElement('span');tab.className='pinRankTab';tab.setAttribute('aria-hidden','true');m.el.append(tab);}
-  const tab=m.el.querySelector('.pinRankTab');if(tab.dataset.rank!==tier){tab.dataset.rank=tier;const shapes=['','<path d="M2 5 5 2l3 3-3 3z" fill="white"/>','<path d="M1 2 5 1l4 1v4L5 9 1 6z" fill="white"/>','<path d="M3 1h4l2 2v4L7 9H3L1 7V3z" fill="white"/>'];tab.innerHTML='<svg viewBox="0 0 10 10">'+shapes[Number(tier)]+'</svg>';}
+  const tab=m.el.querySelector('.pinRankTab');if(tab.dataset.rank!==tier){tab.dataset.rank=tier;tab.replaceChildren();for(let i=0;i<Number(tier);i++){const dot=document.createElement('i');tab.append(dot);}}
  }else rankTab?.remove();
  if(!eligible||m.el.hidden||(!demo&&(mapLayer==='routes'||zoom<13.7))){
   existing?.remove();m.fxSignature='';return;
