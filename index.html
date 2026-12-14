@@ -200,7 +200,9 @@
 #mapHome .mapQuickActions> *{pointer-events:auto}
 #mapHome .mapLocateGroup{display:flex;align-items:center;gap:8px;flex:none}
 #mapZoomValue{display:block;white-space:nowrap;font-size:11px;line-height:1;font-weight:650;font-variant-numeric:tabular-nums;background:#fffffff5;color:#46564e;border:1px solid #fff9;border-radius:10px;padding:8px 9px;box-shadow:0 2px 8px #20352c18;pointer-events:none}
-#mapHome .worldMarker .placeName{position:absolute;top:calc(100% + 5px);left:50%;transform:translateX(-50%);z-index:2;display:block;width:max-content;max-width:154px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:4px 7px;background:#fffffff5;color:#202632;border:1px solid #fff;border-radius:8px;font-size:11px;font-weight:700;line-height:1.2;box-shadow:0 2px 7px #20263220;pointer-events:none}
+#mapHome .worldMarker .placeName{position:absolute;top:calc(100% + 5px);left:50%;transform:translateX(-50%);z-index:2;display:block;width:max-content;max-width:154px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 1px;color:#2459c4;font-size:11px;font-weight:700;line-height:1.2;text-shadow:0 1px 2px #fff,0 -1px 2px #fff,1px 0 2px #fff,-1px 0 2px #fff;pointer-events:none;opacity:0;transition:opacity 280ms ease-in-out}
+#mapHome .worldMarker .placeName.is-visible{opacity:1}
+@media(prefers-reduced-motion:reduce){#mapHome .worldMarker .placeName{transition:none}}
 #mapHome .worldMarker.photoPin .placeName{top:calc(100% + 9px)}
 #mapHome .worldMarker.categoryPin.photoFallback .placeName{top:calc(72% + 5px)}
 #mapHome .inviteFloat{position:relative;max-width:100%}
@@ -1367,7 +1369,7 @@ const PLACE_LABEL_MIN_ZOOM=14;
 function mapLabelOverlaps(a,b,gap=2){return a.left<b.right+gap&&a.right>b.left-gap&&a.top<b.bottom+gap&&a.bottom>b.top-gap;}
 function ensurePlaceName(m){
  let label=m.el.querySelector('.placeName');
- if(!label){label=document.createElement('span');label.className='placeName';label.setAttribute('aria-hidden','true');label.textContent=m.o.title;label.hidden=true;m.el.append(label);}
+ if(!label){label=document.createElement('span');label.className='placeName';label.setAttribute('aria-hidden','true');label.textContent=m.o.title;m.el.append(label);}
  return label;
 }
 function layoutPlaceNames(zoom,visible,container){
@@ -1376,8 +1378,8 @@ function layoutPlaceNames(zoom,visible,container){
   if(m.o.kind==='people')continue;
   const label=ensurePlaceName(m);
   const show=zoom>=PLACE_LABEL_MIN_ZOOM&&visible.has(m.o.id);
-  label.hidden=!show;
   if(show)names.push({m,label});
+  else label.classList.remove('is-visible');
  }
  if(!names.length)return;
  // Measure only visible pins and labels, then resolve label collisions without hiding pins.
@@ -1395,7 +1397,8 @@ function layoutPlaceNames(zoom,visible,container){
  bounds.sort((a,b)=>b.m.o.priority-a.m.o.priority||String(a.m.o.id).localeCompare(String(b.m.o.id)));
  for(const {label,box} of bounds){
   const outside=box.left<area.left+3||box.right>area.right-3||box.top<area.top+3||box.bottom>area.bottom-3;
-  if(outside||occupied.some(r=>mapLabelOverlaps(box,r))){label.hidden=true;continue;}
+  if(outside||occupied.some(r=>mapLabelOverlaps(box,r))){label.classList.remove('is-visible');continue;}
+  label.classList.add('is-visible');
   occupied.push(box);
  }
 }
