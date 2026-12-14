@@ -1582,6 +1582,32 @@ async function seedCityCatalog(){
   await WorldObject.updateOne({_id:churchillExisting._id,$or:[{osmRef:{$exists:false}},{osmRef:''}]},{$set:{osmRef:churchillPoi._id}},{timestamps:false});
  }
 
+
+ // Activate the requested public venues; prefer imported OSM POI positions over address-level fallback coordinates.
+ const localVenues=[
+  {id:'690000000000000000000003',title:'ХочуТорт',description:'Кафе-кондитерская. Великий Новгород, Чудинцева улица, 1/1.',lat:58.522269,lon:31.268144,match:/^(?:хочу\s*торт|khochu\s*tort|hochu\s*tort)$/i,category:'coffee',icon:'☕',sourceUrl:'https://htort.ru/'},
+  {id:'690000000000000000000004',title:'Чародейка-бар',description:'Ресторан-бар. Великий Новгород, улица Мерецкова-Волосова, 1/1.',lat:58.5217,lon:31.2687,match:/^(?:чародейка|charodeyka|charodeika)(?:[\s-]+(?:бар|bar))?$/i,category:'bar',icon:'🍸',sourceUrl:'https://zavod-group.ru/charodeyka/'},
+  {id:'690000000000000000000005',title:'Фрегат Флагман',description:'Ресторанный комплекс на Волхове. Великий Новгород, набережная Александра Невского, 22/1.',lat:58.521163,lon:31.283839,match:/^(?:фрегат[\s«»"'-]*(?:флагман)?|fregat[\s-]*flagman)$/i,category:'restaurant',icon:'🍴',sourceUrl:'https://novgorod.travel/restaurants/restorannyy-kompleks-na-volkhove-fregat-flagman/'},
+  {id:'690000000000000000000006',title:'MAX',description:'Ночной клуб. Великий Новгород, улица Германа, 23.',lat:58.532434,lon:31.259656,match:/^(?:(?:night\s*club|ночной\s*клуб|клуб)[\s-]*)?(?:max|макс)(?:[\s-]+(?:club|клуб))?$/i,category:'event',icon:'🎵',sourceUrl:'https://yandex.com/maps/org/max/202438069529/'}
+ ];
+ for(const v of localVenues){
+  const id=new mongoose.Types.ObjectId(v.id),bounds={lat:{$gte:v.lat-.002,$lte:v.lat+.002},lon:{$gte:v.lon-.004,$lte:v.lon+.004}};
+  const candidates=await CityPoi.find({title:v.match,category:{$in:['food','leisure','service']},...bounds}).select('_id lat lon').lean();
+  const poi=candidates.sort((a,b)=>Math.hypot((a.lat-v.lat),(a.lon-v.lon)*.52)-Math.hypot((b.lat-v.lat),(b.lon-v.lon)*.52))[0];
+  const matches=[{_id:id},{type:'business',title:v.match,...bounds}];if(poi)matches.push({osmRef:poi._id});
+  const existing=await WorldObject.findOne({$or:matches}).select('_id osmRef').lean();
+  if(!existing){
+   await WorldObject.updateOne({_id:id},{$setOnInsert:{
+    type:'business',title:v.title,description:v.description,sourceUrl:v.sourceUrl,osmRef:poi?._id||'',
+    lat:poi?.lat??v.lat,lon:poi?.lon??v.lon,height:2,visibilityRadius:150,interactionRadius:50,
+    priority:75,minZoom:12.5,mapIcon:v.icon,mapCategory:v.category,demo:false,enabled:true,
+    ar:{mode:'bubble',scale:.65},reward:{type:'none',amount:0},createdAt:now,updatedAt:now
+   }},{upsert:true,timestamps:false,runValidators:true});
+  }else if(poi&&!existing.osmRef){
+   await WorldObject.updateOne({_id:existing._id,$or:[{osmRef:{$exists:false}},{osmRef:''}]},{$set:{osmRef:poi._id}},{timestamps:false});
+  }
+ }
+
  // Mark known legacy test records explicitly; don't alter other records or delete data.
  await WorldObject.updateMany({_id:{$in:[1,2,3,4,5,6].map(i=>new mongoose.Types.ObjectId('67000000000000000000000'+i))}},{$set:{demo:true}});
  // Retire old fictional history, tourism, AI and event placeholders, if present.
