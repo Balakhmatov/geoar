@@ -327,6 +327,48 @@ body.publicAR #status{left:50%;right:auto;transform:translateX(-50%);max-width:c
 #routePanel .routeActions a[aria-disabled=true]{opacity:.5;pointer-events:none}
 #routeHint{font-size:10px;color:#707887;margin-top:6px}
 #mapHome .routeNumber{position:absolute;top:-7px;right:-7px;width:20px;height:20px;display:grid;place-items:center;border:2px solid #fff;background:var(--route-color,#f83d42);color:#fff;border-radius:50%;font-size:11px;line-height:1;font-weight:850;z-index:4;box-shadow:0 2px 6px #20263230;pointer-events:none}
+
+/* Large editorial catalog, compact map controls. */
+#mapHome .mapTop.routeCatalogOpen{z-index:8}
+#mapHome #routePanel{background:#fff;border-radius:20px;box-shadow:0 6px 24px #20263224;padding:13px 15px;max-height:46dvh;overflow:auto;overscroll-behavior:contain}
+#mapHome #routePanel.catalog{position:fixed;inset:0;max-height:none;z-index:9;border-radius:0;box-shadow:none;padding:calc(14px + env(safe-area-inset-top)) 18px calc(24px + env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain}
+#routePanel .routeHead{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#202632;font-size:17px}
+#routePanel .routeHead b{flex:1;line-height:1.2}
+#mapHome #routeClose,#mapHome #routeCatalogBack{width:36px;height:36px;flex:none;border-radius:50%;background:#f4f5f7;font-size:23px;color:#202632}
+#mapHome #routePanel.catalog .routeHead{font-size:23px;max-width:560px;margin:0 auto}
+#mapHome #routePanel.catalog #routeCatalogBack{display:none}
+#routeCatalogIntro{max-width:560px;margin:0 auto}
+#routeCatalogIntro p{font-size:15px;margin:6px 0 16px;color:#637083}
+#mapHome #routeSightseeing{display:block;color:#2459c4;font-size:14px;padding:8px 0 16px;text-align:left}
+#routePanel .routeChoices{display:flex;flex-direction:column;gap:24px;padding:0;max-width:560px;margin:auto;overflow:visible}
+#mapHome .routeChoice{width:100%;border:0;border-radius:0;text-align:left;overflow:visible;background:#fff;padding:0;box-shadow:none}
+#mapHome .routeChoice[aria-pressed=true]{border:0;padding:0}
+#routePanel .routeThumb{height:clamp(170px,26dvh,250px);background:#f1f3f5;display:block;position:relative;overflow:hidden;border-radius:18px}
+#routePanel .routeThumb:after{display:none}
+#routePanel .routeThumb img{width:100%;height:100%;object-fit:cover;display:block}
+#routePanel .routeThumbFallback{display:grid;place-items:center;height:100%;color:#697383;font-size:13px}
+#routePanel .routeChoice strong{display:block;color:#202632;font-size:23px;line-height:1.15;padding:12px 0 5px;letter-spacing:-.4px}
+#routePanel .routeChoice small{display:block;color:#697383;font-size:14px;padding:0;line-height:1.4}
+#routePanel .routeCount{display:inline-flex;align-items:center;gap:7px;color:var(--route-color);font-size:14px;font-weight:750;margin-top:8px}
+#routePanel .routeCount:before{content:'';width:8px;height:8px;border-radius:50%;background:var(--route-color)}
+#routePanel .routeModes{display:flex;gap:4px;border:1px solid #e9ebee;border-radius:13px;padding:3px;margin-top:10px}
+#mapHome .routeModes button{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:10px 4px;border-radius:10px;color:#526174;font-size:14px;white-space:nowrap}
+#routePanel .routeModes svg{width:20px;height:20px;flex:none}
+#mapHome .routeModes button[aria-pressed=true]{background:#f83d42;color:white}
+#routePanel .routeMeta{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:9px}
+#routeSummary{color:#5d6777;font-size:13px;font-weight:650;margin:0}
+#mapHome #routeToggleStops{padding:6px 0;color:#2459c4;font-size:14px}
+#routePanel .routeStops{display:flex;flex-direction:column;overflow:visible;gap:0;padding:6px 0}
+#mapHome .routeStop{flex:none;width:100%;max-width:none;display:flex;align-items:center;gap:10px;padding:9px 0;border:0;border-bottom:1px solid #edf0f3;border-radius:0;text-align:left;color:#202632;font-size:14px}
+#routePanel .routeStop span:last-child{white-space:normal;overflow:visible}
+#routePanel .routeStopNo{width:23px;height:23px;font-size:12px}
+#routePanel .routeStopPhoto{width:48px;height:48px;border-radius:10px;object-fit:cover;flex:none}
+#routePanel .routeStopName{flex:1;line-height:1.3}
+#routeHint{font-size:12px;line-height:1.35;color:#697383;margin-top:6px}
+#routeAttribution{font-size:10px;color:#697383;margin-top:5px}
+#routeAttribution a{color:inherit}
+#mapHome .routeParkingMark{width:29px;height:29px;border:2px solid #fff;background:#2459c4;border-radius:9px;display:grid;place-items:center;color:#fff;font-size:18px;font-weight:850;box-shadow:0 2px 6px #20263245;cursor:pointer}
+
 #mapHome #communityPage{background:white;color:#202632}
 #mapHome #communityPage .communityBlock{background:transparent;border:0;border-bottom:1px solid #eceef1;border-radius:0;padding:16px 0;margin-top:0}
 #mapHome #communityPage .communityTop{color:#202632}
@@ -424,7 +466,7 @@ body.publicAR #status{left:50%;right:auto;transform:translateX(-50%);max-width:c
 <label for="adCover">Фото места (отдельно от AR)</label><input id="adCover" type="file" accept="image/png,image/jpeg,image/webp"><img id="adCoverPreview" hidden alt="Фото места" style="width:100%;max-height:130px;object-fit:contain;border-radius:12px"><div class="adminActions"><button id="adRemoveCover" type="button">Убрать фотографию</button></div><div id="adRefPackageBlock" hidden><div class="adminActions"><button id="adCalibration" type="button">Калибровка и тест камеры</button></div><label for="adRefPackage">Фото-эталоны AR · общий пакет</label><p id="adRefPackageStatus" style="font-size:12px;margin:6px 0;color:#51665a">Загрузи заранее размеченный JSON-пакет.</p><input id="adRefPackage" type="file" accept=".json,application/json"></div><label for="adSource">Источник (https://)</label><input id="adSource" type="url" maxlength="500" placeholder="https://…">
 <label><input id="adEnabled" type="checkbox" checked> Показывать на карте</label><label><input id="adDemo" type="checkbox"> Тестовый объект</label>
 <div class="adminActions"><button type="button" id="adBack">К списку</button><button type="submit" class="primary" id="adSave">Сохранить</button></div>
-</form><div id="adminMessage" role="status"></div></div><div class="mapTop"><div class="mapHeader"><div class="brandCluster"><button id="geoMascot" type="button" aria-label="Поздороваться с маскотом GEO AR"><svg viewBox="0 0 180 180" aria-hidden="true"><g class="mascotBody"><path d="M42 76 C39 63 41 43 52 42 C61 40 73 53 78 58 C86 56 94 56 102 58 C109 49 121 39 128 42 C139 44 138 63 135 76 C145 86 151 98 148 111 C144 131 123 141 90 141 C57 141 36 131 32 111 C29 98 33 86 42 76 Z" fill="#fffdfb"/><g class="mascotCheeks" fill="#ffafb8"><ellipse cx="56" cy="107" rx="6.8" ry="5.4"/><ellipse cx="124" cy="107" rx="6.8" ry="5.4"/></g><g class="mascotLook"><g class="mascotBlink" fill="#29272c"><ellipse cx="69" cy="96" rx="5.4" ry="5.9"/><ellipse cx="111" cy="96" rx="5.4" ry="5.9"/></g></g><g fill="#29272c" class="mascotNose"><path d="M84.6 103 C84.6 99.3 95.4 99.3 95.4 103 C95.4 106 92.4 109 90 109 C87.6 109 84.6 106 84.6 103Z"/></g><path class="mascotSmile" d="M83 103 Q90 115 97 103" fill="none" stroke="#29272c" stroke-width="3.5" stroke-linecap="round"/></g></svg></button><div><div class="mapBrand">GEO<b>AR.</b></div><div class="mapSub">Великий Новгород · прототип</div></div></div><div class="headerActions"><button id="profileOpen" class="profileAvatar" aria-label="Мой профиль">Я</button><button id="mapSettings" class="squareBtn" hidden aria-label="Настройки AR и эталоны"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5" fill="#e7eee8"/><circle cx="15" cy="17" r="2.5" fill="#e7eee8"/></svg></button></div></div><div id="browserHint" hidden><span>Если карта, камера или геопозиция не работают в ВК, открой GEO AR через меню ⋯ во внешнем браузере.</span><div><button id="browserCopy" type="button">Скопировать ссылку</button><button id="browserDismiss" type="button">Закрыть</button></div></div><div class="mapFilters" aria-label="Слои карты"><button class="chip" data-layer="all" aria-pressed="true">Все</button><button class="chip" data-layer="people" aria-pressed="false">Люди</button><button class="chip" data-layer="friends" aria-pressed="false">Друзья</button><button class="chip" data-layer="places" aria-pressed="false">Места</button><button class="chip" data-layer="bonus" aria-pressed="false">Бонусы</button><button class="chip" data-layer="history" aria-pressed="false">История</button><button class="chip" data-layer="tourism" aria-pressed="false">Туризм</button><button class="chip routeFilter" data-layer="routes" aria-pressed="false">Маршруты</button><button class="chip" data-layer="business" aria-pressed="false">Заведения</button><button class="chip" data-layer="transport" aria-pressed="false">Транспорт</button><button class="chip" data-layer="event" aria-pressed="false">События</button><button class="chip" data-layer="ai" aria-pressed="false">Персонажи</button></div><div id="routePanel" hidden><div class="routeHead"><b>Маршруты по Новгороду</b><button id="routeClose" type="button" aria-label="Закрыть маршруты">×</button></div><div id="routeChoices" class="routeChoices"></div><div id="routeDetail" hidden><div id="routeSummary"></div><div id="routeModes" class="routeModes" aria-label="Способ передвижения"><button type="button" data-route-mode="walk" aria-pressed="true">Пешком</button><button type="button" data-route-mode="transit" aria-pressed="false">Автобус</button><button type="button" data-route-mode="car" aria-pressed="false">На машине</button></div><div id="routeStops" class="routeStops" aria-label="Точки маршрута"></div><div class="routeActions"><button id="routePlace" type="button">О месте</button><a id="routeNavigate" target="_blank" rel="noopener noreferrer">Как добраться ↗</a><a id="routeParking" target="_blank" rel="noopener noreferrer" hidden>Парковки ↗</a></div><div id="routeHint">Пунктир — схема точек, не путь по дорогам.</div></div></div></div><div class="mapBottom"><div class="mapQuickActions"><div class="inviteFloat"><button id="inviteFriends" type="button" aria-label="Залетай! Пригласить друзей в GEO AR"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 9 15M22 2l-7 20-6-7-7-6 20-7Z"/></svg><span>Залетай!</span></button><span id="inviteFeedback" role="status" hidden></span></div><div class="mapLocateGroup"><span id="mapZoomValue" aria-label="Текущий масштаб карты" hidden></span><button class="squareBtn locateBtn" id="locateMe" aria-label="Моё местоположение"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></button></div></div><div id="offlineBadge" hidden role="status"></div><div id="mapNotice" role="status">Загружаем карту…</div><button id="mapRetry" hidden type="button" aria-label="Повторить загрузку карты">↻ Повторить загрузку карты</button><article id="mapCard" hidden><button class="cardClose" id="closeMapCard" aria-label="Закрыть">×</button><img id="mapCardPhoto" hidden alt=""><a id="mapCardCredit" hidden target="_blank" rel="noopener noreferrer">Фото · автор и лицензия</a><div class="tag" id="mapCardTag"></div><h2 id="mapCardTitle"></h2><p id="mapCardText"></p><div id="objectMeta" hidden></div><div id="poiDetails" hidden style="font-size:13px;line-height:1.55;color:#52675a;white-space:pre-line;margin-bottom:8px"></div><a id="poiWebsite" hidden target="_blank" rel="noopener noreferrer" style="display:block;color:#365f48;font-size:13px;margin:6px 0">Сайт заведения ↗</a><a id="objectSource" hidden target="_blank" rel="noopener noreferrer" style="display:block;color:#52675a;font-size:12px;margin:0 0 10px">Источник информации ↗</a><div id="presenceDetails" hidden><div><span>Активность</span><b id="presenceActivity"></b></div><div><span>Геопозиция</span><b id="presenceLocation"></b></div><div><span>Видимость</span><b id="presenceVisibility"></b></div></div><button id="mapFriendAction" class="cardAction" hidden>Добавить в друзья</button><button id="mapCommunity" class="cardAction" hidden>Сообщество</button><button id="mapCardAR" class="cardAction" hidden>Посмотреть в AR</button><button id="adminCardEdit" hidden>Редактировать объект</button></article><nav class="mapNav" aria-label="Режимы приложения"><button class="navBtn" id="mapResetView"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/></svg>Карта</button><button class="navBtn cameraBtn" id="mapOpenAR"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="15" rx="3"/><path d="m8 6 2-3h4l2 3"/><circle cx="12" cy="13" r="3.5"/></svg>AR-камера</button></nav></div></main><section id="setup" hidden><button id="setupMapBack" type="button">← Карта</button><h1>GEO AR<span style="color:#baff76">.</span> <small style="font-size:12px;color:#baff76">0.41</small></h1><p>Один цифровой объект в городе. Оставь координаты пустыми для теста: бабл закрепится в 150 метрах к северу от первой позиции.</p><p id="arObjectHint" hidden></p><label>Широта объекта</label><input id="lat" inputmode="decimal" placeholder="58.…"><label>Долгота объекта</label><input id="lon" inputmode="decimal" placeholder="31.…"><label>Высота относительно уровня камеры, м</label><input id="height" type="number" value="18" min="-20" max="100"><label>Радиус видимости, м</label><input id="radius" type="number" value="300" min="10" max="1000"><label>Виртуальная ширина бабла, м</label><input id="bubbleWidth" type="number" value="24" min="1" max="200" step="1"><label>Минимальная читаемая ширина на экране, px</label><input id="minBubblePx" type="number" value="136" min="100" max="240" step="4"><p style="font-size:12px;margin:6px 0">Размер и радиус независимы от фотографий. На расстоянии бабл уменьшается до читаемого минимума, а не до точки.</p><label>Эталонные фото здания (необязательно)</label><input id="photo" type="file" accept="image/*"><div id="refCount">Эталонов: 0 / 6</div><p id="refHint">Добавь фото, выдели фасад двумя нажатиями и поставь бабл третьим.</p><div id="refList"></div><canvas id="refPreview" hidden></canvas><div id="refActions" hidden><button id="saveRef" disabled>Сохранить эталон</button><button id="cancelRef">Отмена</button><button id="deleteRef" hidden>Удалить</button></div><button id="clearRefs" hidden>Удалить все эталоны</button><button id="publishRefs" hidden type="button">Опубликовать калибровку для всех</button><button id="start">Открыть камеру</button><p id="err" role="alert"></p></section>
+</form><div id="adminMessage" role="status"></div></div><div class="mapTop"><div class="mapHeader"><div class="brandCluster"><button id="geoMascot" type="button" aria-label="Поздороваться с маскотом GEO AR"><svg viewBox="0 0 180 180" aria-hidden="true"><g class="mascotBody"><path d="M42 76 C39 63 41 43 52 42 C61 40 73 53 78 58 C86 56 94 56 102 58 C109 49 121 39 128 42 C139 44 138 63 135 76 C145 86 151 98 148 111 C144 131 123 141 90 141 C57 141 36 131 32 111 C29 98 33 86 42 76 Z" fill="#fffdfb"/><g class="mascotCheeks" fill="#ffafb8"><ellipse cx="56" cy="107" rx="6.8" ry="5.4"/><ellipse cx="124" cy="107" rx="6.8" ry="5.4"/></g><g class="mascotLook"><g class="mascotBlink" fill="#29272c"><ellipse cx="69" cy="96" rx="5.4" ry="5.9"/><ellipse cx="111" cy="96" rx="5.4" ry="5.9"/></g></g><g fill="#29272c" class="mascotNose"><path d="M84.6 103 C84.6 99.3 95.4 99.3 95.4 103 C95.4 106 92.4 109 90 109 C87.6 109 84.6 106 84.6 103Z"/></g><path class="mascotSmile" d="M83 103 Q90 115 97 103" fill="none" stroke="#29272c" stroke-width="3.5" stroke-linecap="round"/></g></svg></button><div><div class="mapBrand">GEO<b>AR.</b></div><div class="mapSub">Великий Новгород · прототип</div></div></div><div class="headerActions"><button id="profileOpen" class="profileAvatar" aria-label="Мой профиль">Я</button><button id="mapSettings" class="squareBtn" hidden aria-label="Настройки AR и эталоны"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5" fill="#e7eee8"/><circle cx="15" cy="17" r="2.5" fill="#e7eee8"/></svg></button></div></div><div id="browserHint" hidden><span>Если карта, камера или геопозиция не работают в ВК, открой GEO AR через меню ⋯ во внешнем браузере.</span><div><button id="browserCopy" type="button">Скопировать ссылку</button><button id="browserDismiss" type="button">Закрыть</button></div></div><div class="mapFilters" aria-label="Слои карты"><button class="chip" data-layer="all" aria-pressed="true">Все</button><button class="chip" data-layer="people" aria-pressed="false">Люди</button><button class="chip" data-layer="friends" aria-pressed="false">Друзья</button><button class="chip" data-layer="places" aria-pressed="false">Места</button><button class="chip" data-layer="bonus" aria-pressed="false">Бонусы</button><button class="chip routeFilter" data-layer="routes" aria-pressed="false">Туризм</button><button class="chip" data-layer="history" aria-pressed="false">История</button><button class="chip" data-layer="business" aria-pressed="false">Заведения</button><button class="chip" data-layer="transport" aria-pressed="false">Транспорт</button><button class="chip" data-layer="event" aria-pressed="false">События</button><button class="chip" data-layer="ai" aria-pressed="false">Персонажи</button></div><div id="routePanel" hidden><div class="routeHead"><button id="routeCatalogBack" type="button" aria-label="Назад к маршрутам">‹</button><b id="routeHeaderTitle">Туристические маршруты</b><button id="routeClose" type="button" aria-label="Закрыть туризм">×</button></div><div id="routeCatalogIntro"><p>Открой Великий Новгород</p><button id="routeSightseeing" type="button">Все достопримечательности на карте →</button></div><div id="routeChoices" class="routeChoices"></div><div id="routeDetail" hidden><div id="routeModes" class="routeModes" aria-label="Способ передвижения"><button type="button" data-route-mode="walk" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="13" cy="4" r="2"/><path d="m8 21 3-7 4 3 2 4m-7-7 2-6 4 4 4 1M12 8 7 11 5 15"/></svg>Пешком</button><button type="button" data-route-mode="car" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 9 2-5h10l2 5M3 15v4m18-4v4"/><rect x="3" y="9" width="18" height="8" rx="3"/><path d="M7 13h1m8 0h1"/></svg>На машине</button></div><div class="routeMeta"><span id="routeSummary"></span><button id="routeToggleStops" type="button" aria-expanded="false">Точки ▾</button></div><div id="routeStops" class="routeStops" aria-label="Точки маршрута" hidden></div><div id="routeHint" role="status"></div><div id="routeAttribution" hidden>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> · OSRM · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">Исправить карту</a></div></div></div></div><div class="mapBottom"><div class="mapQuickActions"><div class="inviteFloat"><button id="inviteFriends" type="button" aria-label="Залетай! Пригласить друзей в GEO AR"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 9 15M22 2l-7 20-6-7-7-6 20-7Z"/></svg><span>Залетай!</span></button><span id="inviteFeedback" role="status" hidden></span></div><div class="mapLocateGroup"><span id="mapZoomValue" aria-label="Текущий масштаб карты" hidden></span><button class="squareBtn locateBtn" id="locateMe" aria-label="Моё местоположение"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></button></div></div><div id="offlineBadge" hidden role="status"></div><div id="mapNotice" role="status">Загружаем карту…</div><button id="mapRetry" hidden type="button" aria-label="Повторить загрузку карты">↻ Повторить загрузку карты</button><article id="mapCard" hidden><button class="cardClose" id="closeMapCard" aria-label="Закрыть">×</button><img id="mapCardPhoto" hidden alt=""><a id="mapCardCredit" hidden target="_blank" rel="noopener noreferrer">Фото · автор и лицензия</a><div class="tag" id="mapCardTag"></div><h2 id="mapCardTitle"></h2><p id="mapCardText"></p><div id="objectMeta" hidden></div><div id="poiDetails" hidden style="font-size:13px;line-height:1.55;color:#52675a;white-space:pre-line;margin-bottom:8px"></div><a id="poiWebsite" hidden target="_blank" rel="noopener noreferrer" style="display:block;color:#365f48;font-size:13px;margin:6px 0">Сайт заведения ↗</a><a id="objectSource" hidden target="_blank" rel="noopener noreferrer" style="display:block;color:#52675a;font-size:12px;margin:0 0 10px">Источник информации ↗</a><div id="presenceDetails" hidden><div><span>Активность</span><b id="presenceActivity"></b></div><div><span>Геопозиция</span><b id="presenceLocation"></b></div><div><span>Видимость</span><b id="presenceVisibility"></b></div></div><button id="mapFriendAction" class="cardAction" hidden>Добавить в друзья</button><button id="mapCommunity" class="cardAction" hidden>Сообщество</button><button id="mapCardAR" class="cardAction" hidden>Посмотреть в AR</button><button id="adminCardEdit" hidden>Редактировать объект</button></article><nav class="mapNav" aria-label="Режимы приложения"><button class="navBtn" id="mapResetView"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/></svg>Карта</button><button class="navBtn cameraBtn" id="mapOpenAR"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="15" rx="3"/><path d="m8 6 2-3h4l2 3"/><circle cx="12" cy="13" r="3.5"/></svg>AR-камера</button></nav></div></main><section id="setup" hidden><button id="setupMapBack" type="button">← Карта</button><h1>GEO AR<span style="color:#baff76">.</span> <small style="font-size:12px;color:#baff76">0.41</small></h1><p>Один цифровой объект в городе. Оставь координаты пустыми для теста: бабл закрепится в 150 метрах к северу от первой позиции.</p><p id="arObjectHint" hidden></p><label>Широта объекта</label><input id="lat" inputmode="decimal" placeholder="58.…"><label>Долгота объекта</label><input id="lon" inputmode="decimal" placeholder="31.…"><label>Высота относительно уровня камеры, м</label><input id="height" type="number" value="18" min="-20" max="100"><label>Радиус видимости, м</label><input id="radius" type="number" value="300" min="10" max="1000"><label>Виртуальная ширина бабла, м</label><input id="bubbleWidth" type="number" value="24" min="1" max="200" step="1"><label>Минимальная читаемая ширина на экране, px</label><input id="minBubblePx" type="number" value="136" min="100" max="240" step="4"><p style="font-size:12px;margin:6px 0">Размер и радиус независимы от фотографий. На расстоянии бабл уменьшается до читаемого минимума, а не до точки.</p><label>Эталонные фото здания (необязательно)</label><input id="photo" type="file" accept="image/*"><div id="refCount">Эталонов: 0 / 6</div><p id="refHint">Добавь фото, выдели фасад двумя нажатиями и поставь бабл третьим.</p><div id="refList"></div><canvas id="refPreview" hidden></canvas><div id="refActions" hidden><button id="saveRef" disabled>Сохранить эталон</button><button id="cancelRef">Отмена</button><button id="deleteRef" hidden>Удалить</button></div><button id="clearRefs" hidden>Удалить все эталоны</button><button id="publishRefs" hidden type="button">Опубликовать калибровку для всех</button><button id="start">Открыть камеру</button><p id="err" role="alert"></p></section>
 <section id="arPublicError" hidden><h2 style="margin:0">Камера недоступна</h2><p id="arPublicErrorText" role="alert"></p><button id="arErrorRetry" type="button">Попробовать снова</button><button id="arErrorBack" type="button">Вернуться на карту</button></section><section id="status" hidden></section><section id="controls" hidden><button id="cal">На север</button><button id="smooth" aria-pressed="true">Фильтр: ВКЛ</button><button id="visual" aria-pressed="false">Визуал: ВЫКЛ</button><button id="reset">К эталонам</button><button id="backMap">← Карта</button></section>
 <script>
 'use strict';
@@ -1138,7 +1180,7 @@ let mapMarkersReady=false;
 function worldOnMap(){return serverObjects;}
 function mapNotice(message){$('mapNotice').textContent=message;$('mapNotice').hidden=!message;const retry=$('mapRetry');if(retry)retry.hidden=mapMarkersReady||!/недоступ|не загруз|не удалось загруз|долго загружается|ещё не сохранена/i.test(message);}
 function mapDefaultNotice(){if(mapLayer==='routes')return worldLoadState==='loading'?'Загрузка точек маршрутов…':worldLoadState==='error'?'Не удалось загрузить точки маршрутов.':'';if(mapLayer==='people'||mapLayer==='friends')return myUser?(mapLayer==='friends'?'Друзья · точность зависит от настроек каждого.':'Реальные пользователи · GPS по разрешению.'):'Войди в профиль, чтобы видеть людей на карте.';if(worldLoadState==='loading')return 'Загрузка объектов города…';if(worldLoadState==='error')return navigator.onLine===false?'Офлайн · каталог объектов ещё не сохранён.':'Сервер временно недоступен. Обнови страницу.';if(!serverObjects.length)return 'В базе пока нет объектов.';return (poiReady?'Места OSM: '+poiRows.length.toLocaleString('ru-RU'):'Места города · OpenStreetMap')+' · GEO AR: '+serverObjects.filter(o=>!o.demo).length;}
-function layerMatches(o){if(mapLayer==='routes')return o.kind!=='people'&&routeIndex(o)>=0;return mapLayer==='all'||mapLayer===o.kind||mapLayer===o.type||(mapLayer==='friends'&&o.kind==='people'&&o.friend);}
+function layerMatches(o){if(mapLayer==='routes')return !routeCatalogOpen&&o.kind!=='people'&&routeIndex(o)>=0;return mapLayer==='all'||mapLayer===o.kind||mapLayer===o.type||(mapLayer==='friends'&&o.kind==='people'&&o.friend);}
 function renderPersonCard(o,now=Date.now()){
  const st=personState(o,now);
  $('mapCardText').textContent=(o.friend?'Друг · ':'Публичный профиль · ')+(o.bio||'Участник GEO AR');
@@ -1171,8 +1213,8 @@ function selectCityObject(o){if(o.kind==='people'){openSocialProfile(o);return;}
  const mode=o.mode==='hologram'?'Голограмма (2D)':o.mode==='model3d'?'3D: файл, в камере пока плашка':o.mode==='image'?'AR-изображение':'AR-плашка';
  $('objectMeta').textContent=mode+' · радиус '+o.radius+' м'+(reward?'\n'+reward:'');$('objectMeta').hidden=false;if(o.sourceUrl){$('objectSource').href=o.sourceUrl;$('objectSource').hidden=false;}
  }$('mapCommunity').hidden=!isCommunity(o);$('mapCardAR').hidden=!o.ar;$('adminCardEdit').hidden=!adminToken||o.kind==='people';$('adminCardEdit').textContent=o.kind==='poi'?'Активировать в GEO AR':'Редактировать объект';$('mapCard').hidden=false;for(const m of worldMarkers)m.el.setAttribute('aria-pressed',String(m.o.id===o.id));scheduleMapLayout();}
-function filterCity(layer){const entering=layer==='routes'&&mapLayer!=='routes';if(layer==='routes'&&!selectedRoute)selectedRoute=touristRoutes[0];mapLayer=layer;closeCityCard();for(const b of document.querySelectorAll('#mapHome [data-layer]'))b.setAttribute('aria-pressed',String(b.dataset.layer===layer));updatePresence();layoutMapObjects();updatePoiLayers();renderTouristLine();renderRoutePanel();if(cityMap){mapNotice(layer==='routes'?'':mapDefaultNotice());if(entering)fitTouristRoute();}}
-function destroyCityMap(){clearTimeout(restoreTimer);clearTimeout(poiRetryTimer);if(mapLayoutFrame!==null){cancelAnimationFrame(mapLayoutFrame);mapLayoutFrame=null;}stopMapTracking();clearInterval(realPeopleTimer);mapLeaving=true;clearTimeout(mapLoadTimer);for(const m of worldMarkers)clearTimeout(m.arrivalTimer);if(cityMap){cityMap.remove();cityMap=null;}worldMarkers=[];meMarker=null;}
+function filterCity(layer){if(layer!=='routes')routeCatalogOpen=false;mapLayer=layer;closeCityCard();for(const b of document.querySelectorAll('#mapHome [data-layer]'))b.setAttribute('aria-pressed',String(b.dataset.layer===layer||(b.dataset.layer==='routes'&&layer==='tourism')));updatePresence();layoutMapObjects();updatePoiLayers();renderTouristLine();renderRoutePanel();if(cityMap){mapNotice(mapDefaultNotice());if(layer==='routes'&&!routeCatalogOpen)requestTouristGeometry();}}
+function destroyCityMap(){routeRequestEpoch++;clearRouteParking();clearTimeout(restoreTimer);clearTimeout(poiRetryTimer);if(mapLayoutFrame!==null){cancelAnimationFrame(mapLayoutFrame);mapLayoutFrame=null;}stopMapTracking();clearInterval(realPeopleTimer);mapLeaving=true;clearTimeout(mapLoadTimer);for(const m of worldMarkers)clearTimeout(m.arrivalTimer);if(cityMap){cityMap.remove();cityMap=null;}worldMarkers=[];meMarker=null;}
 async function loadSharedReferences(o){
  if(!o?.arReferences?.length||references.length)return;
  const key=refScope,epoch=sharedRefEpoch,items=[];
@@ -1242,7 +1284,7 @@ $('inviteFriends').onclick=async()=>{
  }finally{inviteBusy=false;}
 };
 $('mapResetView').onclick=()=>{filterCity('all');if(cityMap)cityMap.flyTo({center:[31.276,58.520],zoom:13.6,pitch:0,bearing:0});};
-for(const b of document.querySelectorAll('#mapHome [data-layer]'))b.onclick=()=>filterCity(b.dataset.layer);
+for(const b of document.querySelectorAll('#mapHome [data-layer]'))b.onclick=()=>b.dataset.layer==='routes'?openTouristCatalog():filterCity(b.dataset.layer);
 const mapGps={watch:null,fix:null,trail:[],lastPublish:0,publishing:false,publishAgain:false,publishError:'',publishAt:null,follow:false,received:0,timer:null,speedGate:{count:0,t:0},enabled:false,generation:0};
 const GPS_PREF='geoar.locationEnabled',GPS_FIX='geoar.lastMapFix',GPS_FIX_TTL=30*60000;
 try{mapGps.enabled=localStorage.getItem(GPS_PREF)==='1';}catch{}
@@ -1421,74 +1463,113 @@ function chooseMapPins(candidates,obstacles,zoom){
 }
 
 const touristRoutes=[{"id":"heart","title":"Сердце Новгорода","desc":"Детинец, древние соборы и символы города","color":"#e73742","ids":["68000000000000000000000d","680000000000000000000001","680000000000000000000003","680000000000000000000002","680000000000000000000004"]},{"id":"trade","title":"Торговая сторона","desc":"От дворища до фресок древних храмов","color":"#2563eb","ids":["680000000000000000000006","680000000000000000000007","680000000000000000000008","68000000000000000000000a","680000000000000000000009"]},{"id":"evening","title":"Вечерний Новгород","desc":"Парк, Волхов и панорамы двух берегов","color":"#e77b13","ids":["680000000000000000000015","68000000000000000000000d","68000000000000000000000c","68000000000000000000000e","680000000000000000000017","680000000000000000000006"]},{"id":"origins","title":"К истокам Руси","desc":"Деревянное зодчество и монастыри у Ильменя","color":"#239a60","ids":["680000000000000000000010","680000000000000000000011","680000000000000000000014"]}];
-let selectedRoute=null,routeMode='walk',routeStopIndex=0;
+
+let selectedRoute=null,routeMode='walk',routeCatalogOpen=false,routeStopsOpen=false,routeResult=null,routeResultKey='',routeRequestKey='',routeRequestEpoch=0,routeError='',routeParkingMarkers=[];
+const routeCache=new Map();
 function routeObjects(r=selectedRoute){return r?r.ids.map(id=>serverObjects.find(o=>o.id===id&&!o.demo)||null):[];}
 function routeIndex(o){return selectedRoute?selectedRoute.ids.indexOf(o.id):-1;}
-function routeModeCode(mode){return {walk:'pd',transit:'mt',car:'auto'}[mode]||'pd';}
-function routeNavUrl(from,to,mode){const rtext=(from?from.coords.slice().reverse().join(','):'')+'~'+to.coords.slice().reverse().join(',');return 'https://yandex.ru/maps/?rtext='+encodeURIComponent(rtext)+'&rtt='+routeModeCode(mode);}
+function routeKey(){return selectedRoute?selectedRoute.id+':'+routeMode+':'+routeObjects().map(o=>o?o.coords.join(','):'?').join(';'):'';}
 function installTouristRoutes(){
  if(cityMap.getSource('geoar-tourist-route'))return;
  cityMap.addSource('geoar-tourist-route',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
- cityMap.addLayer({id:'geoar-route-outline',type:'line',source:'geoar-tourist-route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#fff','line-width':7,'line-opacity':.94}});
- cityMap.addLayer({id:'geoar-route-line',type:'line',source:'geoar-tourist-route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['get','color'],'line-width':4,'line-dasharray':[2,1.4],'line-opacity':.95}});
+ cityMap.addLayer({id:'geoar-route-outline',type:'line',source:'geoar-tourist-route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#fff','line-width':8,'line-opacity':.95}});
+ cityMap.addLayer({id:'geoar-route-line',type:'line',source:'geoar-tourist-route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['get','color'],'line-width':5,'line-opacity':.97}});
 }
+function clearRouteParking(){for(const m of routeParkingMarkers)m.remove();routeParkingMarkers=[];}
 function renderTouristLine(){
  const source=cityMap?.getSource('geoar-tourist-route');if(!source)return;
- const stops=routeObjects(),features=[];
- if(mapLayer==='routes'&&selectedRoute){
-  for(let i=1;i<stops.length;i++)if(stops[i-1]&&stops[i])features.push({type:'Feature',properties:{color:selectedRoute.color},geometry:{type:'LineString',coordinates:[stops[i-1].coords,stops[i].coords]}});
- }
+ const active=mapLayer==='routes'&&!routeCatalogOpen&&selectedRoute,features=[];
+ if(active&&routeResultKey===routeKey()&&routeResult?.geometry?.coordinates?.length>1)features.push({type:'Feature',properties:{color:selectedRoute.color},geometry:routeResult.geometry});
  source.setData({type:'FeatureCollection',features});
+ clearRouteParking();
+ if(active&&routeMode==='car'&&routeResultKey===routeKey()){
+  for(const p of routeResult?.parking||[]){
+   const el=document.createElement('button');el.type='button';el.className='routeParkingMark';el.textContent='P';el.setAttribute('aria-label',p.title||'Парковка');el.title=p.title||'Парковка';
+   el.onclick=e=>{e.stopPropagation();const popup=new maplibregl.Popup({offset:18,closeButton:true}).setLngLat(p.coords).setText((p.title||'Парковка')+' · OpenStreetMap. Доступность и условия парковки не проверены.');popup.addTo(cityMap);};
+   routeParkingMarkers.push(new maplibregl.Marker({element:el,anchor:'center'}).setLngLat(p.coords).addTo(cityMap));
+  }
+ }
+}
+async function requestTouristGeometry(){
+ if(mapLayer!=='routes'||routeCatalogOpen||!selectedRoute||!cityMap||mapLeaving)return;
+ const key=routeKey();if(routeResultKey===key||routeRequestKey===key)return;
+ const stops=routeObjects();if(stops.some(o=>!o)){routeError='Не все точки загружены';renderRoutePanel();return;}
+ routeResult=null;routeResultKey='';routeError='';routeRequestKey=key;const epoch=++routeRequestEpoch;
+ const cached=routeCache.get(key);
+ if(cached){routeResult=cached;routeResultKey=key;routeRequestKey='';renderTouristLine();renderRoutePanel();return;}
+ renderTouristLine();renderRoutePanel();
+ try{
+  const res=await fetch('./api/tourist-routes/'+encodeURIComponent(selectedRoute.id)+'/'+routeMode,{cache:'no-store',signal:AbortSignal.timeout?AbortSignal.timeout(24000):undefined});
+  if(!res.ok)throw Error('HTTP '+res.status);const data=await res.json();
+  if(!data||!Array.isArray(data.parking)||!Number.isFinite(data.distance)||data.geometry&&(!Array.isArray(data.geometry.coordinates)||data.geometry.type!=='LineString'))throw Error('Неверные данные маршрута');
+  routeCache.set(key,data);if(epoch!==routeRequestEpoch||key!==routeKey())return;
+  routeResult=data;routeResultKey=key;routeError='';
+ }catch(e){if(epoch===routeRequestEpoch)routeError='Путь пока недоступен. Повтори попытку.';}
+ finally{if(epoch===routeRequestEpoch){routeRequestKey='';renderTouristLine();renderRoutePanel();}}
 }
 function updateRouteNumber(m){
  if(m.o.kind==='people')return;
- const i=mapLayer==='routes'?routeIndex(m.o):-1;
+ const i=mapLayer==='routes'&&!routeCatalogOpen?routeIndex(m.o):-1;
  let number=m.el.querySelector('.routeNumber');
  if(i<0){if(number)number.remove();return;}
  if(!number){number=document.createElement('span');number.className='routeNumber';number.setAttribute('aria-hidden','true');m.el.append(number);}
  number.textContent=String(i+1);number.style.setProperty('--route-color',selectedRoute.color);
 }
 function fitTouristRoute(){
- const stops=routeObjects().filter(Boolean);if(!cityMap||!stops.length)return;
+ const stops=routeObjects().filter(Boolean);if(!cityMap||!stops.length||routeCatalogOpen)return;
  mapGps.follow=false;$('locateMe').setAttribute('aria-pressed','false');
  const bounds=new maplibregl.LngLatBounds();for(const o of stops)bounds.extend(o.coords);
  const h=cityMap.getContainer().clientHeight;
  const top=Math.min(Math.max(100,$('routePanel').getBoundingClientRect().bottom+16),Math.round(h*.58));
  cityMap.fitBounds(bounds,{padding:{top,bottom:Math.min(150,Math.round(h*.21)),left:32,right:32},maxZoom:16.5,duration:650});
 }
+function routePointCount(n){return n+' '+(n%100>=11&&n%100<=14?'точек':n%10===1?'точка':n%10>=2&&n%10<=4?'точки':'точек');}
 function renderRoutePanel(){
- const panel=$('routePanel');panel.hidden=mapLayer!=='routes';
- if(panel.hidden)return;
- const rail=$('routeChoices'),left=rail.scrollLeft;rail.replaceChildren();
- for(const r of touristRoutes){
-  const button=document.createElement('button');button.type='button';button.className='routeChoice';button.style.setProperty('--route-color',r.color);button.setAttribute('aria-pressed',String(selectedRoute?.id===r.id));
-  const thumb=document.createElement('span');thumb.className='routeThumb';
-  const cover=routeObjects(r).find(o=>o?.photo?.thumbUrl)?.photo;
-  if(cover){const img=document.createElement('img');img.alt='';img.src=cover.thumbUrl;img.referrerPolicy='no-referrer';img.onerror=()=>img.remove();thumb.append(img);}
-  const title=document.createElement('strong');title.textContent=r.title;const count=document.createElement('small');count.textContent=r.ids.length+' точек';button.append(thumb,title,count);
-  button.onclick=()=>selectTouristRoute(r.id,true);rail.append(button);
+ const panel=$('routePanel'),active=mapLayer==='routes',catalog=active&&routeCatalogOpen;
+ panel.hidden=!active;panel.classList.toggle('catalog',catalog);panel.closest('.mapTop').classList.toggle('routeCatalogOpen',catalog);
+ if(!active)return;
+ $('routeCatalogIntro').hidden=!catalog;$('routeChoices').hidden=!catalog;$('routeDetail').hidden=catalog||!selectedRoute;
+ $('routeHeaderTitle').textContent=catalog?'Туристические маршруты':selectedRoute?.title||'Туризм';
+ if(catalog){
+  const rail=$('routeChoices');rail.replaceChildren();
+  for(const r of touristRoutes){
+   const button=document.createElement('button');button.type='button';button.className='routeChoice';button.style.setProperty('--route-color',r.color);
+   const thumb=document.createElement('span');thumb.className='routeThumb';
+   const stops=routeObjects(r),cover=stops.find(o=>o?.photo?.url)?.photo;
+   const fallback=document.createElement('span');fallback.className='routeThumbFallback';fallback.textContent='Фото маршрута';thumb.append(fallback);
+   if(cover){const img=document.createElement('img');img.alt='';img.src=cover.url;img.referrerPolicy='no-referrer';img.onload=()=>fallback.remove();img.onerror=()=>img.remove();thumb.prepend(img);}
+   const title=document.createElement('strong');title.textContent=r.title;const desc=document.createElement('small');desc.textContent=r.desc;const count=document.createElement('span');count.className='routeCount';count.textContent=routePointCount(r.ids.length);button.append(thumb,title,desc,count);
+   button.onclick=()=>selectTouristRoute(r.id,true);rail.append(button);
+  }
+  return;
  }
- rail.scrollLeft=left;
- $('routeDetail').hidden=!selectedRoute;if(!selectedRoute)return;
- const stops=routeObjects(),stop=stops[routeStopIndex];$('routeSummary').textContent=selectedRoute.desc+' · '+stops.filter(Boolean).length+' из '+stops.length+' точек доступны';
+ if(!selectedRoute)return;
+ const stops=routeObjects(),result=routeResultKey===routeKey()?routeResult:null;
+ $('routeSummary').textContent=routePointCount(selectedRoute.ids.length)+(result&&result.distance>0?' · '+(result.distance/1000).toLocaleString('ru-RU',{maximumFractionDigits:1})+' км':'');
  for(const b of document.querySelectorAll('[data-route-mode]'))b.setAttribute('aria-pressed',String(b.dataset.routeMode===routeMode));
- const list=$('routeStops'),sl=list.scrollLeft;list.replaceChildren();
- stops.forEach((o,i)=>{
-  const button=document.createElement('button');button.type='button';button.className='routeStop';button.style.setProperty('--route-color',selectedRoute.color);button.disabled=!o;button.setAttribute('aria-pressed',String(i===routeStopIndex));
-  const n=document.createElement('span');n.className='routeStopNo';n.textContent=i+1;const title=document.createElement('span');title.textContent=o?.title||'Точка недоступна';button.append(n,title);
-  button.onclick=()=>{routeStopIndex=i;renderRoutePanel();mapGps.follow=false;$('locateMe').setAttribute('aria-pressed','false');if(cityMap)cityMap.easeTo({center:o.coords,zoom:Math.max(cityMap.getZoom(),15),offset:[0,65],duration:450});};list.append(button);
- });list.scrollLeft=sl;
- const nav=$('routeNavigate'),parking=$('routeParking'),place=$('routePlace');
- place.disabled=!stop;place.onclick=()=>{if(stop)selectCityObject(stop);};
- nav.removeAttribute('href');nav.setAttribute('aria-disabled',String(!stop));
- if(stop){const prev=routeStopIndex>0?stops[routeStopIndex-1]:null;nav.href=routeNavUrl(prev,stop,routeMode);nav.textContent=prev?'От точки '+routeStopIndex+' к '+(routeStopIndex+1)+' ↗':'К первой точке ↗';}
- parking.hidden=routeMode!=='car'||!stop;parking.removeAttribute('href');if(stop)parking.href='https://yandex.ru/maps/?ll='+encodeURIComponent(stop.coords.join(','))+'&z=16&text='+encodeURIComponent('Парковка');
- $('routeHint').textContent=routeMode==='transit'?'Пунктир — схема. Яндекс Карты подберут автобус и пересадки для выбранного участка.':routeMode==='car'?'Пунктир — схема. Проезд и ближайшие парковки открываются в Яндекс Картах.':'Пунктир — схема точек, не путь по дорогам. Открой участок для пешего маршрута.';
+ $('routeToggleStops').textContent=routeStopsOpen?'Точки ▴':'Точки ▾';$('routeToggleStops').setAttribute('aria-expanded',String(routeStopsOpen));
+ const list=$('routeStops');list.hidden=!routeStopsOpen;list.replaceChildren();
+ if(routeStopsOpen)stops.forEach((o,i)=>{
+  const button=document.createElement('button');button.type='button';button.className='routeStop';button.style.setProperty('--route-color',selectedRoute.color);button.disabled=!o;
+  const n=document.createElement('span');n.className='routeStopNo';n.textContent=i+1;button.append(n);
+  if(o?.photo?.thumbUrl){const img=document.createElement('img');img.className='routeStopPhoto';img.alt='';img.src=o.photo.thumbUrl;img.referrerPolicy='no-referrer';img.onerror=()=>img.remove();button.append(img);}
+  const title=document.createElement('span');title.className='routeStopName';title.textContent=o?.title||'Точка недоступна';button.append(title);
+  button.onclick=()=>{if(o)selectCityObject(o);};list.append(button);
+ });
+ const hint=$('routeHint');hint.replaceChildren();
+ if(routeRequestKey===routeKey())hint.textContent='Прокладываем маршрут…';
+ else if(routeError){hint.textContent=routeError+' ';const retry=document.createElement('button');retry.type='button';retry.style.color='#2459c4';retry.textContent='Повторить';retry.onclick=()=>requestTouristGeometry();hint.append(retry);}
+ else if(result&&routeMode==='car')hint.textContent=result.parking.length?'P — парковки из OpenStreetMap. От них к достопримечательностям пешком. Условия парковки не проверены.':'Парковки рядом не найдены в каталоге.';
+ hint.hidden=!hint.textContent;
+ $('routeAttribution').hidden=!result;
+}
+function openTouristCatalog(){
+ routeCatalogOpen=true;routeStopsOpen=false;filterCity('routes');$('routePanel').scrollTop=0;
 }
 function selectTouristRoute(id,fit=false){
  const r=touristRoutes.find(x=>x.id===id);if(!r)return;
- selectedRoute=r;routeStopIndex=0;mapLayer='routes';
- filterCity('routes');if(fit)fitTouristRoute();
+ selectedRoute=r;routeCatalogOpen=false;routeStopsOpen=false;routeMode='walk';routeRequestEpoch++;routeRequestKey='';routeResultKey='';routeError='';
+ filterCity('routes');if(fit)fitTouristRoute();requestTouristGeometry();
 }
 function renderCommunityRoutes(o){
  const page=$('communityPage'),isLandmark=['history','tourism'].includes(o.type);
@@ -1499,8 +1580,11 @@ function renderCommunityRoutes(o){
  const list=$('communityRouteList');list.replaceChildren();
  for(const r of matches){const button=document.createElement('button');button.type='button';button.className='communityRouteLink';const dot=document.createElement('span');dot.className='communityRouteDot';dot.style.background=r.color;const text=document.createElement('span');text.textContent=r.title+' · точка '+(r.ids.indexOf(o.id)+1);button.append(dot,text);button.onclick=()=>{communityReturnOwn=false;closeCommunity();selectTouristRoute(r.id,true);};list.append(button);}
 }
-$('routeClose').onclick=()=>filterCity('all');
-for(const b of document.querySelectorAll('[data-route-mode]'))b.onclick=()=>{routeMode=b.dataset.routeMode;renderRoutePanel();};
+$('routeClose').onclick=()=>{routeCatalogOpen=false;filterCity('all');};
+$('routeCatalogBack').onclick=openTouristCatalog;
+$('routeSightseeing').onclick=()=>{routeCatalogOpen=false;filterCity('tourism');};
+$('routeToggleStops').onclick=()=>{routeStopsOpen=!routeStopsOpen;renderRoutePanel();};
+for(const b of document.querySelectorAll('[data-route-mode]'))b.onclick=()=>{if(routeMode===b.dataset.routeMode)return;routeMode=b.dataset.routeMode;routeRequestEpoch++;routeRequestKey='';routeResultKey='';routeError='';renderTouristLine();renderRoutePanel();requestTouristGeometry();};
 
 const PLACE_LABEL_MIN_ZOOM=14;
 function mapLabelOverlaps(a,b,gap=2){return a.left<b.right+gap&&a.right>b.left-gap&&a.top<b.bottom+gap&&a.bottom>b.top-gap;}

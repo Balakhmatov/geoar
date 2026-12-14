@@ -417,6 +417,7 @@ const CITY_BBOX=[58.45,31.14,58.60,31.40];
 const POI_AMENITIES='cafe|restaurant|fast_food|bar|pub|ice_cream|food_court|pharmacy|clinic|hospital|dentist|doctors|bank|atm|post_office|university|college|school|kindergarten|library|cinema|theatre|arts_centre|community_centre|marketplace|fuel|parking|bus_station|bicycle_rental|car_rental|police|fire_station|townhall|place_of_worship|toilets|charging_station|veterinary|social_facility';
 function osmPoi(e){
  const t=e.tags||{},lat=e.lat??e.center?.lat,lon=e.lon??e.center?.lon;
+ if(t.amenity==='parking'&&['private','no','customers','permit'].includes(t.access))return null;
  if(!['node','way','relation'].includes(e.type)||!Number.isSafeInteger(e.id)||!Number.isFinite(lat)||!Number.isFinite(lon)||lat<CITY_BBOX[0]||lat>CITY_BBOX[2]||lon<CITY_BBOX[1]||lon>CITY_BBOX[3])return null;
  const clean=(v,n=250)=>typeof v==='string'?v.trim().slice(0,n):'';
  let category='',subtype='';
@@ -475,6 +476,72 @@ app.get('/api/objects',route(async(req,res)=>{
  const objects=await WorldObject.find({enabled:true,$and:[{$or:[{activeFrom:null},{activeFrom:{$lte:now}}]},{$or:[{activeTo:null},{activeTo:{$gte:now}}]}]}).limit(500).lean();
  res.json(objects);
 }));
+
+/* Curated sightseeing routes: no GPS, traffic or arbitrary client coordinates. */
+const TOURIST_ROUTE_IDS={"heart":["68000000000000000000000d","680000000000000000000001","680000000000000000000003","680000000000000000000002","680000000000000000000004"],"trade":["680000000000000000000006","680000000000000000000007","680000000000000000000008","68000000000000000000000a","680000000000000000000009"],"evening":["680000000000000000000015","68000000000000000000000d","68000000000000000000000c","68000000000000000000000e","680000000000000000000017","680000000000000000000006"],"origins":["680000000000000000000010","680000000000000000000011","680000000000000000000014"]};
+const touristRouteCache=new Map(),touristRoutePending=new Map(),touristRouteFailures=new Map();
+const touristGeometrySchema=new mongoose.Schema({_id:String,result:mongoose.Schema.Types.Mixed,expiresAt:Date},{versionKey:false});
+touristGeometrySchema.index({expiresAt:1},{expireAfterSeconds:0});
+const TouristGeometry=mongoose.model('TouristGeometry',touristGeometrySchema,'tourist_route_geometry');
+let touristRoutingQueue=Promise.resolve(),touristRoutingLast=0;
+function touristMeters(a,b){const lat=(a[1]+b[1])*Math.PI/360;return Math.hypot((a[0]-b[0])*111320*Math.cos(lat),(a[1]-b[1])*111320);}
+function nearestTouristParking(coords,parking){
+ let best=null,dist=700;
+ for(const p of parking){const d=touristMeters(coords,[p.lon,p.lat]);if(d<dist){dist=d;best=p;}}
+ return best?{id:best._id,title:best.title||'Парковка',coords:[best.lon,best.lat]}:null;
+}
+function touristOsrm(mode,waypoints){
+ const run=touristRoutingQueue.catch(()=>{}).then(async()=>{
+  const wait=Math.max(0,1100-(Date.now()-touristRoutingLast));if(wait)await new Promise(r=>setTimeout(r,wait));
+  touristRoutingLast=Date.now();
+  const profile=mode==='car'?'car':'foot';
+  const base=(mode==='car'?process.env.GEOAR_OSRM_CAR:process.env.GEOAR_OSRM_FOOT)||'https://routing.openstreetmap.de/routed-'+profile;
+  const url=base.replace(/\/$/,'')+'/route/v1/driving/'+waypoints.map(p=>p.join(',')).join(';')+'?overview=full&geometries=geojson&steps=false&alternatives=false&radiuses='+waypoints.map(()=>mode==='car'?300:150).join(';');
+  const response=await fetch(url,{headers:{'User-Agent':'GEOAR/0.41 (https://cityai.site)'},signal:AbortSignal.timeout(12000)});
+  if(!response.ok)throw Error('Routing HTTP '+response.status);
+  const data=await response.json(),r=data.routes?.[0];
+  if(data.code!=='Ok'||!r||!Number.isFinite(r.distance)||r.geometry?.type!=='LineString'||!Array.isArray(r.geometry.coordinates)||r.geometry.coordinates.length>25000)throw Error('No route');
+  return {geometry:r.geometry,distance:r.distance};
+ });
+ touristRoutingQueue=run.catch(()=>{});return run;
+}
+app.get('/api/tourist-routes/:id/:mode',route(async(req,res)=>{
+ const ids=Object.prototype.hasOwnProperty.call(TOURIST_ROUTE_IDS,req.params.id)?TOURIST_ROUTE_IDS[req.params.id]:null,mode=req.params.mode;
+ if(!ids||!['walk','car'].includes(mode))return res.status(404).json({error:'Маршрут не найден'});
+ const rows=await WorldObject.find({_id:{$in:ids},enabled:true,demo:{$ne:true}}).select('lat lon').lean();
+ const stops=ids.map(id=>rows.find(o=>String(o._id)===id));
+ if(stops.some(o=>!o))return res.status(409).json({error:'Не все точки доступны'});
+ let waypoints=stops.map(o=>[o.lon,o.lat]),parking=[];
+ if(mode==='car'){
+  const lots=await CityPoi.find({subtype:'parking',lat:{$gte:CITY_BBOX[0],$lte:CITY_BBOX[2]},lon:{$gte:CITY_BBOX[1],$lte:CITY_BBOX[3]}}).select('title lat lon').lean();
+  const matches=waypoints.map(p=>nearestTouristParking(p,lots));
+  parking=[...new Map(matches.filter(Boolean).map(p=>[p.id,p])).values()];
+  waypoints=waypoints.map((p,i)=>matches[i]?.coords||p).filter((p,i,all)=>i===0||p.join(',')!==all[i-1].join(','));
+ }
+ const key=crypto.createHash('sha256').update(JSON.stringify([req.params.id,mode,waypoints,parking])).digest('hex');
+ const mem=touristRouteCache.get(key);
+ if(mem&&mem.expires>Date.now()){res.set('Cache-Control','public, max-age=300');return res.json(mem.result);}
+ const stored=await TouristGeometry.findOne({_id:key,expiresAt:{$gt:new Date()}}).lean();
+ if(stored){touristRouteCache.set(key,{result:stored.result,expires:new Date(stored.expiresAt).getTime()});res.set('Cache-Control','public, max-age=300');return res.json(stored.result);}
+ if((touristRouteFailures.get(key)||0)>Date.now())return res.status(503).json({error:'Маршрут временно недоступен'});
+ let pending=touristRoutePending.get(key);
+ if(!pending){
+  if(touristRoutePending.size>=8)return res.status(503).json({error:'Маршрутизатор занят'});
+  pending=(async()=>{
+   try{
+    const computed=waypoints.length<2?{geometry:null,distance:0}:await touristOsrm(mode,waypoints);
+    const result={...computed,parking,source:'OpenStreetMap / OSRM'};
+    const expires=Date.now()+7*86400000;
+    if(touristRouteCache.size>=64)touristRouteCache.delete(touristRouteCache.keys().next().value);
+    touristRouteCache.set(key,{result,expires});await TouristGeometry.updateOne({_id:key},{$set:{result,expiresAt:new Date(expires)}},{upsert:true});return result;
+   }catch(e){if(touristRouteFailures.size>=64)touristRouteFailures.delete(touristRouteFailures.keys().next().value);touristRouteFailures.set(key,Date.now()+60000);throw e;}
+   finally{touristRoutePending.delete(key);}
+  })();
+  touristRoutePending.set(key,pending);
+ }
+ try{const result=await pending;res.set('Cache-Control','public, max-age=300');res.json(result);}catch(e){console.warn('Tourist routing:',e.message);res.status(503).json({error:'Маршрут временно недоступен'});}
+}));
+
 // Place communities: only activated non-demo city places, with deliberate public check-ins.
 async function findCommunity(id){
  if(!mongoose.isValidObjectId(id))return null;
