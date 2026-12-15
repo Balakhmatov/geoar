@@ -1913,7 +1913,7 @@ function renderObjectAchievement(o,prefix){
  if(!a){root.replaceChildren();return;}
  const earned=tourPlaceVisited(a.id),key=a.id+':'+earned+':'+tourTestActive();
  if(root.dataset.key===key&&root.childElementCount)return;root.dataset.key=key;
- const copy=document.createElement('div');copy.className='objectAchievementCopy';const name=document.createElement('b'),caption=document.createElement('small');name.textContent=a.title;caption.textContent=earned?(tourTestActive()?'Тестовая ачивка получена':'Ачивка получена'):'Ачивка за посещение';copy.append(name,caption);root.replaceChildren(makeAchievementArt(earned,a.id),copy);
+ const copy=document.createElement('div');copy.className='objectAchievementCopy';const name=document.createElement('b'),caption=document.createElement('small');name.textContent=a.title;caption.textContent=earned?(tourTestActive()?'Тестовое достижение получено':'Достижение получено'):'Достижение за посещение';copy.append(name,caption);root.replaceChildren(makeAchievementArt(earned,a.id),copy);
 }
 let cardVisitTarget='',cardVisitMessage='';
 function renderTourVisitCard(){
