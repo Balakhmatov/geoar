@@ -519,6 +519,17 @@ app.get('/api/guide-photo/:key',route(async(req,res)=>{
  res.set('Cache-Control','public, max-age=3600');res.type(({jpg:'image/jpeg',png:'image/png',webp:'image/webp'})[row.type]).send(row.data);
 }));
 
+// The achievement artwork is fixed, local and independent of external photo hosts.
+let achievementStickerBuffers=null;
+app.get('/api/achievement-art/:id',route(async(req,res)=>{
+ const id=req.params.id;if(!/^6800000000000000000000(?:01|02|03|0e|1a|1e|2d)$/.test(id))return res.sendStatus(404);
+ if(!achievementStickerBuffers){
+  const raw=JSON.parse(await fs.readFile(path.join(__dirname,'achievement-stickers.json'),'utf8'));
+  achievementStickerBuffers=new Map(Object.entries(raw).map(([key,data])=>[key,Buffer.from(data,'base64')]));
+ }
+ const data=achievementStickerBuffers.get(id);if(!data)return res.sendStatus(404);
+ res.set('Cache-Control','public, max-age=86400');res.type('image/webp').send(data);
+}));
 /* Curated sightseeing routes: no GPS, traffic or arbitrary client coordinates. */
 const LEGACY_TOURIST_ROUTE_IDS={"heart":["68000000000000000000000d","680000000000000000000001","680000000000000000000003","680000000000000000000002","680000000000000000000019","680000000000000000000004","680000000000000000000018"],"trade":["68000000000000000000001a","680000000000000000000006","680000000000000000000007","680000000000000000000008","68000000000000000000001d","68000000000000000000000a","680000000000000000000009"],"evening":["680000000000000000000020","680000000000000000000015","68000000000000000000001e","68000000000000000000000d","68000000000000000000000c","68000000000000000000000e","68000000000000000000001f","680000000000000000000017","680000000000000000000006","680000000000000000000027","680000000000000000000016","680000000000000000000021","680000000000000000000001","680000000000000000000026","68000000000000000000001a"],"origins":["680000000000000000000010","680000000000000000000011","680000000000000000000014"],"family":["68000000000000000000001e","68000000000000000000000d","68000000000000000000001c","680000000000000000000003","68000000000000000000001b","68000000000000000000000e","68000000000000000000001f"]};
 const TOURIST_ROUTE_IDS={"heart":["680000000000000000000005","680000000000000000000015","68000000000000000000000d","680000000000000000000001","68000000000000000000001b","680000000000000000000004","680000000000000000000002","680000000000000000000019","680000000000000000000003","680000000000000000000018","68000000000000000000000c"],"trade":["68000000000000000000000f","680000000000000000000024","680000000000000000000009","68000000000000000000000a","68000000000000000000001d","680000000000000000000029","680000000000000000000008","680000000000000000000007","680000000000000000000025","68000000000000000000001a"],"evening":["680000000000000000000021","680000000000000000000020","68000000000000000000001e","68000000000000000000000d","680000000000000000000001","68000000000000000000000e","68000000000000000000001a","68000000000000000000001f","68000000000000000000002c","68000000000000000000002d"],"origins":["68000000000000000000000b","68000000000000000000002a","680000000000000000000010","680000000000000000000011","680000000000000000000014","680000000000000000000013","680000000000000000000012"],"family":["68000000000000000000002b","680000000000000000000023","680000000000000000000022","680000000000000000000028","68000000000000000000001c","680000000000000000000018","680000000000000000000003","68000000000000000000001b","68000000000000000000001e","68000000000000000000000d"]};
@@ -571,14 +582,14 @@ async function collectTouristPlace(req,res){
  if(typeof point!=='string'||!/^[a-f0-9]{24}$/.test(point))return res.status(400).json({error:'Неверная достопримечательность'});
  if(req.params.id){const ids=Object.prototype.hasOwnProperty.call(TOURIST_ROUTE_IDS,req.params.id)?TOURIST_ROUTE_IDS[req.params.id]:null;if(!ids?.includes(point))return res.status(404).json({error:'Точка не входит в маршрут'});}
  const progress=await touristUserProgress(req.userId);if(!progress)return res.status(401).json({error:'Требуется вход'});
- if(progress._visits[point]){res.set('Cache-Control','no-store');return res.json(progress);}
+ if(progress._visits[point]){res.set('Cache-Control','no-store');return res.json({...progress,_newVisit:false});}
  const place=await WorldObject.findOne({_id:point,...communityFilter(),type:{$in:['history','tourism']}}).select('lat lon').lean();
  if(!place)return res.status(409).json({error:'Достопримечательность пока недоступна'});
  if(!touristCheckinAllowed(req.body?.fix,place))return res.status(400).json({error:'Подойди ближе к достопримечательности. Нужна точная GPS-позиция (до 50 м).'});
  const field='tourVisits.'+point;
- await User.updateOne({_id:req.userId,[field]:{$exists:false}},{$set:{[field]:new Date()}},{runValidators:true});
+ const visitWrite=await User.updateOne({_id:req.userId,[field]:{$exists:false}},{$set:{[field]:new Date()}},{runValidators:true});
  const updated=await touristUserProgress(req.userId);if(!updated)return res.status(401).json({error:'Требуется вход'});
- res.set('Cache-Control','no-store').json(updated);
+ res.set('Cache-Control','no-store').json({...updated,_newVisit:visitWrite.modifiedCount===1});
 }
 app.post('/api/tour-progress/visit',auth,tourProgressLimit,route(collectTouristPlace));
 app.post('/api/tour-progress/:id/visit',auth,tourProgressLimit,route(collectTouristPlace));
