@@ -1324,7 +1324,7 @@ function safeCover(p){
 }
 function safeReferenceCover(p){
  if(!p||typeof p.url!=='string')return null;
- const approved=['fs.tonkosti.ru','uploads2.stells.info','gpvn.ru','static.tildacdn.com','assets.allcafe.ru','s2.afisha.ru','www.afisha.ru','pr6.zoon.ru','tk-podvorie.ru','gusli.rest','borisstars.ru','commons.wikimedia.org'];
+ const approved=['fs.tonkosti.ru','uploads2.stells.info','gpvn.ru','static.tildacdn.com','assets.allcafe.ru','s2.afisha.ru','www.afisha.ru','pr6.zoon.ru','tk-podvorie.ru','gusli.rest','borisstars.ru','commons.wikimedia.org','novgorod.travel','volchkva.ru','img01.rl0.ru'];
  const safe=v=>{try{const u=new URL(v);return u.protocol==='https:'&&approved.includes(u.hostname)&&!u.username&&!u.password;}catch{return false;}};
  if(!safe(p.url))return null;
  return {url:p.url,thumbUrl:safe(p.thumbUrl)?p.thumbUrl:p.url,creditUrl:typeof p.creditUrl==='string'&&p.creditUrl.startsWith('https://')?p.creditUrl:'',credit:String(p.credit||'Внешнее фото').slice(0,180),theme:p.theme==='evening'?'evening':'',reference:true};
@@ -1332,8 +1332,7 @@ function safeReferenceCover(p){
 function photoCandidates(p,small=false){
  if(!p)return [];const urls=[small?p.thumbUrl:p.url,small?p.url:p.thumbUrl].filter(Boolean),out=[];
  for(const url of urls){
-  out.push(url);
-  if(/^https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/thumb\//.test(url))out.push(url.replace('https://upload.wikimedia.org/','https://thumb.wikimedia.org/'));
+  if(/^https:\/\/(?:upload|thumb)\.wikimedia\.org\/wikipedia\/commons\/thumb\//.test(url)){const canonical=url.replace(/\/\d+px-([^/]+)$/,'/'+(small?'320':'640')+'px-$1');out.push(canonical,canonical.replace('https://upload.wikimedia.org/','https://thumb.wikimedia.org/'));}out.push(url);
  }
  const original=urls.find(u=>/^https:\/\/(?:upload|thumb)\.wikimedia\.org\/wikipedia\/commons\/thumb\//.test(u));
  if(original)out.push(original.replace('https://thumb.wikimedia.org/','https://upload.wikimedia.org/').replace('/commons/thumb/','/commons/').replace(/\/[^/]+$/,''));
@@ -2022,10 +2021,10 @@ function routePointCount(n){return n+' '+(n%100>=11&&n%100<=14?'точек':n%10
 function placePhotoOptions(o,r=null){
  if(!o)return [];
  const refs=o.referencePhotos||[],ordinary=o.photo,theme=r?.photoTheme;
- const themed=theme?[...refs.filter(p=>p.theme===theme),...(o.photos||[]).filter(p=>p.theme===theme)]:[];
+ const variants=(o.photos||[]).filter(p=>theme&&p.theme===theme);const shift=variants.length?Math.floor(Date.now()/86400000)%variants.length:0;const themed=theme?[...refs.filter(p=>p.theme===theme),...variants.slice(shift),...variants.slice(0,shift)]:[];
  const local=ordinary?.url?.startsWith('/api/assets/')?ordinary:null;
  const normalRefs=refs.filter(p=>!p.theme);
- const base=local?[local,...normalRefs]:[...normalRefs,ordinary];
+ const preferredReference=o.id==='680000000000000000000020'||o.id==='680000000000000000000006';const base=local?[local,...normalRefs]:preferredReference?[...normalRefs,ordinary]:[ordinary,...normalRefs];
  const pool=[...themed,...base].filter(p=>p?.url);
  return [...new Map(pool.map(p=>[p.url,p])).values()];
 }
@@ -2054,7 +2053,7 @@ function renderRoutePanel(){
    const thumb=document.createElement('span');thumb.className='routeThumb';
    const stops=routeObjects(r),cover=routeCover(r,stops);
    const fallback=document.createElement('span');fallback.className='routeThumbFallback';fallback.textContent='Фото маршрута';thumb.append(fallback);
-   if(cover){const img=document.createElement('img');img.alt='';thumb.prepend(img);loadPlacePhoto(img,cover,false,()=>{const backup=serverObjects.find(o=>o.id===r.cover)?.photo;if(backup&&backup.url!==cover.url)loadPlacePhoto(img,backup,false,()=>img.remove(),()=>fallback.remove());else img.remove();},()=>fallback.remove());}
+   if(cover){const img=document.createElement('img');img.alt='';thumb.prepend(img);const owner=serverObjects.find(o=>o.id===r.cover)||stops.find(o=>o&&placePhotoOptions(o,r).some(p=>p.url===cover.url));if(owner)loadActivePlacePhoto(img,owner,false,()=>img.remove(),()=>fallback.remove(),cover);else loadPlacePhoto(img,cover,false,()=>img.remove(),()=>fallback.remove());}
    const title=document.createElement('strong');title.textContent=r.title;const desc=document.createElement('small');desc.textContent=r.desc;const count=document.createElement('span');count.className='routeCount';count.textContent=routePointCount(r.ids.length+r.food.length)+' · '+r.duration+' · '+r.food.length+' гастропауза'+(r.food.length===1?'':'(ы)');button.append(thumb,title,desc,count);
    if(tourState(r)){const status=document.createElement('span');status.className='routeCatalogProgress';status.textContent=tourIsDone(r)?'✓ Маршрут пройден':tourVisited(r)+' из '+r.ids.length+' · продолжить';button.append(status);}
    button.onclick=()=>selectTouristRoute(r.id,true);rail.append(button);if(cover?.creditUrl){const credit=document.createElement('a');credit.className='routePhotoCredit';credit.href=cover.creditUrl;credit.target='_blank';credit.rel='noopener noreferrer';credit.textContent=cover.credit||'Фото и лицензия ↗';rail.append(credit);}
