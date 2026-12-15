@@ -783,10 +783,10 @@ function adminAuth(req,res,next){
 app.use('/api/admin',adminLimit,adminAuth);
 
 /* GEO AR first-party product analytics. No coordinates, raw referrers, IPs, names or account IDs in telemetry. */
-const analyticsEvents=['open','foreground','map_ready','map_error','map_filter','place_open','community_open','route_catalog','route_select','route_start','route_hide','tour_visit','route_complete','ar_open','ar_ready','ar_error','gps_ready','gps_error','register','login','follow','unfollow','checkin','going','circle_post','circle_view','friend_request','friend_accept','invite','onboard_open','onboard_complete','onboard_skip','install','website_click'];
+const analyticsEvents=['open','foreground','map_ready','map_error','map_filter','map_impression','ar_impression','place_open','community_open','route_catalog','route_select','route_start','route_hide','tour_visit','route_complete','ar_open','ar_ready','ar_error','gps_ready','gps_error','register','login','follow','unfollow','checkin','going','circle_post','circle_view','friend_request','friend_accept','invite','onboard_open','onboard_complete','onboard_skip','install','website_click'];
 const analyticsEventSet=new Set(analyticsEvents);
 const analyticsSchema=new mongoose.Schema({
- _id:String,visitor:String,session:String,event:String,at:Date,expiresAt:Date,source:String,medium:String,campaign:String,platform:String,display:String,object:String,value:String,seconds:Number
+ _id:String,visitor:String,session:String,event:String,at:Date,expiresAt:Date,source:String,medium:String,campaign:String,platform:String,display:String,object:String,value:String,seconds:Number,position:Number
 },{versionKey:false});
 analyticsSchema.index({at:1});analyticsSchema.index({visitor:1,at:1});analyticsSchema.index({expiresAt:1},{expireAfterSeconds:0});
 const AnalyticsEvent=mongoose.model('AnalyticsEvent',analyticsSchema,'analytics_events');
@@ -806,12 +806,12 @@ app.post('/api/analytics/events',analyticsLimit,route(async(req,res)=>{
  const platform=['ios','android','windows','mac','other'].includes(b.platform)?b.platform:'other';
  const display=['pwa','browser','embedded'].includes(b.display)?b.display:'browser';
  const rows=[];
- for(const e of b.events){
+ for(const [position,e] of b.events.entries()){
   if(!e||!analyticsId(e.id)||!analyticsEventSet.has(e.event))continue;
   const object=typeof e.object==='string'&&(/^[a-f0-9]{24}$/.test(e.object)||Object.prototype.hasOwnProperty.call(TOURIST_ROUTE_IDS,e.object))?e.object:'';
   const value=analyticsToken(e.value);
   const seconds=e.event==='foreground'&&Number.isFinite(e.seconds)?Math.max(0,Math.min(30,Math.floor(e.seconds))):0;
-  rows.push({_id:analyticsHash(b.visitor+':'+e.id),visitor,session,event:e.event,at,expiresAt,source,medium,campaign,platform,display,object,value,seconds});
+  rows.push({_id:analyticsHash(b.visitor+':'+e.id),visitor,session,event:e.event,at,expiresAt,source,medium,campaign,platform,display,object,value,seconds,position});
  }
  if(!rows.length)return res.sendStatus(400);
  await AnalyticsVisitor.updateOne({_id:visitor},{$setOnInsert:{firstSeen:at,source,medium,campaign},$max:{lastSeen:at,expiresAt}},{upsert:true});
@@ -823,15 +823,16 @@ const analyticsStart=(today,days)=>new Date(+new Date(today+'T00:00:00+03:00')-d
 const analyticsPercent=(a,b)=>b?Math.round(a/b*1000)/10:null;
 const analyticsInc=(m,k,n=1)=>m.set(k,(m.get(k)||0)+n);
 const analyticsRank=(m,limit=30)=>[...m].map(([key,count])=>({key,count})).sort((a,b)=>b.count-a.count).slice(0,limit);
-function analyticsBucket(){return {visitors:new Set(),sessions:new Map(),events:new Map(),people:new Map(),daily:new Map(),objects:new Map(),routes:new Map(),seconds:0};}
+function analyticsBucket(){return {visitors:new Set(),sessions:new Map(),events:new Map(),people:new Map(),daily:new Map(),objects:new Map(),routes:new Map(),values:new Map(),hours:new Map(),seconds:0};}
 function analyticsAdd(b,e){
  b.visitors.add(e.visitor);analyticsInc(b.events,e.event);b.seconds+=e.seconds||0;
+ if(e.value)analyticsInc(b.values,e.event+'|'+e.value);const hour=(new Date(e.at).getUTCHours()+3)%24;if(!b.hours.has(hour))b.hours.set(hour,new Set());b.hours.get(hour).add(e.visitor);
  if(!b.people.has(e.event))b.people.set(e.event,new Set());b.people.get(e.event).add(e.visitor);
  const day=analyticsDay(e.at);
  if(!b.daily.has(day))b.daily.set(day,{users:new Set(),sessions:new Set(),events:0,seconds:0});
  const d=b.daily.get(day);d.users.add(e.visitor);d.sessions.add(e.session);d.events++;d.seconds+=e.seconds||0;
- if(!b.sessions.has(e.session))b.sessions.set(e.session,{visitor:e.visitor,source:e.source,medium:e.medium,campaign:e.campaign,platform:e.platform,display:e.display,events:new Set(),seconds:0});
- const session=b.sessions.get(e.session);session.events.add(e.event);session.seconds+=e.seconds||0;
+ if(!b.sessions.has(e.session))b.sessions.set(e.session,{visitor:e.visitor,source:e.source,medium:e.medium,campaign:e.campaign,platform:e.platform,display:e.display,events:new Set(),steps:[],seconds:0});
+ const session=b.sessions.get(e.session);session.events.add(e.event);session.seconds+=e.seconds||0;if(e.event!=='foreground'&&session.steps[session.steps.length-1]!==e.event)session.steps.push(e.event);
  if(e.object){
   const map=Object.prototype.hasOwnProperty.call(TOURIST_ROUTE_IDS,e.object)?b.routes:b.objects;
   if(!map.has(e.object))map.set(e.object,{counts:new Map(),visitors:new Set()});
@@ -840,6 +841,7 @@ function analyticsAdd(b,e){
 }
 function analyticsSummary(b){
  const acquisition=new Map(),devices=new Map(),displays=new Map();let engaged=0;
+ const funnelDefs=[{id:'map',steps:[['map_ready'],['map_impression'],['place_open','community_open'],['follow','checkin','website_click']]},{id:'ar',steps:[['ar_open'],['ar_ready'],['ar_impression']]},{id:'route',steps:[['route_select'],['route_start'],['tour_visit'],['route_complete']]},{id:'onboarding',steps:[['onboard_open'],['onboard_complete']]}];const funnels=funnelDefs.map(f=>({id:f.id,counts:f.steps.map(()=>0)}));
  const activation=['place_open','community_open','route_select','ar_ready','tour_visit','checkin','follow'];
  for(const x of b.sessions.values()){
   const key=[x.source,x.medium,x.campaign].join('|');
@@ -848,17 +850,18 @@ function analyticsSummary(b){
   analyticsInc(devices,x.platform);analyticsInc(displays,x.display);
   if(x.seconds>=30||activation.some(v=>x.events.has(v))){engaged++;a.engaged++;}
   if(x.events.has('register'))a.registered.add(x.visitor);
+  for(const [i,f] of funnelDefs.entries()){let stage=0;for(const event of x.steps){if(f.steps[stage]?.includes(event)){funnels[i].counts[stage]++;stage++;if(stage===f.steps.length)break;}}}
  }
  const unique=Object.fromEntries([...b.people].map(([k,v])=>[k,v.size]));
  const activated=new Set();for(const key of activation)for(const id of b.people.get(key)||[])activated.add(id);
  return {visitors:b.visitors.size,sessions:b.sessions.size,engaged,activation:activated.size,seconds:b.seconds,averageSeconds:b.sessions.size?Math.round(b.seconds/b.sessions.size):null,engagementRate:analyticsPercent(engaged,b.sessions.size),activationRate:analyticsPercent(activated.size,b.visitors.size),events:Object.fromEntries(b.events),unique,
   channels:[...acquisition.values()].map(x=>({...x,visitors:x.visitors.size,registered:x.registered.size})).sort((a,b)=>b.sessions-a.sessions).slice(0,100),
-  devices:analyticsRank(devices),displays:analyticsRank(displays)};
+  devices:analyticsRank(devices),displays:analyticsRank(displays),funnels,breakdowns:analyticsRank(b.values,100),hours:Array.from({length:24},(_,hour)=>({hour,visitors:b.hours.get(hour)?.size||0}))};
 }
 function analyticsObjectRows(map){return [...map].map(([id,o])=>({id,visitors:o.visitors.size,events:Object.fromEntries(o.counts)})).sort((a,b)=>b.visitors-a.visitors);}
 app.get('/api/admin/analytics',route(async(req,res)=>{
  const days=[7,30,90].includes(Number(req.query.days))?Number(req.query.days):30,now=new Date(),today=analyticsDay(now),start=analyticsStart(today,days-1),previousStart=analyticsStart(today,2*days-1),scanStart=analyticsStart(today,Math.max(2*days-1,29)),current=analyticsBucket(),previous=analyticsBucket(),activity=new Map();
- const cursor=AnalyticsEvent.find({at:{$gte:scanStart,$lte:now}}).select('-_id -expiresAt').sort({at:1}).lean().cursor();
+ const cursor=AnalyticsEvent.find({at:{$gte:scanStart,$lte:now}}).select('-_id -expiresAt').sort({at:1,position:1}).lean().cursor();
  for await(const e of cursor){
   const day=analyticsDay(e.at);if(!activity.has(day))activity.set(day,new Set());activity.get(day).add(e.visitor);
   if(+e.at>=+start)analyticsAdd(current,e);else if(+e.at>=+previousStart)analyticsAdd(previous,e);
