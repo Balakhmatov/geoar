@@ -484,6 +484,41 @@ app.get('/api/objects',route(async(req,res)=>{
  res.json(objects);
 }));
 
+
+// Fixed editorial references only: no user-supplied target URL or redirects.
+const guidePhotoSources=new Map(Object.entries({"guide-1":"https://gpvn.ru/files/2024/12/vn18261.jpg","guide-2":"https://gpvn.ru/files/2024/12/vn18262.jpg","guide-3":"https://novgorod.travel/storage/app/uploads/public/68b/dc4/9af/68bdc49af1819838743369.jpg","guide-4":"https://novgorod.travel/storage/app/uploads/public/68b/dc3/713/68bdc3713e8f9492304582.jpg","guide-5":"https://novgorod.travel/storage/app/uploads/public/68b/dc3/720/68bdc37205ef5362673632.jpg","guide-6":"https://static.tildacdn.com/tild3965-3736-4234-b866-643662363266/photo.jpg","guide-7":"https://gpvn.ru/files/2024/08/vn16797.jpg","guide-8":"https://novgorod.travel/assets/media/places/IMG_8607.jpg","guide-9":"https://i.novgorod.ru/news/images/46/46/964646/big_964646.jpg","guide-10":"https://culttourism.ru/data/photos/7/9/7959487e05709c64f21270bebea3c274.jpg","guide-11":"https://gpvn.ru/files/2021/09/vn06645.jpg","guide-12":"https://sarosco.com/images/projects/V_Novgorod_Nabereznaya/novgorod_naberez_12.jpg"}));
+const guidePhotoCache=new Map(),guidePhotoPending=new Map(),guidePhotoFailures=new Map();
+let guidePhotoCacheBytes=0;
+const GUIDE_PHOTO_LIMIT=5*1024*1024,GUIDE_PHOTO_CACHE_LIMIT=24*1024*1024;
+async function fetchGuidePhoto(key){
+ const response=await fetch(guidePhotoSources.get(key),{redirect:'error',headers:{'User-Agent':'GEOAR/0.42 (https://cityai.site)','Accept':'image/jpeg,image/png,image/webp'},signal:AbortSignal.timeout(8000)});
+ if(!response.ok||!/^image\/(?:jpeg|png|webp)(?:;|$)/i.test(response.headers.get('content-type')||'')||Number(response.headers.get('content-length'))>GUIDE_PHOTO_LIMIT||!response.body)throw Error('Image unavailable');
+ const reader=response.body.getReader(),chunks=[];let total=0;
+ try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>GUIDE_PHOTO_LIMIT)throw Error('Image too large');chunks.push(Buffer.from(value));}}
+ finally{await reader.cancel().catch(()=>{});}
+ const data=Buffer.concat(chunks,total),type=assetType(data);
+ if(!['jpg','png','webp'].includes(type))throw Error('Invalid image');
+ const row={data,type,expires:Date.now()+3600000};
+ while(guidePhotoCache.size&&guidePhotoCacheBytes+data.length>GUIDE_PHOTO_CACHE_LIMIT){const first=guidePhotoCache.keys().next().value;guidePhotoCacheBytes-=guidePhotoCache.get(first).data.length;guidePhotoCache.delete(first);}
+ guidePhotoCache.set(key,row);guidePhotoCacheBytes+=data.length;return row;
+}
+app.get('/api/guide-photo/:key',route(async(req,res)=>{
+ const key=req.params.key;if(!guidePhotoSources.has(key))return res.sendStatus(404);
+ let row=guidePhotoCache.get(key);
+ if(row&&row.expires<=Date.now()){guidePhotoCacheBytes-=row.data.length;guidePhotoCache.delete(key);row=null;}
+ if(!row){
+  if((guidePhotoFailures.get(key)||0)>Date.now())return res.sendStatus(503);
+  let pending=guidePhotoPending.get(key);
+  if(!pending){
+   if(guidePhotoPending.size>=8)return res.sendStatus(503);
+   pending=fetchGuidePhoto(key).catch(e=>{guidePhotoFailures.set(key,Date.now()+60000);throw e;}).finally(()=>guidePhotoPending.delete(key));
+   guidePhotoPending.set(key,pending);
+  }
+  try{row=await pending;}catch{return res.sendStatus(503);}
+ }
+ res.set('Cache-Control','public, max-age=3600');res.type(({jpg:'image/jpeg',png:'image/png',webp:'image/webp'})[row.type]).send(row.data);
+}));
+
 /* Curated sightseeing routes: no GPS, traffic or arbitrary client coordinates. */
 const LEGACY_TOURIST_ROUTE_IDS={"heart":["68000000000000000000000d","680000000000000000000001","680000000000000000000003","680000000000000000000002","680000000000000000000019","680000000000000000000004","680000000000000000000018"],"trade":["68000000000000000000001a","680000000000000000000006","680000000000000000000007","680000000000000000000008","68000000000000000000001d","68000000000000000000000a","680000000000000000000009"],"evening":["680000000000000000000020","680000000000000000000015","68000000000000000000001e","68000000000000000000000d","68000000000000000000000c","68000000000000000000000e","68000000000000000000001f","680000000000000000000017","680000000000000000000006","680000000000000000000027","680000000000000000000016","680000000000000000000021","680000000000000000000001","680000000000000000000026","68000000000000000000001a"],"origins":["680000000000000000000010","680000000000000000000011","680000000000000000000014"],"family":["68000000000000000000001e","68000000000000000000000d","68000000000000000000001c","680000000000000000000003","68000000000000000000001b","68000000000000000000000e","68000000000000000000001f"]};
 const TOURIST_ROUTE_IDS={"heart":["680000000000000000000005","680000000000000000000015","68000000000000000000000d","680000000000000000000001","68000000000000000000001b","680000000000000000000004","680000000000000000000002","680000000000000000000019","680000000000000000000003","680000000000000000000018","68000000000000000000000c"],"trade":["68000000000000000000000f","680000000000000000000024","680000000000000000000009","68000000000000000000000a","68000000000000000000001d","680000000000000000000029","680000000000000000000008","680000000000000000000007","680000000000000000000006","680000000000000000000025","68000000000000000000001a"],"evening":["680000000000000000000021","680000000000000000000020","68000000000000000000001e","68000000000000000000000d","680000000000000000000001","68000000000000000000000e","68000000000000000000001a","68000000000000000000001f","68000000000000000000002c","68000000000000000000002d"],"origins":["68000000000000000000000b","68000000000000000000002a","680000000000000000000010","680000000000000000000011","680000000000000000000014","680000000000000000000013","680000000000000000000012"],"family":["68000000000000000000002b","680000000000000000000023","680000000000000000000022","680000000000000000000028","68000000000000000000001c","680000000000000000000018","680000000000000000000003","68000000000000000000001b","68000000000000000000001e","68000000000000000000000d"]};
