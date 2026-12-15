@@ -860,7 +860,7 @@ function analyticsSummary(b){
 }
 function analyticsObjectRows(map){return [...map].map(([id,o])=>({id,visitors:o.visitors.size,events:Object.fromEntries(o.counts)})).sort((a,b)=>b.visitors-a.visitors);}
 app.get('/api/admin/analytics',route(async(req,res)=>{
- const days=[7,30,90].includes(Number(req.query.days))?Number(req.query.days):30,now=new Date(),today=analyticsDay(now),start=analyticsStart(today,days-1),previousStart=analyticsStart(today,2*days-1),scanStart=analyticsStart(today,Math.max(2*days-1,29)),current=analyticsBucket(),previous=analyticsBucket(),activity=new Map();
+ const days=[7,30,90].includes(Number(req.query.days))?Number(req.query.days):30,now=new Date(),today=analyticsDay(now),start=analyticsStart(today,days-1),previousStart=analyticsStart(today,2*days-1),scanStart=analyticsStart(today,Math.max(2*days-1,days+30,29)),current=analyticsBucket(),previous=analyticsBucket(),activity=new Map();
  const cursor=AnalyticsEvent.find({at:{$gte:scanStart,$lte:now}}).select('-_id -expiresAt').sort({at:1,position:1}).lean().cursor();
  for await(const e of cursor){
   const day=analyticsDay(e.at);if(!activity.has(day))activity.set(day,new Set());activity.get(day).add(e.visitor);
@@ -868,15 +868,16 @@ app.get('/api/admin/analytics',route(async(req,res)=>{
  }
  const activeWindow=n=>{const users=new Set(),from=analyticsDay(analyticsStart(today,n-1));for(const [d,ids] of activity)if(d>=from)for(const id of ids)users.add(id);return users.size;};
  const firstDaily=new Map(),firstSources=new Map(),cohorts={1:{eligible:0,returned:0},7:{eligible:0,returned:0},30:{eligible:0,returned:0}};let newVisitors=0,previousNew=0;
- const vc=AnalyticsVisitor.find({firstSeen:{$gte:previousStart,$lte:now}}).select('firstSeen source medium campaign').lean().cursor();
+ const vc=AnalyticsVisitor.find({firstSeen:{$gte:scanStart,$lte:now}}).select('firstSeen source medium campaign').lean().cursor();
  for await(const v of vc){
-  if(+v.firstSeen<+start){if(previous.visitors.has(v._id))previousNew++;continue;}
-  if(!current.visitors.has(v._id))continue;
-  newVisitors++;const day=analyticsDay(v.firstSeen);analyticsInc(firstDaily,day);
-  analyticsInc(firstSources,[v.source,v.medium,v.campaign].join('|'));
+  const day=analyticsDay(v.firstSeen);
+  if(+v.firstSeen>=+start&&current.visitors.has(v._id)){
+   newVisitors++;analyticsInc(firstDaily,day);analyticsInc(firstSources,[v.source,v.medium,v.campaign].join('|'));
+  }else if(+v.firstSeen>=+previousStart&&+v.firstSeen<+start&&previous.visitors.has(v._id))previousNew++;
+  if(!activity.get(day)?.has(v._id))continue;
   for(const n of [1,7,30]){
-   const target=analyticsDay(new Date(+new Date(day+'T00:00:00+03:00')+n*86400000));
-   if(target>=today)continue;
+   const firstDay=analyticsDay(analyticsStart(today,n+days)),target=analyticsDay(new Date(+new Date(day+'T00:00:00+03:00')+n*86400000));
+   if(day<firstDay||target>=today)continue;
    cohorts[n].eligible++;if(activity.get(target)?.has(v._id))cohorts[n].returned++;
   }
  }
@@ -884,7 +885,7 @@ app.get('/api/admin/analytics',route(async(req,res)=>{
  const since=await AnalyticsEvent.findOne().sort({at:1}).select('at').lean();
  const [registered,guests,online,friends,places,members,circles]=await Promise.all([
   User.countDocuments({guest:{$ne:true}}),User.countDocuments({guest:true}),User.countDocuments({lastSeenAt:{$gte:new Date(+now-5*60000)}}),Friendship.countDocuments({status:'accepted'}),
-  WorldObject.find({enabled:true,demo:{$ne:true}}).select('title type mapCategory').lean(),
+  WorldObject.find({enabled:true,demo:{$ne:true},$and:[{$or:[{activeFrom:null},{activeFrom:{$lte:now}}]},{$or:[{activeTo:null},{activeTo:{$gte:now}}]}]}).select('title type mapCategory').lean(),
   CommunityMember.aggregate([{$group:{_id:'$placeId',followers:{$sum:{$cond:['$following',1,0]}},here:{$sum:{$cond:[{$and:[{$eq:['$intent','here']},{$gt:['$intentUntil',now]}]},1,0]}},going:{$sum:{$cond:[{$and:[{$eq:['$intent','going']},{$gt:['$intentUntil',now]}]},1,0]}}}}]),
   CommunityCircle.countDocuments({expiresAt:{$gt:now}})
  ]);
