@@ -553,6 +553,38 @@ body.publicAR #status{left:50%;right:auto;transform:translateX(-50%);max-width:c
 #mapHome #routeCompactMeta{display:block;font-size:11px;color:#657184;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #mapHome #routeCompactHide,#mapHome #routeHide{background:#f0f3f6;color:#576274;border-radius:9px;padding:8px 10px;font-size:12px;font-weight:750}
 #mapHome #routeHide{display:block;width:100%;margin-top:7px}
+
+#adminPanel:has(#adminAnalytics:not([hidden])){max-width:1000px;margin:auto;background:#f8f9fb;color:#202632}
+#adminAnalytics{font-size:13px}#adminAnalytics[hidden]{display:none!important}
+#adminAnalytics .analyticsPeriods{display:flex;align-items:center;gap:12px;margin:10px 0}
+#adminAnalytics .analyticsPeriods select{width:auto;flex:1}
+#adminAnalytics .analyticsTabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:10px 0}
+#mapHome #adminAnalytics .analyticsTabs button{padding:9px 3px;background:#e9edf1;color:#384250}
+#mapHome #adminAnalytics .analyticsTabs button[aria-pressed=true]{background:#f83d42;color:white}
+#analyticsStatus{color:#657184;font-size:12px;line-height:1.45;margin:10px 0}
+#analyticsContent h3{margin:18px 0 8px;font-size:16px}
+#analyticsContent p{font-size:12px;color:#657184;line-height:1.45;margin:8px 0}
+#analyticsContent .analyticsKpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:7px}
+#analyticsContent .analyticsKpi{background:white;border:1px solid #e3e7ec;border-radius:13px;padding:10px;min-width:0}
+#analyticsContent .analyticsKpi b{display:block;font-size:23px;line-height:1.2;color:#202632;overflow-wrap:anywhere}
+#analyticsContent .analyticsKpi span{display:block;font-size:11px;color:#657184;line-height:1.4;margin-top:3px}
+#analyticsContent .analyticsTable{overflow-x:auto;background:white;border-radius:12px;border:1px solid #e3e7ec}
+#analyticsContent table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+#analyticsContent th,#analyticsContent td{padding:9px 8px;text-align:right;border-bottom:1px solid #edf0f3;white-space:nowrap}
+#analyticsContent th:first-child,#analyticsContent td:first-child{text-align:left;white-space:normal;min-width:95px}
+#analyticsContent th{font-size:11px;color:#657184;background:#f5f7f9}
+#analyticsContent .analyticsBar{height:8px;border-radius:5px;background:#e9edf1;margin-top:5px;overflow:hidden}
+#analyticsContent .analyticsBar i{height:100%;display:block;background:#f83d42;border-radius:5px}
+#analyticsContent .analyticsRow{background:white;border:1px solid #e3e7ec;padding:9px 11px;border-radius:10px;margin-bottom:5px}
+#analyticsContent .analyticsRow div:first-child{display:flex;justify-content:space-between;gap:6px}
+#analyticsContent .analyticsChart{background:white;border:1px solid #e3e7ec;border-radius:12px;padding:8px}
+#analyticsContent .analyticsChart svg{display:block;width:100%;height:auto}
+#analyticsContent .analyticsCampaign{background:white;padding:10px;border-radius:12px;border:1px solid #e3e7ec}
+#analyticsContent .analyticsCampaign input{margin-bottom:5px}
+.analyticsPrivacy{font-size:12px;color:#657184;margin:8px 0;line-height:1.4}
+.analyticsPrivacy summary{cursor:pointer}.analyticsPrivacy label{display:flex;align-items:center;gap:7px}
+@media print{body.geoarAnalyticsPrint *{visibility:hidden!important}body.geoarAnalyticsPrint #analyticsContent,body.geoarAnalyticsPrint #analyticsContent *{visibility:visible!important}body.geoarAnalyticsPrint #mapHome,body.geoarAnalyticsPrint #adminPanel,body.geoarAnalyticsPrint #adminAnalytics{position:static!important;height:auto!important;max-height:none!important;overflow:visible!important;box-shadow:none!important;padding:0!important;margin:0!important}body.geoarAnalyticsPrint #analyticsContent{position:absolute;inset:0;background:white;color:#111;padding:12px}body.geoarAnalyticsPrint #analyticsContent button{display:none!important}body.geoarAnalyticsPrint .analyticsTable{overflow:visible!important}body.geoarAnalyticsPrint .analyticsKpi,body.geoarAnalyticsPrint tr{break-inside:avoid}body.geoarAnalyticsPrint #analyticsContent th,body.geoarAnalyticsPrint #analyticsContent td{white-space:normal!important}}
+
 #mapHome .pinDisplacement{position:absolute;left:50%;top:100%;height:2px;transform-origin:0 50%;background:#687e96a6;border-radius:3px;pointer-events:none;z-index:0}
 #mapHome .photoPin .pinDisplacement{top:50%}
 
@@ -601,7 +633,7 @@ body.publicAR #status{left:50%;right:auto;transform:translateX(-50%);max-width:c
  <div class="socialTop"><button id="socialBack" class="socialCircle" aria-label="Назад на карту"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg></button><div class="socialBrand">GEO<b>AR.</b></div><button id="socialEdit" class="socialCircle" aria-label="Редактировать профиль" hidden><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m14 5 5 5M4 20l5-1L21 7l-4-4L5 15z"/></svg></button><div id="socialSpacer" style="width:44px" hidden></div></div>
  <div class="socialHero"><div id="socialAvatar" class="socialFace"></div><h1 id="socialName"></h1><div id="socialActivity" class="socialActivity"></div><div id="socialStatus" class="socialStatus" hidden></div><button id="socialAction" class="socialAction" hidden></button><div id="socialFeedback" class="socialFeedback" role="status"></div></div>
  <div id="socialFollowedBlock" class="communityBlock" hidden><div class="socialBlockHead">Мои места</div><div id="socialFollowedPlaces"></div></div><div id="socialToursBlock" class="communityBlock" hidden><div class="socialBlockHead">Мои маршруты</div><div id="socialTourPassport"></div></div><div id="socialLocationBlock" class="socialBlock" hidden><div class="socialBlockHead">На карте</div><p id="socialLocation" class="socialMeta"></p></div>
- </div></div><div id="profilePanel" hidden><button id="profileClose">×</button><h2>Мой профиль</h2><button id="profileIntroHelp" type="button">Как работает GEO AR →</button><div id="profileFace" class="profileAvatar">Я</div>
+ </div></div><div id="profilePanel" hidden><button id="profileClose">×</button><h2>Мой профиль</h2><button id="profileIntroHelp" type="button">Как работает GEO AR →</button><details class="analyticsPrivacy"><summary>Статистика использования</summary><p>GEO AR собирает обезличенные по имени события использования с псевдонимным идентификатором браузера, без координат, сообщений и контактов. События хранятся до 400 дней.</p><label><input id="analyticsOptOut" type="checkbox"> Не отправлять статистику с этого браузера</label></details><div id="profileFace" class="profileAvatar">Я</div>
 <label for="profileFile">Фото профиля</label><input id="profileFile" type="file" accept="image/*"><button id="profileRemovePhoto">Убрать фото</button>
 <div id="profileAccount" hidden><div id="guestIntro" hidden style="background:#e8e4ff;border-radius:14px;padding:12px;margin:12px 0;color:#45346f;font-size:13px"><b>Гостевой профиль</b><div style="margin-top:5px">Фото и имя сохранятся при регистрации. Выбери видимость позиции ниже.</div></div><label for="profileEditName">Имя</label><input id="profileEditName" maxlength="50"><div id="registeredStatus"><label for="profileEditStatus">Статус <span id="profileStatusCount" style="float:right">0/50</span></label><input id="profileEditStatus" maxlength="50" placeholder="Что у тебя на уме?"></div><label for="profileShare">Кто видит моё местоположение</label><select id="profileShare"><option value="private">Только я</option><option value="friends">Только друзья</option><option value="public_exact">Все пользователи — точная GPS</option><option value="public">Все пользователи — приблизительно</option></select><label id="profileExactFriendsLabel" style="display:flex;align-items:center;gap:8px;margin-top:8px"><input id="profileExactFriends" type="checkbox"> Показывать точную позицию подтверждённым друзьям</label><p style="font-size:12px;color:#52675a">Выбери «Все пользователи — точная GPS», чтобы твоя реальная позиция была видна без округления. Последняя позиция доступна до 7 дней, даже когда ты офлайн.</p><label style="display:flex;align-items:center;gap:8px;margin-top:8px"><input id="profileActivity" type="checkbox"> Показывать время последней активности</label><p style="font-size:12px;color:#52675a">Скорость и след видны только тебе. Последняя разрешённая позиция видна до 7 дней. Передача позиции работает при открытой карте.</p><div id="gpsPublishStatus" style="font-size:12px;color:#52675a;margin:5px 0" role="status"></div><div class="adminActions"><button id="profileSave" class="primary">Сохранить</button><button id="profileLogout">Выйти</button></div><section id="friendsPanel" style="border-top:1px solid #e0e8df;margin-top:16px;padding-top:12px"><h3 style="margin:0 0 8px">Друзья</h3><div style="font-size:12px;color:#52675a;margin-bottom:8px">Мой логин: <b id="myFriendLogin"></b></div><label for="friendLogin">Добавить по логину</label><div style="display:flex;gap:6px;align-items:center"><input id="friendLogin" autocapitalize="off" autocomplete="off" maxlength="30" placeholder="Логин друга"><button id="friendAdd" type="button" style="flex:none">Добавить</button></div><div id="friendRows" style="margin-top:8px"></div><div id="friendMessage" role="status" style="font-size:12px;color:#52675a;margin-top:6px"></div></section></div><div id="profileGuest"><p style="font-size:12px;color:#52675a">Создай аккаунт, чтобы добавить друзей, подписываться на места и публиковать кружки. Твой гостевой профиль сохранится.</p>
 <label for="profileLogin">Логин</label><input id="profileLogin" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="30" placeholder="Илья или ilya"><div style="font-size:11px;color:#52675a;margin-top:4px">3–30 символов: кириллица или латиница, цифры и _</div><label for="profileName">Имя (для регистрации)</label><input id="profileName" autocomplete="name" maxlength="50">
@@ -610,7 +642,7 @@ body.publicAR #status{left:50%;right:auto;transform:translateX(-50%);max-width:c
 <div id="adminTools" hidden><button id="adminOpen">Редактор объектов</button><button id="adminNew" hidden>＋ Объект</button><button id="adminFxQuick" hidden>✦ Эффекты</button><button id="adminExit" hidden>Выйти</button><div id="adminPickHint" hidden>Нажми на нужную точку карты <button id="adminCancelPick">Отмена</button></div></div>
 <div id="adminPanel" hidden><button id="adminClose" aria-label="Закрыть">×</button><h2 id="adminHeading">Редактор объектов</h2>
 <div id="adminLogin"><label for="adminKey">Ключ администратора</label><input id="adminKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="adminActions"><button id="adminSignIn" class="primary">Войти</button></div></div>
-<div id="adminCatalog" hidden><input id="adminSearch" placeholder="Поиск по названию" autocomplete="off"><div class="adminActions"><button id="adminCreate" class="primary">＋ Новый объект</button></div><div class="adminActions"><button id="adminIntroPreview" type="button">Онбординг · открыть заново</button><button id="adminIntroReset" type="button">Сбросить просмотр</button></div><div class="adminActions"><button id="adminFxOpen" type="button">✦ Эффекты карты · тест</button></div><div style="font-size:12px;color:#51665a;margin-top:12px">Подсказки добавления на домашний экран · предпросмотр</div><div class="adminActions"><button id="adminInstallIOS" type="button">iPhone</button><button id="adminInstallAndroid" type="button">Android</button><button id="adminInstallEmbedded" type="button">Встроенный браузер</button><button id="adminInstallNative" type="button">Автоустановка Android</button></div><div id="adminList"></div></div>
+<section id="adminAnalytics" hidden><div class="adminActions"><button id="analyticsBack" type="button">‹ Объекты</button><button id="analyticsRefresh" type="button">Обновить</button><button id="analyticsExport" type="button">CSV</button></div><div class="analyticsPeriods"><label for="analyticsDays">Период (МСК)</label><select id="analyticsDays"><option value="7">7 дней</option><option value="30" selected>30 дней</option><option value="90">90 дней</option></select></div><div id="analyticsTabs" class="analyticsTabs"><button type="button" data-analytics-tab="product" aria-pressed="true">Продукт</button><button type="button" data-analytics-tab="marketing" aria-pressed="false">Маркетинг</button><button type="button" data-analytics-tab="places" aria-pressed="false">Места</button><button type="button" data-analytics-tab="city" aria-pressed="false">Город</button></div><div id="analyticsStatus" role="status"></div><div id="analyticsContent"></div></section><div id="adminCatalog" hidden><div class="adminActions"><button id="adminAnalyticsOpen" type="button" class="primary">Аналитика GEO AR →</button></div><input id="adminSearch" placeholder="Поиск по названию" autocomplete="off"><div class="adminActions"><button id="adminCreate" class="primary">＋ Новый объект</button></div><div class="adminActions"><button id="adminIntroPreview" type="button">Онбординг · открыть заново</button><button id="adminIntroReset" type="button">Сбросить просмотр</button></div><div class="adminActions"><button id="adminFxOpen" type="button">✦ Эффекты карты · тест</button></div><div style="font-size:12px;color:#51665a;margin-top:12px">Подсказки добавления на домашний экран · предпросмотр</div><div class="adminActions"><button id="adminInstallIOS" type="button">iPhone</button><button id="adminInstallAndroid" type="button">Android</button><button id="adminInstallEmbedded" type="button">Встроенный браузер</button><button id="adminInstallNative" type="button">Автоустановка Android</button></div><div id="adminList"></div></div>
 <form id="adminForm" hidden>
 <label for="adTitle">Название</label><input id="adTitle" maxlength="100" required>
 <div class="adminRow"><div><label for="adType">Категория</label><select id="adType"><option value="history">История</option><option value="tourism">Туризм</option><option value="bonus">Бонус</option><option value="business">Бизнес</option><option value="ai_character">Персонаж</option><option value="event">Событие</option></select></div><div><label for="adIcon">Иконка AR (старый формат)</label><input id="adIcon" maxlength="16" placeholder="🏛️"></div></div><label for="adMapCategory">Иконка на карте</label><select id="adMapCategory"><option value="">Автоматически</option><option value="restaurant">Ресторан</option><option value="bar">Бар / паб</option><option value="coffee">Кофейня</option><option value="bakery">Пекарня</option><option value="confectionery">Кондитерская</option><option value="fastfood">Фастфуд</option><option value="shop">Магазин</option><option value="clothes">Одежда</option><option value="souvenir">Сувениры</option><option value="beauty">Салон красоты</option><option value="hair">Парикмахерская / барбершоп</option><option value="nails">Маникюр</option><option value="spa">SPA / массаж</option><option value="pharmacy">Аптека</option><option value="medical">Медицина</option><option value="fitness">Фитнес</option><option value="event">События</option><option value="culture">Культура / досуг</option><option value="nightclub">Ночной клуб</option><option value="hotel">Отель</option><option value="bonus">Бонус</option><option value="park">Парк</option><option value="transport">Транспорт</option><option value="history">История</option><option value="other">Другое</option></select><div id="adMapIconPreview" style="width:48px;height:57px;margin:6px auto"></div>
@@ -1223,8 +1255,8 @@ $('reset').onclick=()=>{if(!adminLab||!adminToken)return;active=false;resetVisio
 $('start').onclick=async()=>{if(!adminLab&&!publicAR)return;if(adminLab){loadScope();if(editing)return;}else{$('arPublicError').hidden=true;$('status').hidden=false;$('status').textContent='Открываем камеру…';$('controls').hidden=false;}const a=$('lat').value.trim(),b=$('lon').value.trim(),la=Number(a.replace(',','.')),lo=Number(b.replace(',','.'));height=Number($('height').value);radius=Number($('radius').value);bubbleWidth=Number($('bubbleWidth').value);minBubblePx=Number($('minBubblePx').value);if(!Number.isFinite(bubbleWidth)||bubbleWidth<1||bubbleWidth>200||!Number.isFinite(minBubblePx)||minBubblePx<100||minBubblePx>240){$('err').textContent='Ширина бабла: 1–200 м, минимум: 100–240 px';return;}renderWidth=null;renderSizeTime=null;if(!Number.isFinite(radius)||radius<10||radius>1000){$('err').textContent='Радиус от 10 до 1000 м';return;}if(!!a!==!!b||(a&&(!Number.isFinite(la)||!Number.isFinite(lo)||Math.abs(la)>85||Math.abs(lo)>180))||!Number.isFinite(height)||height<-20||height>100){$('err').textContent='Проверь координаты и высоту';return;}fixed=adminLab&&!!a;if(fixed)target={lat:la,lon:lo};if(!isSecureContext){if(publicAR){$('arPublicErrorText').textContent='Для камеры необходимо защищённое соединение.';$('arPublicError').hidden=false;$('status').hidden=true;}else $('err').textContent='Нужен HTTPS';return;}$('start').disabled=true;
 try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){const perm=await DeviceOrientationEvent.requestPermission();if(perm!=='granted')throw Error('Разреши доступ к датчикам движения');}
 addEventListener('deviceorientationabsolute',orientation,true);addEventListener('deviceorientation',orientation,true);
-stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30,max:30}},audio:false});v.srcObject=stream;await v.play();watch=navigator.geolocation.watchPosition(gps,e=>{gpsError='GPS: '+e.message},{enableHighAccuracy:true,maximumAge:1000,timeout:20000});$('setup').hidden=true;$('status').hidden=false;$('controls').hidden=false;active=true;if(adminLab&&references.length){initCv();setVisual(true);}requestAnimationFrame(frame);
-}catch(e){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;removeEventListener('deviceorientationabsolute',orientation,true);removeEventListener('deviceorientation',orientation,true);if(publicAR){$('status').hidden=true;$('arPublicErrorText').textContent='Разреши доступ к камере, геопозиции и датчикам движения в настройках браузера.';$('arPublicError').hidden=false;}else $('err').textContent='Ошибка запуска: '+e.message;$('start').disabled=false;}};
+stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30,max:30}},audio:false});v.srcObject=stream;await v.play();if(publicAR)geoarTrack('ar_ready',publicPreferred||'');watch=navigator.geolocation.watchPosition(gps,e=>{gpsError='GPS: '+e.message},{enableHighAccuracy:true,maximumAge:1000,timeout:20000});$('setup').hidden=true;$('status').hidden=false;$('controls').hidden=false;active=true;if(adminLab&&references.length){initCv();setVisual(true);}requestAnimationFrame(frame);
+}catch(e){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;removeEventListener('deviceorientationabsolute',orientation,true);removeEventListener('deviceorientation',orientation,true);if(publicAR){geoarTrack('ar_error',publicPreferred||'');$('status').hidden=true;$('arPublicErrorText').textContent='Разреши доступ к камере, геопозиции и датчикам движения в настройках браузера.';$('arPublicError').hidden=false;}else $('err').textContent='Ошибка запуска: '+e.message;$('start').disabled=false;}};
 addEventListener('pagehide',()=>{active=false;resetVision();stopWorker();if(watch!==null)navigator.geolocation.clearWatch(watch);if(stream)stream.getTracks().forEach(t=>t.stop());});
 
 const cityCenter=[31.231747,58.526708];
@@ -1376,7 +1408,7 @@ function updatePresence(now=Date.now()){
  if(mapSelected&&mapSelected.kind==='people'){if(!personState(mapSelected,now).visible)closeCityCard();else renderPersonCard(mapSelected,now);}scheduleMapLayout();
 }
 function closeCityCard(){mapSelected=null;updatePoiSelection();$('mapCard').hidden=true;for(const m of worldMarkers)m.el.setAttribute('aria-pressed','false');scheduleMapLayout();}
-function selectCityObject(o){if(o.kind==='people'){openSocialProfile(o);return;}if(isCommunity(o)&&!adminToken){openCommunity(o);return;}mapSelected=o;updatePoiSelection();showCardPhoto(o);$('poiDetails').hidden=true;$('poiWebsite').hidden=true;$('poiWebsite').removeAttribute('href');$('mapCardTag').textContent=o.tag;$('mapCardTitle').textContent=o.title;renderTourVisitCard();$('presenceDetails').hidden=true;$('mapFriendAction').hidden=true;$('objectMeta').hidden=true;$('objectSource').hidden=true;$('objectSource').removeAttribute('href');if(o.kind==='people')renderPersonCard(o);else if(o.kind==='poi'){
+function selectCityObject(o){if(o.kind!=='people'&&!isCommunity(o))geoarTrack('place_open',o.id);if(o.kind==='people'){openSocialProfile(o);return;}if(isCommunity(o)&&!adminToken){openCommunity(o);return;}mapSelected=o;updatePoiSelection();showCardPhoto(o);$('poiDetails').hidden=true;$('poiWebsite').hidden=true;$('poiWebsite').removeAttribute('href');$('mapCardTag').textContent=o.tag;$('mapCardTitle').textContent=o.title;renderTourVisitCard();$('presenceDetails').hidden=true;$('mapFriendAction').hidden=true;$('objectMeta').hidden=true;$('objectSource').hidden=true;$('objectSource').removeAttribute('href');if(o.kind==='people')renderPersonCard(o);else if(o.kind==='poi'){
  $('mapCardText').textContent=o.description||'Обычное место города · данные OpenStreetMap';
  $('poiDetails').textContent=[o.address?'Адрес: '+o.address:'',o.hours?'Часы работы (OSM): '+o.hours:'',o.phone?'Телефон: '+o.phone:''].filter(Boolean).join('\n');
  $('poiDetails').hidden=!$('poiDetails').textContent;
@@ -1417,7 +1449,7 @@ async function loadSharedReferences(o){
 function showAR(startNow,o=null,lab=false){
  adminLab=!!lab&&!!adminToken;publicAR=!adminLab;
  if(lab&&!adminLab)return;
- if(publicAR){
+ if(publicAR){geoarTrack('ar_open',o?.id||'');
   document.body.classList.add('publicAR');publicPreferred=o?.id||null;
   sharedRefEpoch++;chosenWorld=null;target=null;references.length=0;refScope='';setVisual(false);stopWorker();
   $('lat').value='';$('lon').value='';$('height').value='18';$('radius').value='300';$('bubbleWidth').value='24';$('minBubblePx').value='136';
@@ -1439,14 +1471,14 @@ function goMap(){
 $('setupMapBack').onclick=goMap;$('backMap').onclick=goMap;$('arErrorBack').onclick=goMap;$('arErrorRetry').onclick=()=>{if(publicAR&&!active)$('start').click();};
 $('mapOpenAR').onclick=()=>showAR(true);$('mapSettings').onclick=()=>{if(adminToken)showAR(false,null,true);};$('mapCardAR').onclick=()=>showAR(true,mapSelected);$('closeMapCard').onclick=closeCityCard;
 function invitePayload(){
- return {title:'GEO AR',text:'Залетай в GEO AR! Давай исследовать город вместе.',url:'https://cityai.site/'};
+ return {title:'GEO AR',text:'Залетай в GEO AR! Давай исследовать город вместе.',url:'https://cityai.site/?utm_source=invite&utm_medium=share&utm_campaign=referral'};
 }
 let inviteBusy=false,inviteTimer=null;
 function inviteFeedback(message){
  const el=$('inviteFeedback');el.textContent=message;el.hidden=false;clearTimeout(inviteTimer);inviteTimer=setTimeout(()=>{el.hidden=true;},3000);
 }
 $('inviteFriends').onclick=async()=>{
- if(inviteBusy)return;inviteBusy=true;
+ if(inviteBusy)return;geoarTrack('invite');inviteBusy=true;
  const data=invitePayload();
  try{
   if(typeof navigator.share==='function'){
@@ -1459,7 +1491,7 @@ $('inviteFriends').onclick=async()=>{
  }finally{inviteBusy=false;}
 };
 $('mapResetView').onclick=()=>{filterCity('all');if(cityMap)cityMap.flyTo({center:[31.276,58.520],zoom:13.6,pitch:0,bearing:0});};
-for(const b of document.querySelectorAll('#mapHome [data-layer]'))b.onclick=()=>b.dataset.layer==='routes'?openTouristCatalog():filterCity(b.dataset.layer);
+for(const b of document.querySelectorAll('#mapHome [data-layer]'))b.onclick=()=>{geoarTrack('map_filter','',b.dataset.layer);return b.dataset.layer==='routes'?openTouristCatalog():filterCity(b.dataset.layer);};
 const mapGps={watch:null,fix:null,trail:[],lastPublish:0,publishing:false,publishAgain:false,publishError:'',publishAt:null,follow:false,received:0,timer:null,speedGate:{count:0,t:0},enabled:false,generation:0};
 const GPS_PREF='geoar.locationEnabled',GPS_FIX='geoar.lastMapFix',GPS_FIX_TTL=30*60000;
 try{mapGps.enabled=localStorage.getItem(GPS_PREF)==='1';}catch{}
@@ -1591,7 +1623,7 @@ function placeSelfMarker(q){
 function updateMapPosition(p){
  if(!cityMap||mapLeaving||document.hidden||!mapGps.enabled)return;
  const q=[p.coords.longitude,p.coords.latitude],accuracy=p.coords.accuracy,now=p.timestamp||Date.now();mapGps.received=Date.now();
- if(!Number.isFinite(q[0])||!Number.isFinite(q[1])||!Number.isFinite(accuracy))return;
+ if(!Number.isFinite(q[0])||!Number.isFinite(q[1])||!Number.isFinite(accuracy))return;geoarTrack('gps_ready','','',true);
  let speed=Number.isFinite(p.coords.speed)&&p.coords.speed>=0?p.coords.speed:null;
  if(speed===null&&mapGps.fix&&accuracy<=35&&mapGps.fix.accuracy<=35){
  const dt=(now-mapGps.fix.t)/1000,d=mapGpsDistance(mapGps.fix.q,q);
@@ -1788,7 +1820,7 @@ async function routeProgressAction(){
  tourActionBusy=true;tourProgressMessage='';renderTourProgress();
  try{
   const data=await profileRequest('/api/tour-progress/'+encodeURIComponent(r.id)+'/start','POST',{mode});
-  if(epoch!==tourProgressEpoch||myUser?.id!==owner)return;applyTourProgress(data);enableTourGps();
+  if(epoch!==tourProgressEpoch||myUser?.id!==owner)return;geoarTrack('route_start',r.id,mode);applyTourProgress(data);enableTourGps();
  }catch(e){if(epoch===tourProgressEpoch)tourProgressMessage=e.message||'Не удалось начать маршрут';}
  finally{if(epoch===tourProgressEpoch){tourActionBusy=false;renderRoutePanel();renderTourVisitCard();}}
 }
@@ -1825,7 +1857,7 @@ async function submitTourVisit(o,fix=null,automatic=false,onlyRoute=null){
   const data=await profileRequest('/api/tour-progress/visit','POST',{pointId:target.id,fix:position});
   if(epoch!==tourProgressEpoch||myUser?.id!==owner)return;
   const newlyCompleted=touristRoutes.filter(r=>!tourIsDone(r)&&data?.[r.id]?.visited?.length===r.ids.length);
-  applyTourProgress(data);tourProgressMessage=newlyCompleted.length?'★ '+newlyCompleted.map(r=>r.title).join(', ')+' — пройдено!':'✓ '+target.title+' — посещено';
+  geoarTrack('tour_visit',target.id);for(const r of newlyCompleted)geoarTrack('route_complete',r.id);applyTourProgress(data);tourProgressMessage=newlyCompleted.length?'★ '+newlyCompleted.map(r=>r.title).join(', ')+' — пройдено!':'✓ '+target.title+' — посещено';
   tourToast(tourProgressMessage);
  }catch(e){if(epoch===tourProgressEpoch){tourCandidateBackoff=Date.now()+15000;if(!automatic)tourProgressMessage=e.message||'Не удалось подтвердить посещение';}}
  finally{if(epoch===tourProgressEpoch){tourActionBusy=false;renderRoutePanel();renderTourPassport();renderTourVisitCard();scheduleMapLayout();}}
@@ -1847,7 +1879,7 @@ function routeDisplayKey(owner=myUser?.id){return owner?'geoar.routeDisplay.v1.'
 function saveRouteDisplay(){const key=routeDisplayKey();if(!key||!selectedRoute)return;try{localStorage.setItem(key,JSON.stringify({id:selectedRoute.id,mode:routeMode,shown:routeShown}));}catch{}}
 function restoreRouteDisplay(){const key=routeDisplayKey();if(!key)return;try{const p=JSON.parse(localStorage.getItem(key)||'null'),r=touristRoutes.find(x=>x.id===p?.id);if(r){selectedRoute=r;routeShown=p.shown===true;routeMode=p.mode==='car'?'car':'walk';}}catch{}}
 function resetRouteGeometry(){routeRequestEpoch++;routeRequestKey='';routeResult=null;routeResultKey='';routeError='';resetRouteOrigin();}
-function hideRouteDisplay(){routeShown=false;routeFitPending=false;saveRouteDisplay();resetRouteGeometry();if(mapLayer==='routes')filterCity('all');else{renderTouristLine();renderRoutePanel();scheduleMapLayout();}}
+function hideRouteDisplay(){if(routeDisplayed())geoarTrack('route_hide',selectedRoute.id);routeShown=false;routeFitPending=false;saveRouteDisplay();resetRouteGeometry();if(mapLayer==='routes')filterCity('all');else{renderTouristLine();renderRoutePanel();scheduleMapLayout();}}
 function ensureRouteDisplay(){if(!routeIsActive())return;if(!routeOrigin&&!routeOriginLoading&&Date.now()-routeOriginRefreshAt>30000)captureRouteOrigin();requestTouristGeometry();}
 function clearRouteStartMarker(){if(routeStartMarker){routeStartMarker.remove();routeStartMarker=null;}}
 function invalidateRouteApproach(){routeApproachEpoch++;routeApproach=null;routeApproachKey='';routeApproachLoading=false;routeApproachError='';}
@@ -1994,10 +2026,10 @@ function renderRoutePanel(){
  $('routeAttribution').hidden=!result;
 }
 function openTouristCatalog(){
- if(!tourProgressLoaded)loadTourProgress();routeCatalogOpen=true;routeStopsOpen=false;filterCity('routes');$('routePanel').scrollTop=0;
+ geoarTrack('route_catalog');if(!tourProgressLoaded)loadTourProgress();routeCatalogOpen=true;routeStopsOpen=false;filterCity('routes');$('routePanel').scrollTop=0;
 }
 function selectTouristRoute(id,fit=false){
- const r=touristRoutes.find(x=>x.id===id);if(!r)return;
+ const r=touristRoutes.find(x=>x.id===id);if(!r)return;geoarTrack('route_select',id);
  const mode=selectedRoute?.id===id?routeMode:tourState(r)?.mode||'walk';selectedRoute=r;routeShown=true;routeFitPending=fit;routeCatalogOpen=false;routeStopsOpen=false;routeMode=mode;tourProgressMessage='';saveRouteDisplay();resetRouteGeometry();routeOriginRefreshAt=Date.now();filterCity('routes');if(fit)fitTouristRoute();captureRouteOrigin();requestTouristGeometry();if(!tourProgressLoaded)loadTourProgress();
 }
 function renderCommunityRoutes(o){
@@ -2422,14 +2454,14 @@ function initCityMap(){
    installCometTrail();
    cityMap.on('move',scheduleMapLayout);cityMap.on('resize',scheduleMapLayout);
    cityMap.on('dragstart',()=>{mapGps.follow=false;$('locateMe').setAttribute('aria-pressed','false');});
-   installTouristRoutes();mapMarkersReady=true;syncWorldMarkers();startPlaceFx();
+   installTouristRoutes();mapMarkersReady=true;geoarTrack('map_ready','','',true);syncWorldMarkers();startPlaceFx();
    if(myUser)refreshRealPeople();
    try{tuneCityBasemap();}catch(e){console.warn('Basemap tuning:',e.message);}
    try{installPoiLayers();cityMap.on('moveend',updatePoiLayers);}catch(e){console.warn('City POI overlay:',e.message);}
    filterCity(mapLayer);resumeMapTracking();
   });
   cityMap.on('click',e=>{if(adminPicking){finishAdminPick(e.lngLat);return;}if(!e.originalEvent?.target?.closest?.('.worldMarker')){const poi=adminToken?pickCityPoi(e):null;if(poi)selectCityObject(poi);else closeCityCard();}});
-  cityMap.on('error',()=>{if(cityMap&&!cityMap.loaded())mapNotice('Часть карты недоступна. Проверь интернет. AR-камера работает отдельно.');});
+  cityMap.on('error',()=>{if(cityMap&&!cityMap.loaded()){geoarTrack('map_error','','',true);mapNotice('Часть карты недоступна. Проверь интернет. AR-камера работает отдельно.');}});
   mapLoadTimer=setTimeout(()=>{if(cityMap&&!cityMap.loaded())mapNotice('Карта долго загружается. Проверь интернет; AR доступна отдельно.');},15000);
  }catch(e){mapNotice('Карта недоступна на этом устройстве. AR-камера доступна отдельно.');}
 }
@@ -2470,8 +2502,8 @@ let adminToken='',adminRows=[],adminId=null,adminOsmRef='',adminAsset='',adminCo
 const adminMode=params.get('admin')==='1';
 function adminMsg(msg){$('adminMessage').textContent=msg||'';}
 function adminView(view){
- $('adminPanel').hidden=false;$('adminLogin').hidden=view!=='login';$('adminCatalog').hidden=view!=='catalog';$('adminForm').hidden=view!=='form';adminMsg('');
- $('adminHeading').textContent=view==='login'?'Вход в редактор':view==='catalog'?'Объекты города':adminId?'Редактировать объект':'Новый объект';
+ $('adminPanel').hidden=false;$('adminLogin').hidden=view!=='login';$('adminCatalog').hidden=view!=='catalog';$('adminForm').hidden=view!=='form';$('adminAnalytics').hidden=view!=='analytics';adminMsg('');
+ $('adminHeading').textContent=view==='login'?'Вход в редактор':view==='catalog'?'Объекты города':view==='analytics'?'Аналитика GEO AR':adminId?'Редактировать объект':'Новый объект';
 }
 async function adminRequest(url,method='GET',body){
  const headers={'X-Geoar-Admin':adminToken};
@@ -2525,7 +2557,7 @@ $('adminSignIn').onclick=async()=>{
  catch(e){adminToken='';adminSetLoggedIn(false);adminMsg(e.message);}
  finally{adminBusy=false;$('adminSignIn').disabled=false;}
 };
-$('adminExit').onclick=()=>{if(adminBusy)return;adminToken='';adminRows=[];$('adminKey').value='';adminSetLoggedIn(false);closeAdmin();};
+$('adminExit').onclick=()=>{if(adminBusy)return;analyticsEpoch++;analyticsData=null;$('analyticsContent').replaceChildren();adminToken='';adminRows=[];$('adminKey').value='';adminSetLoggedIn(false);closeAdmin();};
 $('adminSearch').oninput=renderAdminList;
 $('adminNew').onclick=$('adminCreate').onclick=()=>{if(adminToken&&!adminBusy)openAdminForm();};
 $('adminCardEdit').onclick=()=>{
@@ -2669,7 +2701,7 @@ function closeCommunity(){
  const back=communityReturnOwn;communityReturnOwn=false;if(back&&myUser)openOwnSocial();
 }
 function openCommunity(o,fromOwn=false){
- if(!isCommunity(o))return;
+ if(!isCommunity(o))return;geoarTrack('community_open',o.id);
  closeCityCard();closeSocialProfile();$('profilePanel').hidden=true;communityEpoch++;communityObject=o;communityData=null;communityBusy=false;communityLoading=false;communityDirty=false;communityReturnOwn=fromOwn;closeCircle();$('circleList').replaceChildren();$('circleMessage').textContent='';
  communityMemberTab='followers';$('communityMemberList').scrollTop=0;$('communityPage').hidden=false;$('communityPage').scrollTop=0;renderCommunityRoutes(o);$('communityTitle').textContent=o.title;renderTourVisitCard();$('communityTag').textContent=o.tag||'Место GEO AR';
  $('communityDescription').textContent=o.description||'Активированное место GEO AR.';
@@ -2730,12 +2762,12 @@ async function changeCommunity(body){
  try{
   const data=await profileRequest('/api/communities/'+encodeURIComponent(communityObject.id),'PATCH',body);
   if(epoch!==communityEpoch||myUser?.id!==owner)return;
-  communityData.mine=data;if(body.status!==undefined)communityDirty=false;
+  if(body.following!==undefined)geoarTrack(body.following?'follow':'unfollow',communityObject.id);if(body.intent==='here'||body.intent==='going')geoarTrack(body.intent==='here'?'checkin':'going',communityObject.id);communityData.mine=data;if(body.status!==undefined)communityDirty=false;
   await refreshCommunity();
  }catch(e){if(epoch===communityEpoch)communityMsg(e.message);}
  finally{if(epoch===communityEpoch){communityBusy=false;renderCommunity();}}
 }
-$('communityBack').onclick=closeCommunity;
+$('communityBack').onclick=closeCommunity;$('communitySource').addEventListener('click',()=>{if(communityObject)geoarTrack('website_click',communityObject.id);});
 $('mapCommunity').onclick=()=>{if(mapSelected)openCommunity(mapSelected);};
 $('communityLogin').onclick=()=>{closeCommunity();openProfile();};
 $('communityAR').onclick=()=>{const o=communityObject;if(o){communityReturnOwn=false;closeCommunity();showAR(true,o);}};
@@ -2781,7 +2813,7 @@ async function loadCircles(){
  finally{circleLoading=false;}
 }
 function playCircle(p){
- if(!communityObject||!myUser)return;fxMarkCircleSeen(communityObject.id,p.updatedAt);closeCircle();const v=$('circleVideo');$('circlePreview').hidden=false;
+ if(!communityObject||!myUser)return;geoarTrack('circle_view',communityObject.id);fxMarkCircleSeen(communityObject.id,p.updatedAt);closeCircle();const v=$('circleVideo');$('circlePreview').hidden=false;
  $('circleHint').textContent=p.name+' · '+elapsedLabel(Date.parse(p.updatedAt));$('circleDelete').hidden=!p.mine;v.controls=true;v.src='/api/communities/'+encodeURIComponent(communityObject.id)+'/circles/'+encodeURIComponent(p.id)+'?t='+encodeURIComponent(p.updatedAt);v.play().catch(()=>{});
 }
 function circleVideoConstraints(facing,exact=false){
@@ -2904,7 +2936,7 @@ $('circleSend').onclick=async()=>{
   const fix=await freshCircleFix();if(epoch!==communityEpoch||gen!==circleGeneration)return;
   const res=await fetch('/api/communities/'+encodeURIComponent(id)+'/circles',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/octet-stream','X-Geoar-Fix':JSON.stringify(fix)},body:blob,signal:AbortSignal.timeout?AbortSignal.timeout(25000):undefined});
   let data;try{data=await res.json();}catch{throw Error('HTTP '+res.status);}if(!res.ok)throw Error(data.error||'HTTP '+res.status);
-  if(epoch===communityEpoch&&gen===circleGeneration){closeCircle();circleMsg('Кружок опубликован на 24 часа!');loadCircles();}
+  geoarTrack('circle_post',id);if(epoch===communityEpoch&&gen===circleGeneration){closeCircle();circleMsg('Кружок опубликован на 24 часа!');loadCircles();}
  }catch(e){if(epoch===communityEpoch&&gen===circleGeneration)$('circleHint').textContent=e.message;}
  finally{$('circleSend').disabled=false;if(gen===circleGeneration)circleSending=false;}
 };
@@ -3006,7 +3038,7 @@ async function friendAction(path,method,body){
  try{
   const result=await profileRequest(path,method,body);
   if(myUser?.id!==owner)return;
-  friendMessage(result.state==='outgoing'?'Заявка отправлена':result.state==='incoming'?'Прими входящую заявку':result.state==='accepted'?'Вы теперь друзья':'Готово');
+  if(result.state==='outgoing'||result.state==='accepted')geoarTrack(result.state==='outgoing'?'friend_request':'friend_accept');friendMessage(result.state==='outgoing'?'Заявка отправлена':result.state==='incoming'?'Прими входящую заявку':result.state==='accepted'?'Вы теперь друзья':'Готово');
   await refreshFriends();refreshRealPeople();return result;
  }catch(e){friendMessage(e.message);throw e;}finally{friendBusy=false;}
 }
@@ -3082,7 +3114,7 @@ async function authProfile(register){
  try{
  const body={login:$('profileLogin').value.trim(),password:$('profilePassword').value};if(register)body.name=$('profileName').value.trim();
  const data=await profileRequest('/api/auth/'+(register?'register':'login'),'POST',body);
- setProfile(data.user);$('profilePassword').value='';
+ setProfile(data.user);geoarTrack(register?'register':'login');$('profilePassword').value='';
  if(register&&!data.user.avatarPhoto&&validAvatar(guestPhoto)){myUser=await profileRequest('/api/me','PATCH',{avatarPhoto:guestPhoto,avatarFull:validAvatar(guestFull,350000)?guestFull:guestPhoto});renderProfile();}
  guestPhoto='';guestFull='';try{localStorage.removeItem('geoar.guestPhoto');localStorage.removeItem('geoar.guestFull');}catch{}mapGps.lastPublish=0;publishMapPosition(true);
  profileMsg('Ты вошёл в аккаунт. Проверь видимость позиции.');
@@ -3168,6 +3200,155 @@ let mascotIdle=setInterval(()=>{
  mascot.style.setProperty('--look-y',(Math.random()<.5?-2:2)+'px');
 },4200);
 addEventListener('pagehide',()=>{clearInterval(mascotIdle);clearTimeout(mascotTapTimer);clearTimeout(mascotTiltTimer);});
+
+/* First-party analytics: browser ID, session ID, and allowlisted events only. */
+const geoarTelemetry=(()=>{
+ const localKey='geoar.analytics.visitor',optKey='geoar.analytics.off',sessionKey='geoar.analytics.session';
+ const read=(store,key)=>{try{return store.getItem(key);}catch{return null;}};
+ const write=(store,key,value)=>{try{store.setItem(key,value);}catch{}};
+ const id=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+ const token=(v,f='')=>typeof v==='string'&&/^[a-zA-Zа-яА-ЯёЁ0-9._-]{1,60}$/.test(v)&&!/[0-9]{7,}/.test(v)?v.toLowerCase():f;
+ let visitor='',session=null,queue=[],sending=false,lastTick=Date.now(),once=new Set();
+ const disabled=()=>adminMode||!!adminToken||read(localStorage,optKey)==='1'||!window.crypto?.getRandomValues;
+ function acquisition(){
+  const p=new URLSearchParams(location.search);
+  let host='';try{const u=new URL(document.referrer);if(u.origin!==location.origin)host=u.hostname.toLowerCase();}catch{}
+  const match=(...names)=>names.some(n=>host===n||host.endsWith('.'+n));
+  const source=token(p.get('utm_source'))||(match('vk.com','vk.ru')?'vk':match('t.me','telegram.org')?'telegram':match('yandex.ru','ya.ru','yandex.com')?'yandex':match('google.com','google.ru')?'google':match('2gis.ru')?'2gis':host?'referral':'direct');
+  const medium=token(p.get('utm_medium'),source==='direct'?'none':source==='google'||source==='yandex'?'organic':'referral');
+  return {source,medium,campaign:token(p.get('utm_campaign'))};
+ }
+ function context(){
+  const ua=navigator.userAgent||'';
+  return {platform:/iPhone|iPad|iPod/.test(ua)||/Mac/.test(ua)&&navigator.maxTouchPoints>1?'ios':/Android/.test(ua)?'android':/Windows/.test(ua)?'windows':/Mac/.test(ua)?'mac':'other',display:matchMedia('(display-mode: standalone)').matches||navigator.standalone?'pwa':window.geoarEmbedded?'embedded':'browser'};
+ }
+ function ensure(){
+  if(disabled())return false;
+  if(!visitor){visitor=read(localStorage,localKey)||id();if(!/^[a-f0-9]{32}$/.test(visitor))visitor=id();write(localStorage,localKey,visitor);}
+  if(!session){try{session=JSON.parse(read(sessionStorage,sessionKey)||'null');}catch{}}
+  const now=Date.now();
+  if(!session||!session.id||!Number.isFinite(session.last)||now-session.last>1800000){session={id:id(),last:now,...acquisition()};once.clear();}
+  session.last=now;write(sessionStorage,sessionKey,JSON.stringify(session));return true;
+ }
+ function track(event,object='',value='',seconds=0,unique=false){
+  if(!ensure())return;
+  const key=event+':'+object;if(unique&&once.has(key))return;if(unique)once.add(key);
+  queue.push({session:session.id,source:session.source,medium:session.medium,campaign:session.campaign,...context(),id:id(),event,object:String(object||''),value:token(value),seconds});
+  if(queue.length>100)queue.shift();if(queue.length>=8)flush();
+ }
+ async function flush(keepalive=false){
+  if(disabled()){queue=[];return;}if(sending||!queue.length||navigator.onLine===false)return;
+  const first=queue[0],items=queue.filter(x=>x.session===first.session).slice(0,20);
+  const payload={visitor,session:first.session,source:first.source,medium:first.medium,campaign:first.campaign,platform:first.platform,display:first.display,events:items.map(({id,event,object,value,seconds})=>({id,event,object,value,seconds}))};
+  sending=true;
+  try{const res=await fetch('/api/analytics/events',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',keepalive,body:JSON.stringify(payload)});if(res.ok||res.status===400||res.status===403){const done=new Set(items.map(x=>x.id));queue=queue.filter(x=>!done.has(x.id));}}catch{}finally{sending=false;}
+ }
+ function tick(){
+  const now=Date.now(),elapsed=Math.min(30,Math.floor((now-lastTick)/1000));lastTick=now;
+  if(!document.hidden&&elapsed>0)track('foreground','','',elapsed);
+ }
+ const opt=$('analyticsOptOut');
+ opt.checked=read(localStorage,optKey)==='1';
+ opt.onchange=()=>{write(localStorage,optKey,opt.checked?'1':'0');queue=[];if(!opt.checked){lastTick=Date.now();track('open','','',0,true);flush();}};
+ if(!disabled()){track('open','','',0,true);flush();}
+ setInterval(()=>{tick();flush();},30000);
+ setInterval(()=>flush(),5000);
+ document.addEventListener('visibilitychange',()=>{lastTick=Date.now();if(document.hidden)flush(true);else if(!disabled()){track('open','','',0,true);flush();}});
+ addEventListener('online',()=>flush());addEventListener('pagehide',()=>flush(true));
+ addEventListener('appinstalled',()=>track('install'));
+ return {track,flush};
+})();
+function geoarTrack(event,object='',value='',unique=false){try{geoarTelemetry.track(event,object,value,0,unique);}catch{}}
+
+
+let analyticsData=null,analyticsTab='product',analyticsEpoch=0;
+const analyticsNames={open:'Открытие приложения',foreground:'Активное время',map_ready:'Карта загружена',map_error:'Ошибка карты',map_filter:'Фильтр карты',place_open:'Карточка места',community_open:'Сообщество места',route_catalog:'Каталог маршрутов',route_select:'Выбор маршрута',route_start:'Старт маршрута',route_hide:'Отключение маршрута',tour_visit:'GPS-посещение достопримечательности',route_complete:'Завершение маршрута',ar_open:'Открытие AR',ar_ready:'Камера запущена',ar_error:'Ошибка AR',gps_ready:'GPS получен',gps_error:'Ошибка GPS',register:'Регистрация',login:'Вход',follow:'Подписка',unfollow:'Отписка',checkin:'Отметка присутствия',going:'План визита',circle_post:'Публикация кружка',circle_view:'Просмотр кружка',friend_request:'Заявка в друзья',friend_accept:'Дружба',invite:'Приглашение',onboard_open:'Онбординг открыт',onboard_complete:'Онбординг завершён',onboard_skip:'Онбординг пропущен',install:'Событие установки PWA',website_click:'Переход на сайт'};
+const analyticsRouteNames={heart:'Сердце Новгорода',trade:'Торговая сторона',evening:'Вечерний Новгород',origins:'К истокам Руси'};
+const analyticsFmt=v=>v===null||v===undefined?'—':typeof v==='number'?v.toLocaleString('ru-RU'):String(v);
+const analyticsPct=v=>v===null||v===undefined?'—':analyticsFmt(v)+'%';
+const analyticsRatio=(n,d)=>d?Math.round(n/d*1000)/10:null;
+const analyticsTime=s=>s===null||s===undefined?'—':Math.floor(s/60)+' мин '+s%60+' сек';
+const analyticsDate=d=>new Date(d).toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow'});
+const analyticsElement=(tag,text,className)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(className)el.className=className;return el;};
+function analyticsHeading(root,title,note){root.append(analyticsElement('h3',title));if(note)root.append(analyticsElement('p',note));}
+function analyticsCards(root,rows){const grid=analyticsElement('div',undefined,'analyticsKpis');for(const [label,value,extra] of rows){const card=analyticsElement('div',undefined,'analyticsKpi');card.append(analyticsElement('b',analyticsFmt(value)),analyticsElement('span',label));if(extra)card.append(analyticsElement('span',extra));grid.append(card);}root.append(grid);}
+function analyticsTable(root,headers,rows){const wrap=analyticsElement('div',undefined,'analyticsTable'),table=analyticsElement('table'),head=table.createTHead(),hr=head.insertRow();for(const h of headers)hr.append(analyticsElement('th',h));const body=table.createTBody();if(!rows.length){const cell=body.insertRow().insertCell();cell.colSpan=headers.length;cell.textContent='Данных пока нет';}for(const row of rows){const tr=body.insertRow();for(const c of row)tr.insertCell().textContent=analyticsFmt(c);}wrap.append(table);root.append(wrap);}
+function analyticsBars(root,rows){const max=Math.max(1,...rows.map(x=>x[1]));for(const [label,n,extra] of rows){const box=analyticsElement('div',undefined,'analyticsRow'),row=analyticsElement('div');row.append(analyticsElement('span',label),analyticsElement('b',analyticsFmt(n)+(extra?' · '+extra:'')));const bar=analyticsElement('div',undefined,'analyticsBar'),fill=analyticsElement('i');fill.style.width=(100*n/max)+'%';bar.append(fill);box.append(row,bar);root.append(box);}}
+function analyticsChart(root,rows){
+ const box=analyticsElement('div',undefined,'analyticsChart'),ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 340 142');svg.setAttribute('role','img');svg.setAttribute('aria-label','Уникальные браузеры по дням');
+ const make=(tag,attrs,text)=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));if(text!==undefined)el.textContent=text;svg.append(el);return el;};
+ const max=Math.max(1,...rows.map(x=>x.visitors)),x=i=>29+i*300/Math.max(1,rows.length-1),y=v=>112-v/max*95;
+ for(let i=0;i<3;i++){const value=max*i/2;make('line',{x1:29,x2:329,y1:y(value),y2:y(value),stroke:'#dfe5eb','stroke-width':.8});make('text',{x:25,y:y(value)+3,'text-anchor':'end','font-size':9,fill:'#657184'},Math.round(value));}
+ const points=rows.map((d,i)=>x(i)+','+y(d.visitors)).join(' ');
+ if(rows.length){make('polygon',{points:'29,112 '+points+' 329,112',fill:'#f83d42','fill-opacity':.10});make('polyline',{points,fill:'none',stroke:'#f83d42','stroke-width':2.4,'stroke-linejoin':'round','stroke-linecap':'round'});}
+ for(const i of [...new Set([0,Math.floor((rows.length-1)/2),rows.length-1])])if(rows[i])make('text',{x:x(i),y:133,'text-anchor':i===0?'start':i===rows.length-1?'end':'middle','font-size':10,fill:'#657184'},rows[i].day.slice(5).split('-').reverse().join('.'));
+ box.append(svg);root.append(box);
+}
+function analyticsPlaceRows(d,city=false){const rows=city?d.objects.filter(o=>['history','tourism','business'].includes(o.type)):d.objects;return rows.map(o=>[o.title,o.visitors,(o.events.place_open||0)+(o.events.community_open||0),o.verifiedVisits,o.events.checkin||0,o.followers,o.events.ar_ready||0,o.events.website_click||0]);}
+function renderAnalytics(){
+ const root=$('analyticsContent');root.replaceChildren();if(!analyticsData)return;
+ const d=analyticsData,m=d.summary,p=d.previous,e=m.events,u=m.unique,ss=d.snapshot;
+ const tracked=d.trackingSince?analyticsDate(d.trackingSince):'сбор ещё не начался';
+ const range=analyticsDate(d.start)+' — '+analyticsDate(d.now);
+ $('analyticsStatus').textContent=range+' · МСК · Сбор событий: '+tracked+'. Сегодня — неполный день.';
+ const delta=(v,old)=>old?((v>=old?'+':'')+Math.round((v-old)/old*100)+'% к предыдущему периоду'):'Нет базы для сравнения';
+ if(analyticsTab==='product'){
+  analyticsHeading(root,'Аудитория и активность','Уникальные браузеры, не идентифицированные люди. Тесты в режиме администратора исключены.');
+  analyticsCards(root,[['Уникальные браузеры',m.visitors,delta(m.visitors,p.visitors)],['Сессии',m.sessions,delta(m.sessions,p.sessions)],['Новые',m.newVisitors],['Вернувшиеся',m.returningVisitors],['DAU',m.dau],['WAU',m.wau],['MAU',m.mau],['DAU / MAU',analyticsPct(analyticsRatio(m.dau,m.mau))],['Среднее время',analyticsTime(m.averageSeconds)],['Вовлечённые сессии',analyticsPct(m.engagementRate)],['Активация',analyticsPct(m.activationRate)],['Регистрации',e.register||0]]);
+  analyticsHeading(root,'Динамика аудитории');analyticsChart(root,d.daily);
+  analyticsHeading(root,'Удержание когорт','Возврат в точный день после первого визита. Незавершённые дни исключены из знаменателя.');
+  analyticsCards(root,d.retention.map(x=>['D'+x.day,analyticsPct(x.rate),x.returned+' из '+x.eligible+' браузеров']));
+  analyticsHeading(root,'Использование функций','Доля уникальных браузеров за период; этапы могут пересекаться, это не последовательная воронка.');
+  analyticsBars(root,['map_ready','place_open','community_open','route_catalog','route_select','route_start','ar_open','ar_ready','gps_ready','register','follow','checkin','circle_post','friend_accept','invite'].map(k=>[analyticsNames[k],u[k]||0,analyticsPct(analyticsRatio(u[k]||0,m.visitors))]));
+  analyticsHeading(root,'Качество и технические события');
+  analyticsCards(root,[['Уникальные с ошибкой карты',u.map_error||0],['Уникальные с ошибкой AR',u.ar_error||0],['Камера / открытие AR',analyticsPct(analyticsRatio(u.ar_ready||0,u.ar_open||0))],['GPS-посещения',ss.verifiedVisits],['Установки PWA (события)',e.install||0]]);
+  analyticsHeading(root,'Все события');analyticsTable(root,['Событие','Количество','Браузеры'],Object.entries(analyticsNames).filter(([k])=>k!=='foreground').map(([k,v])=>[v,e[k]||0,u[k]||0]));
+ }else if(analyticsTab==='marketing'){
+  analyticsHeading(root,'Привлечение и конверсии');
+  analyticsCards(root,[['Новые браузеры',m.newVisitors,delta(m.newVisitors,p.newVisitors)],['Повторные посетители',m.returningVisitors],['Регистрации',e.register||0],['Доля зарегистрировавшихся',analyticsPct(analyticsRatio(u.register||0,m.visitors))],['Приглашения',e.invite||0],['Переходы на сайты мест',e.website_click||0]]);
+  analyticsHeading(root,'Каналы и кампании','Атрибуция по UTM и известным источникам перехода; direct включает неизвестные переходы. Регистрации — наблюдаемые в сессии.');
+  analyticsTable(root,['Источник / канал / кампания','Сессии','Браузеры','Вовлечённые','Регистрации'],m.channels.map(x=>[[x.source,x.medium,x.campaign].filter(Boolean).join(' / '),x.sessions,x.visitors,x.engaged,x.registered]));
+  analyticsHeading(root,'Первый источник новых посетителей');analyticsTable(root,['Источник / канал / кампания','Новые браузеры'],d.firstSources.map(x=>[x.key.split('|').filter(Boolean).join(' / '),x.count]));
+  analyticsHeading(root,'Платформы и форматы');analyticsTable(root,['Платформа','Сессии'],m.devices.map(x=>[x.key,x.count]));analyticsTable(root,['Формат','Сессии'],m.displays.map(x=>[x.key,x.count]));
+  analyticsHeading(root,'Конструктор ссылок для рекламы и QR','Используй разные кампании для администрации, НовГУ, заведений, VK, Telegram и печатных QR.');
+  const form=analyticsElement('div',undefined,'analyticsCampaign'),fields=[['Источник','vk'],['Канал','social'],['Кампания','launch_novgorod']].map(([label,value])=>{const el=analyticsElement('input');el.value=value;el.setAttribute('aria-label',label);form.append(analyticsElement('label',label),el);return el;});
+  const output=analyticsElement('input');output.readOnly=true;output.setAttribute('aria-label','Ссылка для кампании');
+  const build=()=>{const url=new URL('https://cityai.site/');['utm_source','utm_medium','utm_campaign'].forEach((k,i)=>{const v=fields[i].value.trim();if(/^[a-zA-Zа-яА-ЯёЁ0-9._-]{1,60}$/.test(v)&&!/[0-9]{7,}/.test(v))url.searchParams.set(k,v);});output.value=url.href;};
+  fields.forEach(x=>x.oninput=build);build();const copy=analyticsElement('button','Копировать ссылку');copy.type='button';copy.onclick=async()=>{try{await navigator.clipboard.writeText(output.value);copy.textContent='Скопировано';}catch{output.select();}};form.append(output,copy);root.append(form);
+  analyticsHeading(root,'Расходы и экономика','CAC, CPL, ROAS и выручка пока не рассчитываются: рекламные кабинеты, расходы и платёжные данные не подключены.');
+ }else if(analyticsTab==='places'){
+  analyticsHeading(root,'Места и партнёры','Открытия — события карточки или сообщества. GPS-посещения достопримечательностей — из сохранённого паспорта. Подписки — текущий остаток, не прирост за период.');
+  analyticsCards(root,[['Активные объекты',ss.places],['Заведения',ss.businesses],['Достопримечательности',ss.landmarks],['Подписки сейчас',ss.followers],['GPS-посещения за период',ss.verifiedVisits]]);
+  analyticsTable(root,['Место','Браузеры','Открытия','GPS-визиты','Отметки','Подписки','AR','Сайт'],analyticsPlaceRows(d));
+  analyticsHeading(root,'Маршруты','Выбор и скрытие — наблюдаемые события; начатые и завершённые — по сохранённому прогрессу.');
+  analyticsTable(root,['Маршрут','Выборы','Начато за период','Пройдено за период','Начато всего','Пройдено всего','Скрытий'],d.routes.map(x=>[analyticsRouteNames[x.id]||x.id,x.events.route_select||0,x.startedPeriod,x.completedPeriod,x.started,x.completed,x.events.route_hide||0]));
+ }else{
+  analyticsHeading(root,'GEO AR · Великий Новгород','Городская цифровая платформа · отчёт за '+range+'. Дата начала сбора событий: '+tracked+'.');
+  analyticsCards(root,[['Уникальные браузеры за период',m.visitors],['Новые посетители платформы',m.newVisitors],['Сессии',m.sessions],['Активные достопримечательности',ss.landmarks],['Подключённые заведения',ss.businesses],['GPS-посещения достопримечательностей',ss.verifiedVisits],['Профили с посещениями',ss.verifiedVisitors],['Просмотры мест',(e.place_open||0)+(e.community_open||0)],['Выборы маршрутов',e.route_select||0],['Маршруты завершены за период',d.routes.reduce((a,x)=>a+x.completedPeriod,0)],['Запуски AR-камеры',e.ar_ready||0],['Подписки на места сейчас',ss.followers]]);
+  analyticsHeading(root,'Динамика использования');analyticsChart(root,d.daily);
+  analyticsHeading(root,'Туристические маршруты');analyticsTable(root,['Маршрут','Начато за период','Пройдено за период','Начато всего','Пройдено всего'],d.routes.map(x=>[analyticsRouteNames[x.id]||x.id,x.startedPeriod,x.completedPeriod,x.started,x.completed]));
+  analyticsHeading(root,'Востребованность городских объектов');analyticsTable(root,['Объект','Открытия','GPS-визиты','AR','Подписки'],d.objects.filter(x=>['history','tourism','business'].includes(x.type)).map(x=>[x.title,(x.events.place_open||0)+(x.events.community_open||0),x.verifiedVisits,x.events.ar_ready||0,x.followers]));
+  analyticsHeading(root,'Методика','Показатели относятся к использованию GEO AR, а не ко всему туристическому потоку города. Уникальность — по браузеру, GPS-визиты — подтверждённые приложением посещения в сохранённых профилях. Один объект засчитывается один раз на профиль; маршруты могут пересекаться. Сведения о прошлых гостевых профилях могут быть недоступны после их истечения. Подписки и количество объектов — снимок на дату отчёта. Периоды до начала сбора событий не измерялись. Точные координаты и профили не раскрываются.');
+  const print=analyticsElement('button','Печать / сохранить PDF');print.className='primary';print.type='button';print.onclick=()=>{document.body.classList.add('geoarAnalyticsPrint');window.print();};root.append(print);
+ }
+}
+addEventListener('afterprint',()=>document.body.classList.remove('geoarAnalyticsPrint'));
+async function loadAnalytics(){
+ if(!adminToken)return;const epoch=++analyticsEpoch;analyticsData=null;$('analyticsContent').replaceChildren();$('analyticsStatus').textContent='Загружаем статистику…';$('analyticsExport').disabled=true;
+ try{const d=await adminRequest('/api/admin/analytics?days='+$('analyticsDays').value);if(epoch!==analyticsEpoch||!adminToken)return;analyticsData=d;renderAnalytics();$('analyticsExport').disabled=false;}
+ catch(err){if(epoch===analyticsEpoch)$('analyticsStatus').textContent='Не удалось загрузить: '+err.message;}
+}
+$('adminAnalyticsOpen').onclick=()=>{if(!adminToken||adminBusy)return;adminView('analytics');loadAnalytics();};
+$('analyticsBack').onclick=()=>adminView('catalog');$('analyticsDays').onchange=loadAnalytics;$('analyticsRefresh').onclick=loadAnalytics;
+for(const btn of document.querySelectorAll('[data-analytics-tab]'))btn.onclick=()=>{analyticsTab=btn.dataset.analyticsTab;for(const b of document.querySelectorAll('[data-analytics-tab]'))b.setAttribute('aria-pressed',String(b===btn));renderAnalytics();};
+$('analyticsExport').disabled=true;
+$('analyticsExport').onclick=()=>{
+ if(!analyticsData||!adminToken)return;const d=analyticsData,m=d.summary,city=analyticsTab==='city',rows=[['GEO AR',analyticsDate(d.start),analyticsDate(d.now)],['Показатель','Значение'],['Браузеры',m.visitors],['Сессии',m.sessions],['Новые',m.newVisitors],['GPS-визиты',d.snapshot.verifiedVisits],['Заведения',d.snapshot.businesses],['Достопримечательности',d.snapshot.landmarks],[],['Дата','Браузеры','Сессии','Новые'],...d.daily.map(x=>[x.day,x.visitors,x.sessions,x.newVisitors]),[],['Место','Браузеры','Открытия','GPS-визиты','Отметки','Подписки','AR','Сайт'],...analyticsPlaceRows(d,city),[],['Маршрут','Начато за период','Пройдено за период'],...d.routes.map(x=>[analyticsRouteNames[x.id],x.startedPeriod,x.completedPeriod])];
+ if(!city)rows.push([],['Событие','Количество','Браузеры'],...Object.entries(m.events).map(([k,v])=>[analyticsNames[k]||k,v,m.unique[k]||0]),[],['Источник','Канал','Кампания','Сессии','Браузеры','Регистрации'],...m.channels.map(x=>[x.source,x.medium,x.campaign,x.sessions,x.visitors,x.registered]),[],['Удержание','Доступные','Вернулись','Процент'],...d.retention.map(x=>['D'+x.day,x.eligible,x.returned,x.rate]));
+ const cell=x=>{let v=String(x??'');if(/^[=+@\-\t\r]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"';};
+ const blob=new Blob(['\ufeff'+rows.map(row=>row.map(cell).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='geoar-'+(city?'city':'analytics')+'-'+d.today+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+
 window.geoarFinishBoot();
 </script>
 <div id="geoIntro" role="dialog" aria-modal="true" aria-labelledby="geoIntroTitle" hidden><div class="introInner"><div class="introTop"><div class="introBrand"><img src="./favicon.svg" alt=""><span>GEO<b>AR.</b></span></div><button id="geoIntroSkip" class="introSkip" type="button">Пропустить</button></div><div id="geoIntroBody" class="introBody"><div id="geoIntroArt" class="introArt" aria-hidden="true"></div><div><div id="geoIntroKicker" class="introKicker"></div><h1 id="geoIntroTitle"></h1><p id="geoIntroDesc" class="introDesc"></p><span id="geoIntroNote" class="introNote" hidden></span></div></div><div id="geoIntroDots" class="introDots" aria-label="Экраны знакомства"></div><div class="introActions"><button id="geoIntroPrev" class="introPrev" type="button" aria-label="Предыдущий экран" hidden>‹</button><button id="geoIntroNext" class="introNext" type="button">Далее</button></div></div></div>
@@ -3188,7 +3369,7 @@ window.geoarFinishBoot();
   body.classList.remove('entering');void body.offsetWidth;body.classList.add('entering');
  }
  function open(){
-  if(!intro.hidden||home.hidden)return;
+  if(!intro.hidden||home.hidden)return;geoarTrack('onboard_open');
   clearTimeout(bootTimer);index=0;previousFocus=document.activeElement;previousInert=home.inert;previousAria=home.getAttribute('aria-hidden');
   home.inert=true;home.setAttribute('aria-hidden','true');intro.hidden=false;intro.scrollTop=0;render();$('geoIntroNext').focus({preventScroll:true});
  }
@@ -3200,7 +3381,7 @@ window.geoarFinishBoot();
  }
  function go(i){if(i<0||i>=slides.length)return;index=i;render();intro.scrollTop=0;}
  slides.forEach((item,i)=>{const b=document.createElement('button');b.type='button';b.setAttribute('aria-label','Экран '+(i+1)+': '+item.k);b.onclick=()=>go(i);$('geoIntroDots').append(b);});
- $('geoIntroSkip').onclick=close;$('geoIntroPrev').onclick=()=>go(index-1);$('geoIntroNext').onclick=()=>{if(index===slides.length-1)close();else go(index+1);};
+ $('geoIntroSkip').onclick=()=>{geoarTrack('onboard_skip');close();};$('geoIntroPrev').onclick=()=>go(index-1);$('geoIntroNext').onclick=()=>{if(index===slides.length-1){geoarTrack('onboard_complete');close();}else go(index+1);};
  $('profileIntroHelp').onclick=open;
  $('adminIntroPreview').onclick=()=>{if(!adminToken||adminBusy)return;closeAdmin();open();};
  $('adminIntroReset').onclick=()=>{if(!adminToken||adminBusy)return;seen=false;try{localStorage.removeItem(key);}catch{}adminMsg('Онбординг сброшен на этом устройстве. При следующем обычном входе он появится снова.');};
