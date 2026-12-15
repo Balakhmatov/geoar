@@ -781,6 +781,127 @@ function adminAuth(req,res,next){
  res.set('Cache-Control','no-store');next();
 }
 app.use('/api/admin',adminLimit,adminAuth);
+
+/* GEO AR first-party product analytics. No coordinates, raw referrers, IPs, names or account IDs in telemetry. */
+const analyticsEvents=['open','foreground','map_ready','map_error','map_filter','place_open','community_open','route_catalog','route_select','route_start','route_hide','tour_visit','route_complete','ar_open','ar_ready','ar_error','gps_ready','gps_error','register','login','follow','unfollow','checkin','going','circle_post','circle_view','friend_request','friend_accept','invite','onboard_open','onboard_complete','onboard_skip','install','website_click'];
+const analyticsEventSet=new Set(analyticsEvents);
+const analyticsSchema=new mongoose.Schema({
+ _id:String,visitor:String,session:String,event:String,at:Date,expiresAt:Date,source:String,medium:String,campaign:String,platform:String,display:String,object:String,value:String,seconds:Number
+},{versionKey:false});
+analyticsSchema.index({at:1});analyticsSchema.index({visitor:1,at:1});analyticsSchema.index({expiresAt:1},{expireAfterSeconds:0});
+const AnalyticsEvent=mongoose.model('AnalyticsEvent',analyticsSchema,'analytics_events');
+const analyticsVisitorSchema=new mongoose.Schema({_id:String,firstSeen:Date,lastSeen:Date,source:String,medium:String,campaign:String,expiresAt:Date},{versionKey:false});
+analyticsVisitorSchema.index({firstSeen:1});analyticsVisitorSchema.index({expiresAt:1},{expireAfterSeconds:0});
+const AnalyticsVisitor=mongoose.model('AnalyticsVisitor',analyticsVisitorSchema,'analytics_visitors');
+const analyticsLimit=rateLimit({windowMs:60000,limit:80,standardHeaders:true,legacyHeaders:false});
+const analyticsHash=v=>crypto.createHmac('sha256',SECRET).update('analytics-v1:'+v).digest('hex');
+const analyticsToken=(v,fallback='')=>typeof v==='string'&&/^[a-zA-Zа-яА-ЯёЁ0-9._-]{1,60}$/.test(v)&&!/[0-9]{7,}/.test(v)?v.toLowerCase():fallback;
+const analyticsId=v=>typeof v==='string'&&/^[a-f0-9]{32}$/.test(v);
+app.post('/api/analytics/events',analyticsLimit,route(async(req,res)=>{
+ if(!isTrustedWrite(req))return res.sendStatus(403);
+ const b=req.body||{};
+ if(!analyticsId(b.visitor)||!analyticsId(b.session)||!Array.isArray(b.events)||b.events.length<1||b.events.length>20)return res.sendStatus(400);
+ const visitor=analyticsHash(b.visitor),session=analyticsHash(b.visitor+':'+b.session),at=new Date(),expiresAt=new Date(+at+400*86400000);
+ const source=analyticsToken(b.source,'direct'),medium=analyticsToken(b.medium,'none'),campaign=analyticsToken(b.campaign);
+ const platform=['ios','android','windows','mac','other'].includes(b.platform)?b.platform:'other';
+ const display=['pwa','browser','embedded'].includes(b.display)?b.display:'browser';
+ const rows=[];
+ for(const e of b.events){
+  if(!e||!analyticsId(e.id)||!analyticsEventSet.has(e.event))continue;
+  const object=typeof e.object==='string'&&(/^[a-f0-9]{24}$/.test(e.object)||Object.prototype.hasOwnProperty.call(TOURIST_ROUTE_IDS,e.object))?e.object:'';
+  const value=analyticsToken(e.value);
+  const seconds=e.event==='foreground'&&Number.isFinite(e.seconds)?Math.max(0,Math.min(30,Math.floor(e.seconds))):0;
+  rows.push({_id:analyticsHash(b.visitor+':'+e.id),visitor,session,event:e.event,at,expiresAt,source,medium,campaign,platform,display,object,value,seconds});
+ }
+ if(!rows.length)return res.sendStatus(400);
+ await AnalyticsVisitor.updateOne({_id:visitor},{$setOnInsert:{firstSeen:at,source,medium,campaign},$max:{lastSeen:at,expiresAt}},{upsert:true});
+ await AnalyticsEvent.bulkWrite(rows.map(row=>({updateOne:{filter:{_id:row._id},update:{$setOnInsert:row},upsert:true}})),{ordered:false});
+ res.status(204).end();
+}));
+const analyticsDay=t=>new Date(+new Date(t)+3*3600000).toISOString().slice(0,10);
+const analyticsStart=(today,days)=>new Date(+new Date(today+'T00:00:00+03:00')-days*86400000);
+const analyticsPercent=(a,b)=>b?Math.round(a/b*1000)/10:null;
+const analyticsInc=(m,k,n=1)=>m.set(k,(m.get(k)||0)+n);
+const analyticsRank=(m,limit=30)=>[...m].map(([key,count])=>({key,count})).sort((a,b)=>b.count-a.count).slice(0,limit);
+function analyticsBucket(){return {visitors:new Set(),sessions:new Map(),events:new Map(),people:new Map(),daily:new Map(),objects:new Map(),routes:new Map(),seconds:0};}
+function analyticsAdd(b,e){
+ b.visitors.add(e.visitor);analyticsInc(b.events,e.event);b.seconds+=e.seconds||0;
+ if(!b.people.has(e.event))b.people.set(e.event,new Set());b.people.get(e.event).add(e.visitor);
+ const day=analyticsDay(e.at);
+ if(!b.daily.has(day))b.daily.set(day,{users:new Set(),sessions:new Set(),events:0,seconds:0});
+ const d=b.daily.get(day);d.users.add(e.visitor);d.sessions.add(e.session);d.events++;d.seconds+=e.seconds||0;
+ if(!b.sessions.has(e.session))b.sessions.set(e.session,{visitor:e.visitor,source:e.source,medium:e.medium,campaign:e.campaign,platform:e.platform,display:e.display,events:new Set(),seconds:0});
+ const session=b.sessions.get(e.session);session.events.add(e.event);session.seconds+=e.seconds||0;
+ if(e.object){
+  const map=Object.prototype.hasOwnProperty.call(TOURIST_ROUTE_IDS,e.object)?b.routes:b.objects;
+  if(!map.has(e.object))map.set(e.object,{counts:new Map(),visitors:new Set()});
+  const o=map.get(e.object);analyticsInc(o.counts,e.event);o.visitors.add(e.visitor);
+ }
+}
+function analyticsSummary(b){
+ const acquisition=new Map(),devices=new Map(),displays=new Map();let engaged=0;
+ const activation=['place_open','community_open','route_select','ar_ready','tour_visit','checkin','follow'];
+ for(const x of b.sessions.values()){
+  const key=[x.source,x.medium,x.campaign].join('|');
+  if(!acquisition.has(key))acquisition.set(key,{source:x.source,medium:x.medium,campaign:x.campaign,sessions:0,visitors:new Set(),engaged:0,registered:new Set()});
+  const a=acquisition.get(key);a.sessions++;a.visitors.add(x.visitor);
+  analyticsInc(devices,x.platform);analyticsInc(displays,x.display);
+  if(x.seconds>=30||activation.some(v=>x.events.has(v))){engaged++;a.engaged++;}
+  if(x.events.has('register'))a.registered.add(x.visitor);
+ }
+ const unique=Object.fromEntries([...b.people].map(([k,v])=>[k,v.size]));
+ const activated=new Set();for(const key of activation)for(const id of b.people.get(key)||[])activated.add(id);
+ return {visitors:b.visitors.size,sessions:b.sessions.size,engaged,activation:activated.size,seconds:b.seconds,averageSeconds:b.sessions.size?Math.round(b.seconds/b.sessions.size):null,engagementRate:analyticsPercent(engaged,b.sessions.size),activationRate:analyticsPercent(activated.size,b.visitors.size),events:Object.fromEntries(b.events),unique,
+  channels:[...acquisition.values()].map(x=>({...x,visitors:x.visitors.size,registered:x.registered.size})).sort((a,b)=>b.sessions-a.sessions).slice(0,100),
+  devices:analyticsRank(devices),displays:analyticsRank(displays)};
+}
+function analyticsObjectRows(map){return [...map].map(([id,o])=>({id,visitors:o.visitors.size,events:Object.fromEntries(o.counts)})).sort((a,b)=>b.visitors-a.visitors);}
+app.get('/api/admin/analytics',route(async(req,res)=>{
+ const days=[7,30,90].includes(Number(req.query.days))?Number(req.query.days):30,now=new Date(),today=analyticsDay(now),start=analyticsStart(today,days-1),previousStart=analyticsStart(today,2*days-1),scanStart=analyticsStart(today,Math.max(2*days-1,29)),current=analyticsBucket(),previous=analyticsBucket(),activity=new Map();
+ const cursor=AnalyticsEvent.find({at:{$gte:scanStart,$lte:now}}).select('-_id -expiresAt').sort({at:1}).lean().cursor();
+ for await(const e of cursor){
+  const day=analyticsDay(e.at);if(!activity.has(day))activity.set(day,new Set());activity.get(day).add(e.visitor);
+  if(+e.at>=+start)analyticsAdd(current,e);else if(+e.at>=+previousStart)analyticsAdd(previous,e);
+ }
+ const activeWindow=n=>{const users=new Set(),from=analyticsDay(analyticsStart(today,n-1));for(const [d,ids] of activity)if(d>=from)for(const id of ids)users.add(id);return users.size;};
+ const firstDaily=new Map(),firstSources=new Map(),cohorts={1:{eligible:0,returned:0},7:{eligible:0,returned:0},30:{eligible:0,returned:0}};let newVisitors=0,previousNew=0;
+ const vc=AnalyticsVisitor.find({firstSeen:{$gte:previousStart,$lte:now}}).select('firstSeen source medium campaign').lean().cursor();
+ for await(const v of vc){
+  if(+v.firstSeen<+start){if(previous.visitors.has(v._id))previousNew++;continue;}
+  if(!current.visitors.has(v._id))continue;
+  newVisitors++;const day=analyticsDay(v.firstSeen);analyticsInc(firstDaily,day);
+  analyticsInc(firstSources,[v.source,v.medium,v.campaign].join('|'));
+  for(const n of [1,7,30]){
+   const target=analyticsDay(new Date(+new Date(day+'T00:00:00+03:00')+n*86400000));
+   if(target>=today)continue;
+   cohorts[n].eligible++;if(activity.get(target)?.has(v._id))cohorts[n].returned++;
+  }
+ }
+ const daily=[];for(let i=days-1;i>=0;i--){const day=analyticsDay(analyticsStart(today,i)),d=current.daily.get(day);daily.push({day,visitors:d?.users.size||0,sessions:d?.sessions.size||0,newVisitors:firstDaily.get(day)||0,events:d?.events||0,seconds:d?.seconds||0});}
+ const since=await AnalyticsEvent.findOne().sort({at:1}).select('at').lean();
+ const [registered,guests,online,friends,places,members,circles]=await Promise.all([
+  User.countDocuments({guest:{$ne:true}}),User.countDocuments({guest:true}),User.countDocuments({lastSeenAt:{$gte:new Date(+now-5*60000)}}),Friendship.countDocuments({status:'accepted'}),
+  WorldObject.find({enabled:true,demo:{$ne:true}}).select('title type mapCategory').lean(),
+  CommunityMember.aggregate([{$group:{_id:'$placeId',followers:{$sum:{$cond:['$following',1,0]}},here:{$sum:{$cond:[{$and:[{$eq:['$intent','here']},{$gt:['$intentUntil',now]}]},1,0]}},going:{$sum:{$cond:[{$and:[{$eq:['$intent','going']},{$gt:['$intentUntil',now]}]},1,0]}}}}]),
+  CommunityCircle.countDocuments({expiresAt:{$gt:now}})
+ ]);
+ const placeMap=new Map(places.map(x=>[String(x._id),x])),memberMap=new Map(members.map(x=>[String(x._id),x])),verified=new Map(),tourRoutes=Object.fromEntries(Object.keys(TOURIST_ROUTE_IDS).map(id=>[id,{id,started:0,completed:0,startedPeriod:0,completedPeriod:0,walk:0,car:0}]));
+ let visitCount=0,visitorsWithVisits=0;
+ const uc=User.find({$or:[{tourVisits:{$exists:true}},{tourProgress:{$exists:true}}]}).select('tourVisits tourProgress').lean().cursor();
+ for await(const u of uc){
+  const p=touristProgressView(u.tourProgress,u.tourVisits);let had=false;
+  for(const [id,date] of Object.entries(p._visits)){if(+new Date(date)>=+start&&+new Date(date)<=+now){analyticsInc(verified,id);visitCount++;had=true;}}
+  if(had)visitorsWithVisits++;
+  for(const [id,row] of Object.entries(tourRoutes)){const v=p[id];if(!v)continue;if(v.startedAt){row.started++;if(+new Date(v.startedAt)>=+start&&+new Date(v.startedAt)<=+now)row.startedPeriod++;row[v.mode==='car'?'car':'walk']++;}if(v.completedAt){row.completed++;if(+new Date(v.completedAt)>=+start&&+new Date(v.completedAt)<=+now)row.completedPeriod++;}}
+ }
+ const allObjects=analyticsObjectRows(current.objects),objectMetrics=new Map(allObjects.map(x=>[x.id,x]));
+ const objects=places.map(p=>{const id=String(p._id),o=objectMetrics.get(id),m=memberMap.get(id);return {id,title:p.title,type:p.type,category:p.mapCategory||'',visitors:o?.visitors||0,events:o?.events||{},followers:m?.followers||0,here:m?.here||0,going:m?.going||0,verifiedVisits:verified.get(id)||0};}).sort((a,b)=>b.visitors-a.visitors||b.verifiedVisits-a.verifiedVisits||b.followers-a.followers);
+ const routeEvents=new Map(analyticsObjectRows(current.routes).map(x=>[x.id,x]));
+ const routes=Object.values(tourRoutes).map(x=>({...x,events:routeEvents.get(x.id)?.events||{},visitors:routeEvents.get(x.id)?.visitors||0}));
+ const summary=analyticsSummary(current),prior=analyticsSummary(previous);
+ res.json({days,start,today,now,trackingSince:since?.at||null,summary:{...summary,newVisitors,returningVisitors:summary.visitors-newVisitors,dau:activeWindow(1),wau:activeWindow(7),mau:activeWindow(30)},previous:{...prior,newVisitors:previousNew},daily,retention:Object.entries(cohorts).map(([day,x])=>({day:Number(day),...x,rate:analyticsPercent(x.returned,x.eligible)})),firstSources:analyticsRank(firstSources,100),objects,routes,snapshot:{registered,guests,online,friends,circles,places:places.length,businesses:places.filter(p=>p.type==='business').length,landmarks:places.filter(p=>['history','tourism'].includes(p.type)).length,followers:objects.reduce((n,x)=>n+x.followers,0),verifiedVisits:visitCount,verifiedVisitors:visitorsWithVisits}});
+}));
+
 const assetDir=path.join(__dirname,'world-assets');
 function assetType(buf){
  if(buf.length>=24&&buf.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))&&buf.toString('ascii',12,16)==='IHDR'){
