@@ -173,6 +173,7 @@
 #mapHome .worldMarker.categoryPin.photoFallback .categoryPinArt{transform:translateY(-28%)}
 #mapHome .categoryItemArt{width:29px;height:29px;display:block}
 #mapHome .photoPin .categoryItemArt{position:absolute;width:60%;height:60%;left:20%;top:20%}
+#mapHome .landmarkPhotoPlaceholder{position:absolute;inset:0;display:grid;place-items:center;color:#64748b;font-size:10px;font-weight:650;background:#e8edf1;border-radius:inherit}#mapHome .landmarkPhotoPlaceholder[hidden]{display:none}
 #mapHome .photoPin .pinPhoto{z-index:1}
 
 #mapHome .selfPin.lastFix .selfAvatar{opacity:.68;box-shadow:0 0 0 5px #4279e824,0 4px 12px #19334d33}
@@ -1316,9 +1317,25 @@ let serverObjects=[],worldLoadState='loading',chosenWorld=null;
 const mapBaseValues=Object.fromEntries(['lat','lon','height','radius','bubbleWidth','minBubblePx'].map(id=>[id,$(id).value]));
 function safeCover(p){
  if(!p||typeof p.url!=='string')return null;
- const ok=v=>typeof v==='string'&&(/^\/api\/assets\/[a-f0-9]{64}\.(png|jpg|webp)$/.test(v)||v.startsWith('https://upload.wikimedia.org/wikipedia/commons/'));
+ const ok=v=>typeof v==='string'&&(/^\/api\/assets\/[a-f0-9]{64}\.(png|jpg|webp)$/.test(v)||/^https:\/\/(?:upload|thumb)\.wikimedia\.org\/wikipedia\/commons\//.test(v));
  if(!ok(p.url))return null;
  return {url:p.url,thumbUrl:ok(p.thumbUrl)?p.thumbUrl:p.url,creditUrl:typeof p.creditUrl==='string'&&p.creditUrl.startsWith('https://commons.wikimedia.org/wiki/File:')?p.creditUrl:'',credit:typeof p.credit==='string'?p.credit.slice(0,180):''};
+}
+function photoCandidates(p,small=false){
+ if(!p)return [];const urls=[small?p.thumbUrl:p.url,small?p.url:p.thumbUrl].filter(Boolean),out=[];
+ for(const url of urls){
+  out.push(url);
+  if(/^https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/thumb\//.test(url))out.push(url.replace('https://upload.wikimedia.org/','https://thumb.wikimedia.org/'));
+ }
+ const original=urls.find(u=>/^https:\/\/(?:upload|thumb)\.wikimedia\.org\/wikipedia\/commons\/thumb\//.test(u));
+ if(original)out.push(original.replace('https://thumb.wikimedia.org/','https://upload.wikimedia.org/').replace('/commons/thumb/','/commons/').replace(/\/[^/]+$/,''));
+ return [...new Set(out)];
+}
+function loadPlacePhoto(img,p,small=false,failed=()=>{},loaded=()=>{}){
+ const urls=photoCandidates(p,small);let i=0;
+ img.referrerPolicy='no-referrer';img.onload=()=>{img.hidden=false;loaded();};
+ img.onerror=()=>{if(++i<urls.length)img.src=urls[i];else{img.hidden=true;failed();}};
+ if(urls.length){img.hidden=false;img.src=urls[0];}else{img.hidden=true;failed();}
 }
 const legacyLandmarkRanks=[[100,10.5],[96,12.8],[92,13.2],[68,14.7],[65,14.2],[94,12],[82,14],[58,15],[86,13.5],[76,14.2],[74,14],[85,13.2],[80,13.5],[62,14.2],[84,13],[93,11.8],[91,11.8],[90,12],[77,13.5],[73,13.5],[56,15],[67,14.5],[59,15],[72,14.5]];
 function mapRank(o){
@@ -2020,7 +2037,7 @@ function renderRoutePanel(){
    const thumb=document.createElement('span');thumb.className='routeThumb';
    const stops=routeObjects(r),cover=routeCover(r,stops);
    const fallback=document.createElement('span');fallback.className='routeThumbFallback';fallback.textContent='Фото маршрута';thumb.append(fallback);
-   if(cover){const img=document.createElement('img');img.alt='';img.src=cover.url;img.referrerPolicy='no-referrer';img.onload=()=>fallback.remove();img.onerror=()=>{const backup=serverObjects.find(o=>o.id===r.cover)?.photo;if(backup&&img.src!==backup.url){img.src=backup.url;}else img.remove();};thumb.prepend(img);}
+   if(cover){const img=document.createElement('img');img.alt='';thumb.prepend(img);loadPlacePhoto(img,cover,false,()=>{const backup=serverObjects.find(o=>o.id===r.cover)?.photo;if(backup&&backup.url!==cover.url)loadPlacePhoto(img,backup,false,()=>img.remove(),()=>fallback.remove());else img.remove();},()=>fallback.remove());}
    const title=document.createElement('strong');title.textContent=r.title;const desc=document.createElement('small');desc.textContent=r.desc;const count=document.createElement('span');count.className='routeCount';count.textContent=routePointCount(r.ids.length+r.food.length)+' · '+r.duration+' · '+r.food.length+' гастропауза'+(r.food.length===1?'':'(ы)');button.append(thumb,title,desc,count);
    if(tourState(r)){const status=document.createElement('span');status.className='routeCatalogProgress';status.textContent=tourIsDone(r)?'✓ Маршрут пройден':tourVisited(r)+' из '+r.ids.length+' · продолжить';button.append(status);}
    button.onclick=()=>selectTouristRoute(r.id,true);rail.append(button);if(cover?.creditUrl){const credit=document.createElement('a');credit.className='routePhotoCredit';credit.href=cover.creditUrl;credit.target='_blank';credit.rel='noopener noreferrer';credit.textContent=cover.credit||'Фото и лицензия ↗';rail.append(credit);}
@@ -2040,7 +2057,7 @@ function renderRoutePanel(){
  if(routeStopsOpen)routeItinerary().forEach(entry=>{const {o,i}=entry;
   const button=document.createElement('button');button.type='button';button.className='routeStop';button.style.setProperty('--route-color',selectedRoute.color);button.disabled=!o;
   const visual=entry.food?'food':routeVisitVisual(selectedRoute,i);const n=document.createElement('span');n.className='routeStopNo'+(visual?' '+visual:'');button.classList.toggle('next',visual==='next');n.textContent=visual==='visited'?'✓':entry.number;button.append(n);
-  const photo=routeThemedPhoto(o,selectedRoute);if(photo?.thumbUrl){const img=document.createElement('img');img.className='routeStopPhoto';img.alt='';img.src=photo.thumbUrl;img.referrerPolicy='no-referrer';img.onerror=()=>img.remove();button.append(img);}
+  const photo=routeThemedPhoto(o,selectedRoute);if(photo?.thumbUrl){const img=document.createElement('img');img.className='routeStopPhoto';img.alt='';button.append(img);loadPlacePhoto(img,photo,true,()=>img.remove());}
   const title=document.createElement('span');title.className='routeStopName';title.textContent=(o?.title||entry.f?.title||'Точка недоступна')+(entry.food?' · по желанию':'');button.append(title);
   button.onclick=()=>{if(o)selectCityObject(o);};list.append(button);
  });
@@ -2260,7 +2277,11 @@ function scheduleMapLayout(){
  if(!cityMap||mapLeaving||mapLayoutFrame!==null)return;
  mapLayoutFrame=requestAnimationFrame(()=>{mapLayoutFrame=null;layoutMapObjects();});
 }
-function addWorldMarker(o){const el=document.createElement('button');el.className='worldMarker'+(o.kind==='ai'?' ai':o.type?' '+o.type:'');el.type='button';if(o.kind==='people'){el.classList.add('person');if(o.friend)el.classList.add('friend');const face=document.createElement('span');face.className='personFace';face.style.setProperty('--avatar',o.avatar);putAvatar(face,o.photoAvatar||'',o.title);const dot=document.createElement('span');dot.className='personStatus';face.append(dot);const lastSeen=document.createElement('span');lastSeen.className='personLastSeen';lastSeen.hidden=true;lastSeen.setAttribute('aria-hidden','true');const name=document.createElement('span');name.className='personName';name.textContent=o.title;el.append(face,lastSeen,name);}else {setCategoryPin(el,o);if(o.photo&&['history','tourism'].includes(o.type)){el.innerHTML=mapIconSvg(mapIconCategory(o),false);el.classList.remove('categoryPin');el.classList.add('photoPin');const img=document.createElement('img');img.className='pinPhoto';img.alt='';img.decoding='async';img.referrerPolicy='no-referrer';img.onerror=()=>{if(img.getAttribute('src')!==o.photo.url){img.src=o.photo.url;return;}img.remove();setCategoryPin(el,o);el.classList.add('photoFallback');scheduleMapLayout();};img.src=o.photo.thumbUrl;el.append(img);}}el.setAttribute('aria-label',o.title);el.setAttribute('aria-pressed','false');el.onclick=e=>{e.stopPropagation();if(adminPicking){finishAdminPick({lng:o.coords[0],lat:o.coords[1]});return;}selectCityObject(o);};const marker=new maplibregl.Marker({element:el,anchor:o.kind!=='people'&&!el.classList.contains('photoPin')?'bottom':'center'}).setLngLat(o.coords).addTo(cityMap);worldMarkers.push({o,el,marker});if(o.kind!=='people')el.hidden=true;}
+function addWorldMarker(o){const el=document.createElement('button');el.className='worldMarker'+(o.kind==='ai'?' ai':o.type?' '+o.type:'');el.type='button';if(o.kind==='people'){el.classList.add('person');if(o.friend)el.classList.add('friend');const face=document.createElement('span');face.className='personFace';face.style.setProperty('--avatar',o.avatar);putAvatar(face,o.photoAvatar||'',o.title);const dot=document.createElement('span');dot.className='personStatus';face.append(dot);const lastSeen=document.createElement('span');lastSeen.className='personLastSeen';lastSeen.hidden=true;lastSeen.setAttribute('aria-hidden','true');const name=document.createElement('span');name.className='personName';name.textContent=o.title;el.append(face,lastSeen,name);}else if(['history','tourism'].includes(o.type)){
+ el.classList.add('photoPin');
+ const placeholder=document.createElement('span');placeholder.className='landmarkPhotoPlaceholder';placeholder.textContent='Фото';el.append(placeholder);
+ if(o.photo){const img=document.createElement('img');img.className='pinPhoto';img.alt='';img.decoding='async';el.append(img);loadPlacePhoto(img,o.photo,true,()=>{el.classList.add('landmarkNoPhoto');},()=>{placeholder.hidden=true;el.classList.remove('landmarkNoPhoto');});}else el.classList.add('landmarkNoPhoto');
+ }else setCategoryPin(el,o);el.setAttribute('aria-label',o.title);el.setAttribute('aria-pressed','false');el.onclick=e=>{e.stopPropagation();if(adminPicking){finishAdminPick({lng:o.coords[0],lat:o.coords[1]});return;}selectCityObject(o);};const marker=new maplibregl.Marker({element:el,anchor:o.kind!=='people'&&!el.classList.contains('photoPin')?'bottom':'center'}).setLngLat(o.coords).addTo(cityMap);worldMarkers.push({o,el,marker});if(o.kind!=='people')el.hidden=true;}
 
 function syncWorldMarkers(){
  if(!cityMap||mapLeaving||!mapMarkersReady)return;
@@ -2721,7 +2742,7 @@ function refreshMyAvatar(){const photo=myUser?myUser.avatarPhoto:guestPhoto,name
 function showCardPhoto(o){
  const image=$('mapCardPhoto'),credit=$('mapCardCredit');image.hidden=true;image.removeAttribute('src');credit.hidden=true;credit.removeAttribute('href');
  const photo=o.kind==='people'?(validAvatar(o.photoAvatar)?o.photoAvatar:''):o.photo?.url;
- if(!photo)return;image.classList.toggle('personPhoto',o.kind==='people');image.alt=o.title;image.referrerPolicy='no-referrer';image.onerror=()=>{if(o.photo?.thumbUrl&&image.getAttribute('src')!==o.photo.thumbUrl){image.src=o.photo.thumbUrl;return;}image.hidden=true;credit.hidden=true;};image.hidden=false;image.src=photo;
+ if(!photo)return;image.classList.toggle('personPhoto',o.kind==='people');image.alt=o.title;loadPlacePhoto(image,o.kind==='people'?{url:photo}:o.photo,false,()=>{credit.hidden=true;});
  if(o.photo?.creditUrl){credit.href=o.photo.creditUrl;credit.hidden=false;}
 }
 async function profileRequest(url,method='GET',body,legacy=false){
@@ -2743,7 +2764,7 @@ function openCommunity(o,fromOwn=false){
  closeCityCard();closeSocialProfile();$('profilePanel').hidden=true;communityEpoch++;communityObject=o;communityData=null;communityBusy=false;communityLoading=false;communityDirty=false;communityReturnOwn=fromOwn;closeCircle();$('circleList').replaceChildren();$('circleMessage').textContent='';
  communityMemberTab='followers';$('communityMemberList').scrollTop=0;$('communityPage').hidden=false;$('communityPage').scrollTop=0;renderCommunityRoutes(o);$('communityTitle').textContent=o.title;renderTourVisitCard();$('communityTag').textContent=o.tag||'Место GEO AR';
  const detailed=touristGuideTexts[o.id]||o.description||'';const short=o.description||'Место GEO AR.';const first=short.match(/^.*?[.!?](?=\s|$)/)?.[0]||short;$('communityDescription').textContent=first;$('communityGuideText').textContent=detailed;$('communityGuideDetails').hidden=detailed===first||!detailed;$('communityGuideDetails').open=false;
- const photo=$('communityCover');photo.hidden=!o.photo?.url;photo.removeAttribute('src');if(o.photo?.url){photo.src=o.photo.url;photo.onerror=()=>{photo.hidden=true;};}
+ const photo=$('communityCover');photo.onload=null;photo.onerror=null;photo.hidden=true;photo.removeAttribute('src');if(o.photo?.url)loadPlacePhoto(photo,o.photo);
  for(const [id,url] of [['communitySource',o.sourceUrl],['communityCredit',o.photo?.creditUrl]]){const el=$(id);el.hidden=!url;el.removeAttribute('href');if(url)el.href=url;if(id==='communityCredit')el.textContent=o.photo?.credit?'Фото: '+o.photo.credit+' ↗':'Фото и лицензия ↗';}
  $('communityAR').hidden=!o.ar;$('communityStatusInput').value='';$('communityStatusCount').textContent='0/50';
  $('communityFriends').replaceChildren();$('communityPosts').replaceChildren();communityMsg('');renderCommunity();refreshCommunity();loadCircles();
