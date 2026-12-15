@@ -978,7 +978,8 @@ function validateWorld(body){
  const rank={};
  if(body.priority!==undefined){rank.priority=num(body.priority,1,100,'приоритет');if(!Number.isInteger(rank.priority))fail('Приоритет должен быть целым числом');}
  if(body.minZoom!==undefined)rank.minZoom=num(body.minZoom,3,20,'минимальный масштаб');
- return {...osmLink,...rank,...(photoUrl===undefined?{}:{photo:{url:photoUrl,thumbUrl:photoUrl,creditUrl:''}}),type,title:str(body.title,100,'название',true),description:str(body.description,3000,'описание'),sourceUrl,
+ const navigation=body.navigationPoint===undefined?{}:body.navigationPoint===null?{navigationPoint:null}:{navigationPoint:{lat:num(body.navigationPoint?.lat,-85,85,'широта подхода'),lon:num(body.navigationPoint?.lon,-180,180,'долгота подхода')}};
+ return {...osmLink,...rank,...navigation,...(photoUrl===undefined?{}:{photo:{url:photoUrl,thumbUrl:photoUrl,creditUrl:''}}),type,title:str(body.title,100,'название',true),description:str(body.description,3000,'описание'),sourceUrl,
  lat:num(body.lat,-85,85,'широта'),lon:num(body.lon,-180,180,'долгота'),height:num(body.height,-20,100,'высота'),
  visibilityRadius:num(body.visibilityRadius,10,1000,'радиус видимости'),interactionRadius:num(body.interactionRadius,1,1000,'радиус действия'),
  ...(body.socialEventUntil===undefined?{}:{socialEventUntil:validateSocialEventUntil(body.socialEventUntil)}),mapIcon:str(body.mapIcon,16,'иконка'),...(body.mapCategory===undefined?{}:{mapCategory:en(body.mapCategory,["","restaurant","bar","coffee","bakery","confectionery","fastfood","shop","clothes","souvenir","beauty","hair","nails","spa","pharmacy","medical","fitness","event","culture","nightclub","hotel","bonus","park","transport","history","other"],'иконка на карте')}),ar:{mode,assetUrl,scale:num(body.ar?.scale,.1,10,'масштаб')},
@@ -1771,7 +1772,7 @@ async function seedCityCatalog(){
  // Retire old fictional history, tourism, AI and event placeholders, if present.
  await WorldObject.updateMany({_id:{$in:[3,4,5,6].map(i=>new mongoose.Types.ObjectId('67000000000000000000000'+i))},description:/демонстрац/i},{$set:{enabled:false}});
  // Alternate thematic photos do not replace the ordinary landmark cover.
- const eveningPhotos=[["Nightly kreml Veliky Novgorod.jpg","Konstantin hramov · CC BY-SA 4.0"],["Вечерний вид на Новгородский Детинец.jpg","Zoobik25 · CC BY-SA 4.0"],["Новгородский кремль вечером.jpg","Dio-fine-art · CC BY-SA 3.0"]].map(([file,credit])=>({...commonsPhoto(file),credit:credit+' · уменьшенный размер',theme:'evening'}));
+ const eveningPhotos=[["Nightly kreml Veliky Novgorod.jpg","Konstantin hramov · CC BY-SA 4.0"],["Вечерний вид на Новгородский Детинец.jpg","Zoobik25 · CC BY-SA 4.0"],["Новгородский кремль вечером.jpg","Dio-fine-art · CC BY-SA 3.0"]].map(([file,credit])=>{const p=commonsPhoto(file);return {...p,url:p.url.replace(/\/960px-/,'/640px-'),thumbUrl:p.thumbUrl.replace(/\/330px-/,'/320px-'),credit:credit+' · уменьшенный размер',theme:'evening'};});
  await WorldObject.updateOne({_id:new mongoose.Types.ObjectId('680000000000000000000001'),'photos.0':{$exists:false}},{$set:{photos:eveningPhotos}},{timestamps:false});
  // Fill photos only for the original landmark IDs. Preserve custom photos and explicit removals.
  await WorldObject.bulkWrite(landmarkPhotoFiles.map((file,i)=>({updateOne:{
