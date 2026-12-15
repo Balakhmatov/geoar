@@ -95,7 +95,9 @@ const objectSchema=new mongoose.Schema({
  demo:{type:Boolean,default:false},
  sourceUrl:String,
  photo:{url:String,thumbUrl:String,creditUrl:String,credit:String},
+ photos:{type:[new mongoose.Schema({url:String,thumbUrl:String,creditUrl:String,credit:String,theme:String},{_id:false})],default:undefined},
  lat:{type:Number,required:true},lon:{type:Number,required:true},
+ navigationPoint:{lat:Number,lon:Number},
  height:{type:Number,default:1.5},
  visibilityRadius:{type:Number,default:300},
  interactionRadius:{type:Number,default:25},
@@ -480,8 +482,9 @@ app.get('/api/objects',route(async(req,res)=>{
 }));
 
 /* Curated sightseeing routes: no GPS, traffic or arbitrary client coordinates. */
-const TOURIST_ROUTE_IDS={"heart":["68000000000000000000000d","680000000000000000000001","680000000000000000000003","680000000000000000000002","680000000000000000000019","680000000000000000000004","680000000000000000000018"],"trade":["68000000000000000000001a","680000000000000000000006","680000000000000000000007","680000000000000000000008","68000000000000000000001d","68000000000000000000000a","680000000000000000000009"],"evening":["680000000000000000000020","680000000000000000000015","68000000000000000000001e","68000000000000000000000d","68000000000000000000000c","68000000000000000000000e","68000000000000000000001f","680000000000000000000017","680000000000000000000006"],"origins":["680000000000000000000010","680000000000000000000011","680000000000000000000014"],"family":["68000000000000000000001e","68000000000000000000000d","68000000000000000000001c","680000000000000000000003","68000000000000000000001b","68000000000000000000000e","68000000000000000000001f"]};
-const TOURIST_ROUTE_FOOD={"heart":[{"id":"690000000000000000000009","title":"На Сенной","after":"680000000000000000000018"}],"trade":[{"id":"690000000000000000000008","title":"Дом Берга","after":"680000000000000000000008"}],"evening":[{"id":"690000000000000000000005","title":"Фрегат Флагман","after":"680000000000000000000006"}],"origins":[{"id":"69000000000000000000000a","title":"Юрьевское подворье","after":"680000000000000000000010"}],"family":[{"id":"690000000000000000000003","title":"ХочуТорт","after":"68000000000000000000001b"}]};
+const LEGACY_TOURIST_ROUTE_IDS={"heart":["68000000000000000000000d","680000000000000000000001","680000000000000000000003","680000000000000000000002","680000000000000000000019","680000000000000000000004","680000000000000000000018"],"trade":["68000000000000000000001a","680000000000000000000006","680000000000000000000007","680000000000000000000008","68000000000000000000001d","68000000000000000000000a","680000000000000000000009"],"evening":["680000000000000000000020","680000000000000000000015","68000000000000000000001e","68000000000000000000000d","68000000000000000000000c","68000000000000000000000e","68000000000000000000001f","680000000000000000000017","680000000000000000000006"],"origins":["680000000000000000000010","680000000000000000000011","680000000000000000000014"],"family":["68000000000000000000001e","68000000000000000000000d","68000000000000000000001c","680000000000000000000003","68000000000000000000001b","68000000000000000000000e","68000000000000000000001f"]};
+const TOURIST_ROUTE_IDS={"heart":["680000000000000000000005","680000000000000000000015","68000000000000000000000d","680000000000000000000001","68000000000000000000001b","680000000000000000000004","680000000000000000000002","680000000000000000000019","680000000000000000000003","680000000000000000000018","68000000000000000000000c"],"trade":["68000000000000000000000f","680000000000000000000024","680000000000000000000009","68000000000000000000000a","68000000000000000000001d","680000000000000000000029","680000000000000000000008","680000000000000000000007","680000000000000000000006","680000000000000000000025","68000000000000000000001a"],"evening":["680000000000000000000027","680000000000000000000016","680000000000000000000021","680000000000000000000020","68000000000000000000001e","68000000000000000000000d","680000000000000000000001","68000000000000000000000e","68000000000000000000001f","680000000000000000000017","680000000000000000000026"],"origins":["68000000000000000000000b","68000000000000000000002a","680000000000000000000010","680000000000000000000011","680000000000000000000014","680000000000000000000013","680000000000000000000012"],"family":["68000000000000000000002b","680000000000000000000023","680000000000000000000022","680000000000000000000028","68000000000000000000001c","680000000000000000000018","680000000000000000000003","68000000000000000000001b","68000000000000000000001e","68000000000000000000000d"]};
+const TOURIST_ROUTE_FOOD={"heart":[{"id":"690000000000000000000009","title":"На Сенной","before":"680000000000000000000005"}],"trade":[{"id":"690000000000000000000008","title":"Дом Берга","after":"68000000000000000000001d"}],"evening":[{"id":"690000000000000000000005","title":"Фрегат Флагман","after":"680000000000000000000026"}],"origins":[{"id":"69000000000000000000000a","title":"Юрьевское подворье","after":"680000000000000000000010"}],"family":[{"id":"69000000000000000000000d","title":"Тепло","after":"680000000000000000000028"},{"id":"690000000000000000000003","title":"ХочуТорт","after":"68000000000000000000000d"}]};
 
 
 /* Private landmark passport: each unique place is collected once, across every route. */
@@ -492,7 +495,7 @@ function touristProgressView(raw,globalVisits){
  }
  for(const [id,ids] of Object.entries(TOURIST_ROUTE_IDS)){
   const row=get(raw,id);if(!row?.startedAt)continue;
-  for(const point of row.visited||[]){if(ids.includes(point)&&!visits[point])visits[point]=row.completedAt||row.startedAt;}
+  for(const point of row.visited||[]){if((ids.includes(point)||LEGACY_TOURIST_ROUTE_IDS[id]?.includes(point))&&!visits[point])visits[point]=row.completedAt||row.startedAt;}
  }
  const result={_visits:visits};
  for(const [id,ids] of Object.entries(TOURIST_ROUTE_IDS)){
@@ -567,15 +570,25 @@ function touristOsrm(mode,waypoints){
  touristRoutingQueue=run.catch(()=>{});return run;
 }
 function touristRouteSubset(ids,value){if(value===undefined)return ids;if(typeof value!=='string'||!/^\d+(,\d+)*$/.test(value))return null;const idx=value.split(',').map(Number);if(idx.length>ids.length||idx.some((n,i)=>!Number.isInteger(n)||n<0||n>=ids.length||i>0&&n<=idx[i-1]))return null;return idx.map(n=>ids[n]);}
+async function touristWithFood(id,landmarks){
+ const ids=landmarks.slice();
+ for(const f of TOURIST_ROUTE_FOOD[id]||[]){
+  const i=ids.indexOf(f.before||f.after);if(i<0)continue;
+  const venue=await WorldObject.findOne({type:'business',enabled:true,demo:{$ne:true},$or:[{_id:f.id},{title:f.title}]}).select('_id').lean();
+  if(venue)ids.splice(i+(f.before?0:1),0,String(venue._id));
+ }
+ return ids;
+}
+function touristWaypoint(o){const p=o.navigationPoint;return p&&Number.isFinite(p.lon)&&Number.isFinite(p.lat)&&Math.abs(p.lon)<=180&&Math.abs(p.lat)<=85?[p.lon,p.lat]:[o.lon,o.lat];}
 app.get('/api/tourist-routes/:id/:mode',route(async(req,res)=>{
  const allIds=Object.prototype.hasOwnProperty.call(TOURIST_ROUTE_IDS,req.params.id)?TOURIST_ROUTE_IDS[req.params.id]:null,mode=req.params.mode;
  if(!allIds||!['walk','car'].includes(mode))return res.status(404).json({error:'Маршрут не найден'});
  let ids=touristRouteSubset(allIds,req.query.stops);if(!ids)return res.status(400).json({error:'Неверные точки маршрута'});
- if(req.query.food==='1'){ids=ids.slice();for(const f of TOURIST_ROUTE_FOOD[req.params.id]||[]){const i=ids.indexOf(f.after);if(i<0)continue;const venue=await WorldObject.findOne({type:'business',enabled:true,demo:{$ne:true},$or:[{_id:f.id},{title:f.title}]}).select('_id').lean();if(venue)ids.splice(i+1,0,String(venue._id));}}
- const rows=await WorldObject.find({_id:{$in:ids},enabled:true,demo:{$ne:true}}).select('lat lon').lean();
+ if(req.query.food==='1')ids=await touristWithFood(req.params.id,ids);
+ const rows=await WorldObject.find({_id:{$in:ids},enabled:true,demo:{$ne:true}}).select('lat lon navigationPoint').lean();
  const stops=ids.map(id=>rows.find(o=>String(o._id)===id));
  if(stops.some(o=>!o))return res.status(409).json({error:'Не все точки доступны'});
- let waypoints=stops.map(o=>[o.lon,o.lat]),parking=[];
+ let waypoints=stops.map(touristWaypoint),parking=[];
  if(mode==='car'){
   const lots=await CityPoi.find({subtype:'parking',lat:{$gte:CITY_BBOX[0],$lte:CITY_BBOX[2]},lon:{$gte:CITY_BBOX[1],$lte:CITY_BBOX[3]}}).select('title lat lon').lean();
   const matches=waypoints.map(p=>nearestTouristParking(p,lots));
@@ -618,9 +631,10 @@ app.post('/api/tourist-routes/:id/:mode/approach',touristApproachLimit,route(asy
  if(!Array.isArray(origin)||origin.length!==2||!origin.every(Number.isFinite)||Math.abs(origin[0])>180||Math.abs(origin[1])>85)return res.status(400).json({error:'Неверная геопозиция'});
  const stopIndex=req.body?.stopIndex===undefined?0:req.body.stopIndex;
  if(!Number.isInteger(stopIndex)||stopIndex<0||stopIndex>=ids.length)return res.status(400).json({error:'Неверная точка'});
- const first=await WorldObject.findOne({_id:ids[stopIndex],enabled:true,demo:{$ne:true}}).select('lat lon').lean();
+ const firstIds=req.body?.food===true?await touristWithFood(req.params.id,ids.slice(stopIndex)):ids.slice(stopIndex);
+ const first=await WorldObject.findOne({_id:firstIds[0],enabled:true,demo:{$ne:true}}).select('lat lon navigationPoint').lean();
  if(!first)return res.status(409).json({error:'Первая точка недоступна'});
- let target=[first.lon,first.lat];
+ let target=touristWaypoint(first);
  if(touristMeters(origin,target)>100000)return res.status(422).json({error:'Стартовый участок доступен в пределах 100 км от первой точки'});
  if(mode==='car'){
   const lots=await CityPoi.find({subtype:'parking',lat:{$gte:CITY_BBOX[0],$lte:CITY_BBOX[2]},lon:{$gte:CITY_BBOX[1],$lte:CITY_BBOX[3]}}).select('title lat lon').lean();
@@ -1756,6 +1770,9 @@ async function seedCityCatalog(){
  await WorldObject.updateMany({_id:{$in:[1,2,3,4,5,6].map(i=>new mongoose.Types.ObjectId('67000000000000000000000'+i))}},{$set:{demo:true}});
  // Retire old fictional history, tourism, AI and event placeholders, if present.
  await WorldObject.updateMany({_id:{$in:[3,4,5,6].map(i=>new mongoose.Types.ObjectId('67000000000000000000000'+i))},description:/демонстрац/i},{$set:{enabled:false}});
+ // Alternate thematic photos do not replace the ordinary landmark cover.
+ const eveningPhotos=[["Nightly kreml Veliky Novgorod.jpg","Konstantin hramov · CC BY-SA 4.0"],["Вечерний вид на Новгородский Детинец.jpg","Zoobik25 · CC BY-SA 4.0"],["Новгородский кремль вечером.jpg","Dio-fine-art · CC BY-SA 3.0"]].map(([file,credit])=>({...commonsPhoto(file),credit:credit+' · уменьшенный размер',theme:'evening'}));
+ await WorldObject.updateOne({_id:new mongoose.Types.ObjectId('680000000000000000000001'),'photos.0':{$exists:false}},{$set:{photos:eveningPhotos}},{timestamps:false});
  // Fill photos only for the original landmark IDs. Preserve custom photos and explicit removals.
  await WorldObject.bulkWrite(landmarkPhotoFiles.map((file,i)=>({updateOne:{
   filter:{_id:new mongoose.Types.ObjectId(initialCityCatalog[i]._id),'photo.url':{$exists:false}},
