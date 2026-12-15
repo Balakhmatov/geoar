@@ -3208,7 +3208,7 @@ const geoarTelemetry=(()=>{
  const write=(store,key,value)=>{try{store.setItem(key,value);}catch{}};
  const id=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
  const token=(v,f='')=>typeof v==='string'&&/^[a-zA-Zа-яА-ЯёЁ0-9._-]{1,60}$/.test(v)&&!/[0-9]{7,}/.test(v)?v.toLowerCase():f;
- let visitor='',session=null,queue=[],sending=false,lastTick=Date.now(),once=new Set();const exposures=new Map();
+ let visitor='',session=null,queue=[],sending=false,lastTick=Date.now(),wasVisible=!document.hidden,once=new Set();const exposures=new Map();
  const disabled=()=>adminMode||!!adminToken||read(localStorage,optKey)==='1'||!window.crypto?.getRandomValues;
  function acquisition(){
   const p=new URLSearchParams(location.search);
@@ -3225,14 +3225,14 @@ const geoarTelemetry=(()=>{
  function ensure(){
   if(disabled())return false;
   if(!visitor){visitor=read(localStorage,localKey)||id();if(!/^[a-f0-9]{32}$/.test(visitor))visitor=id();write(localStorage,localKey,visitor);}
-  if(!session){try{session=JSON.parse(read(sessionStorage,sessionKey)||'null');}catch{}const p=new URLSearchParams(location.search),a=acquisition();if(session&&p.has('utm_source')&&(session.source!==a.source||session.medium!==a.medium||session.campaign!==a.campaign))session=null;}
+  if(!session){try{session=JSON.parse(read(sessionStorage,sessionKey)||'null');}catch{}const p=new URLSearchParams(location.search),a=acquisition();if(session&&p.has('utm_source')&&(session.source!==a.source||session.medium!==a.medium||session.campaign!==a.campaign))session=null;if(session&&Array.isArray(session.once))once=new Set(session.once.filter(x=>typeof x==='string').slice(0,2000));}
   const now=Date.now();
   if(!session||!session.id||!Number.isFinite(session.last)||now-session.last>1800000){session={id:id(),last:now,...acquisition()};once.clear();exposures.clear();}
   session.last=now;write(sessionStorage,sessionKey,JSON.stringify(session));return true;
  }
  function track(event,object='',value='',seconds=0,unique=false){
   if(!ensure())return;
-  const key=event+':'+object;if(unique&&once.has(key))return;if(unique)once.add(key);
+  const key=event+':'+object;if(unique&&once.has(key))return;if(unique){once.add(key);session.once=[...once].slice(-2000);write(sessionStorage,sessionKey,JSON.stringify(session));}
   queue.push({session:session.id,source:session.source,medium:session.medium,campaign:session.campaign,...context(),id:id(),event,object:String(object||''),value:token(value),seconds});
   if(queue.length>100)queue.shift();if(queue.length>=8)flush();
  }
@@ -3256,7 +3256,7 @@ const geoarTelemetry=(()=>{
  }
  function tick(){
   const now=Date.now(),elapsed=Math.min(30,Math.floor((now-lastTick)/1000));lastTick=now;
-  if(!document.hidden&&elapsed>0)track('foreground','','',elapsed);
+  if(wasVisible&&elapsed>0)track('foreground','','',elapsed);wasVisible=!document.hidden;
  }
  const opt=$('analyticsOptOut');
  opt.checked=read(localStorage,optKey)==='1';
@@ -3264,7 +3264,7 @@ const geoarTelemetry=(()=>{
  if(!disabled()){track('open','','',0,true);flush();}
  setInterval(()=>{tick();flush();},30000);
  setInterval(()=>flush(),5000);setInterval(mapExposure,1000);
- document.addEventListener('visibilitychange',()=>{lastTick=Date.now();if(document.hidden)flush(true);else if(!disabled()){track('open','','',0,true);flush();}});
+ document.addEventListener('visibilitychange',()=>{tick();if(document.hidden){exposures.clear();flush(true);}else if(!disabled()){track('open','','',0,true);flush();}});
  addEventListener('online',()=>flush());addEventListener('pagehide',()=>flush(true));
  addEventListener('appinstalled',()=>track('install'));
  return {track,flush,exposure};
@@ -3308,7 +3308,7 @@ function renderAnalytics(){
   analyticsHeading(root,'Аудитория и активность','Уникальные браузеры, не идентифицированные люди. Тесты в режиме администратора исключены.');
   analyticsCards(root,[['Уникальные браузеры',m.visitors,delta(m.visitors,p.visitors)],['Сессии',m.sessions,delta(m.sessions,p.sessions)],['Новые',m.newVisitors],['Вернувшиеся',m.returningVisitors],['DAU',m.dau],['WAU',m.wau],['MAU',m.mau],['DAU / MAU',analyticsPct(analyticsRatio(m.dau,m.mau))],['Время на переднем плане',analyticsTime(m.averageSeconds)],['Вовлечённые сессии',analyticsPct(m.engagementRate)],['Активация',analyticsPct(m.activationRate)],['Регистрации',e.register||0]]);
   analyticsHeading(root,'Динамика аудитории');analyticsChart(root,d.daily);
-  analyticsHeading(root,'Удержание когорт','Возврат в точный день после первого визита. Незавершённые дни исключены из знаменателя.');
+  analyticsHeading(root,'Удержание когорт','Возврат в точный день после первого визита. Для D1, D7 и D30 берутся соответствующие созревшие когорты за выбранное число дней; сегодняшний незавершённый день исключён.');
   analyticsCards(root,d.retention.map(x=>['D'+x.day,analyticsPct(x.rate),x.returned+' из '+x.eligible+' браузеров']));
   analyticsHeading(root,'Использование функций','Доля уникальных браузеров за период; этапы могут пересекаться, это не последовательная воронка.');
   analyticsBars(root,['map_ready','map_impression','place_open','community_open','route_catalog','route_select','route_start','ar_open','ar_ready','ar_impression','gps_ready','register','follow','checkin','circle_post','friend_accept','invite'].map(k=>[analyticsNames[k],u[k]||0,analyticsPct(analyticsRatio(u[k]||0,m.visitors))]));
@@ -3333,7 +3333,7 @@ function renderAnalytics(){
   fields.forEach(x=>x.oninput=build);build();const copy=analyticsElement('button','Копировать ссылку');copy.type='button';copy.onclick=async()=>{try{await navigator.clipboard.writeText(output.value);copy.textContent='Скопировано';}catch{output.select();}};form.append(output,copy);root.append(form);
   analyticsHeading(root,'Расходы и экономика','CAC, CPL, ROAS и выручка пока не рассчитываются: рекламные кабинеты, расходы и платёжные данные не подключены.');
  }else if(analyticsTab==='places'){
-  analyticsHeading(root,'Места и партнёры','Открытия — события карточки или сообщества. GPS-посещения достопримечательностей — из сохранённого паспорта. Подписки — текущий остаток, не прирост за период.');
+  analyticsHeading(root,'Места и партнёры','Показы — не более одного показа объекта за сессию после примерно секунды видимости в интерфейсе. Открытия — события карточки или сообщества. GPS-посещения достопримечательностей — из сохранённого паспорта. Подписки — текущий остаток, не прирост за период.');
   analyticsCards(root,[['Активные объекты',ss.places],['Заведения',ss.businesses],['Достопримечательности',ss.landmarks],['Подписки сейчас',ss.followers],['GPS-посещения за период',ss.verifiedVisits]]);
   analyticsTable(root,['Место','Браузеры','Показы карты','Открытия','GPS-визиты','Отметки','Подписки','Показы AR','Ссылка'],analyticsPlaceRows(d));
   analyticsHeading(root,'Маршруты','Выбор и скрытие — наблюдаемые события; начатые и завершённые — по сохранённому прогрессу.');
@@ -3359,7 +3359,7 @@ $('analyticsBack').onclick=()=>adminView('catalog');$('analyticsDays').onchange=
 for(const btn of document.querySelectorAll('[data-analytics-tab]'))btn.onclick=()=>{analyticsTab=btn.dataset.analyticsTab;for(const b of document.querySelectorAll('[data-analytics-tab]'))b.setAttribute('aria-pressed',String(b===btn));renderAnalytics();};
 $('analyticsExport').disabled=true;
 $('analyticsExport').onclick=()=>{
- if(!analyticsData||!adminToken)return;const d=analyticsData,m=d.summary,city=analyticsTab==='city',rows=[['GEO AR',analyticsDate(d.start),analyticsDate(d.now)],['Показатель','Значение'],['Браузеры',m.visitors],['Сессии',m.sessions],['Новые',m.newVisitors],['GPS-визиты',d.snapshot.verifiedVisits],['Заведения',d.snapshot.businesses],['Достопримечательности',d.snapshot.landmarks],[],['Дата','Браузеры','Сессии','Новые'],...d.daily.map(x=>[x.day,x.visitors,x.sessions,x.newVisitors]),[],['Место','Браузеры','Показы карты','Открытия','GPS-визиты','Отметки','Подписки','Показы AR','Ссылка'],...analyticsPlaceRows(d,city),[],['Маршрут','Начато за период','Пройдено за период'],...d.routes.map(x=>[analyticsRouteNames[x.id],x.startedPeriod,x.completedPeriod])];
+ if(!analyticsData||!adminToken)return;const d=analyticsData,m=d.summary,city=analyticsTab==='city',rows=[['GEO AR',analyticsDate(d.start),analyticsDate(d.now)],['Показатель','Значение'],['Браузеры',m.visitors],['Сессии',m.sessions],['Новые',m.newVisitors],['Начало сбора событий',d.trackingSince?analyticsDate(d.trackingSince):'Нет данных'],['GPS-визиты',d.snapshot.verifiedVisits],['Заведения',d.snapshot.businesses],['Достопримечательности',d.snapshot.landmarks],[],['Дата','Браузеры','Сессии','Новые'],...d.daily.map(x=>[x.day,x.visitors,x.sessions,x.newVisitors]),[],['Место','Браузеры','Показы карты','Открытия','GPS-визиты','Отметки','Подписки','Показы AR','Ссылка'],...analyticsPlaceRows(d,city),[],['Маршрут','Начато за период','Пройдено за период'],...d.routes.map(x=>[analyticsRouteNames[x.id],x.startedPeriod,x.completedPeriod])];
  if(!city)rows.push([],['Событие','Количество','Браузеры'],...Object.entries(m.events).map(([k,v])=>[analyticsNames[k]||k,v,m.unique[k]||0]),[],['Источник','Канал','Кампания','Сессии','Браузеры','Регистрации'],...m.channels.map(x=>[x.source,x.medium,x.campaign,x.sessions,x.visitors,x.registered]),[],['Удержание','Доступные','Вернулись','Процент'],...d.retention.map(x=>['D'+x.day,x.eligible,x.returned,x.rate]));
  const cell=x=>{let v=String(x??'');if(/^[=+@\-\t\r]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"';};
  const blob=new Blob(['\ufeff'+rows.map(row=>row.map(cell).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='geoar-'+(city?'city':'analytics')+'-'+d.today+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
