@@ -1274,11 +1274,11 @@ function safeCover(p){
 }
 const legacyLandmarkRanks=[[100,10.5],[96,12.8],[92,13.2],[68,14.7],[65,14.2],[94,12],[82,14],[58,15],[86,13.5],[76,14.2],[74,14],[85,13.2],[80,13.5],[62,14.2],[84,13],[93,11.8],[91,11.8],[90,12],[77,13.5],[73,13.5],[56,15],[67,14.5],[59,15],[72,14.5]];
 function mapRank(o){
- const fallback=o.demo?[20,15]:({history:[55,14],tourism:[60,14],business:[40,12.6],bonus:[55,14.5],event:[65,14],ai_character:[50,14.5]})[o.type]||[40,15];
+ const fallback=o.demo?[20,15]:({history:[55,14],tourism:[60,14],business:[40,12],bonus:[55,14.5],event:[65,14],ai_character:[50,14.5]})[o.type]||[40,15];
  const id=String(o._id||o.id||'');
  const i=/^6800000000000000000000[0-9a-f]{2}$/.test(id)?parseInt(id.slice(-2),16)-1:-1;
  const [p,z]=legacyLandmarkRanks[i]||fallback;
- return {priority:Number.isFinite(o.priority)?clamp(o.priority,1,100):p,minZoom:o.type==='business'&&!o.demo?12.6:(Number.isFinite(o.minZoom)?clamp(o.minZoom,3,20):z)};
+ return {priority:Number.isFinite(o.priority)?clamp(o.priority,1,100):p,minZoom:o.type==='business'&&!o.demo?12:(Number.isFinite(o.minZoom)?clamp(o.minZoom,3,20):z)};
 }
 function safeSharedRefs(value){
  if(!Array.isArray(value))return [];
