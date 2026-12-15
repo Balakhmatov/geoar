@@ -1329,10 +1329,12 @@ function safeReferenceCover(p){
  if(!safe(p.url))return null;
  return {url:p.url,thumbUrl:safe(p.thumbUrl)?p.thumbUrl:p.url,creditUrl:typeof p.creditUrl==='string'&&p.creditUrl.startsWith('https://')?p.creditUrl:'',credit:String(p.credit||'Внешнее фото').slice(0,180),theme:p.theme==='evening'?'evening':'',reference:true};
 }
+const guidePhotoKeys=new Map(Object.entries({"https://gpvn.ru/files/2024/12/vn18261.jpg":"guide-1","https://gpvn.ru/files/2024/12/vn18262.jpg":"guide-2","https://novgorod.travel/storage/app/uploads/public/68b/dc4/9af/68bdc49af1819838743369.jpg":"guide-3","https://novgorod.travel/storage/app/uploads/public/68b/dc3/713/68bdc3713e8f9492304582.jpg":"guide-4","https://novgorod.travel/storage/app/uploads/public/68b/dc3/720/68bdc37205ef5362673632.jpg":"guide-5","https://static.tildacdn.com/tild3965-3736-4234-b866-643662363266/photo.jpg":"guide-6","https://gpvn.ru/files/2024/08/vn16797.jpg":"guide-7","https://novgorod.travel/assets/media/places/IMG_8607.jpg":"guide-8","https://i.novgorod.ru/news/images/46/46/964646/big_964646.jpg":"guide-9","https://culttourism.ru/data/photos/7/9/7959487e05709c64f21270bebea3c274.jpg":"guide-10","https://gpvn.ru/files/2021/09/vn06645.jpg":"guide-11","https://sarosco.com/images/projects/V_Novgorod_Nabereznaya/novgorod_naberez_12.jpg":"guide-12"}));
 const smallPhotoFailures=new Map();
 function photoCandidates(p,small=false){
  if(!p)return [];const urls=[small?p.thumbUrl:p.url,small?p.url:p.thumbUrl].filter(Boolean),out=[];
  for(const url of urls){
+  const relay=guidePhotoKeys.get(url);if(relay)out.push('/api/guide-photo/'+relay);
   if(/^https:\/\/(?:upload|thumb)\.wikimedia\.org\/wikipedia\/commons\/thumb\//.test(url)){const canonical=url.replace(/\/\d+px-([^/]+)$/,'/'+(small?'320':'640')+'px-$1');if(small)out.push(canonical.replace(/\/320px-/,'/120px-'));out.push(canonical,canonical.replace('https://upload.wikimedia.org/','https://thumb.wikimedia.org/'));}out.push(url);
  }
  const original=urls.find(u=>/^https:\/\/(?:upload|thumb)\.wikimedia\.org\/wikipedia\/commons\/thumb\//.test(u));
