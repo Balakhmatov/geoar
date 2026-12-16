@@ -234,14 +234,17 @@ const OAUTH_COOKIE='__Host-geoar_oauth',OAUTH_MS=600000;
 const oauthCookieOptions={httpOnly:true,secure:true,sameSite:'lax',path:'/'};
 const oauthProviders={
  yandex:{id:process.env.YANDEX_CLIENT_ID||'',secret:process.env.YANDEX_CLIENT_SECRET||'',authorize:'https://oauth.yandex.ru/authorize',scope:'login:info'},
- vk:{id:process.env.VK_CLIENT_ID||'',authorize:'https://id.vk.ru/authorize',scope:'vkid.personal_info'}
+ vk:{id:process.env.VK_CLIENT_ID||'',authorize:'https://id.vk.ru/authorize',scope:'vkid.personal_info'},
+ telegram:{id:process.env.TELEGRAM_CLIENT_ID||'',secret:process.env.TELEGRAM_CLIENT_SECRET||'',authorize:'https://oauth.telegram.org/auth',scope:'openid profile',requiresSecret:true},
+ google:{id:process.env.GOOGLE_CLIENT_ID||'',secret:process.env.GOOGLE_CLIENT_SECRET||'',authorize:'https://accounts.google.com/o/oauth2/v2/auth',scope:'openid profile',requiresSecret:true}
 };
-function oauthConfig(key){return Object.prototype.hasOwnProperty.call(oauthProviders,key)&&oauthProviders[key].id?oauthProviders[key]:null;}
+function oauthConfig(key){if(!Object.prototype.hasOwnProperty.call(oauthProviders,key))return null;const p=oauthProviders[key];return p.id&&(!p.requiresSecret||p.secret)?p:null;}
 function oauthCookie(req){const prefix=OAUTH_COOKIE+'=';const value=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(prefix))?.slice(prefix.length)||'';return /^[a-f0-9]{64}$/.test(value)?value:'';}
 function oauthRedirect(origin,key){return origin+'/api/auth/oauth/'+key+'/callback';}
 function oauthUrl(key,cfg,origin,state,verifier){
  const url=new URL(cfg.authorize);
  url.search=new URLSearchParams({response_type:'code',client_id:cfg.id,redirect_uri:oauthRedirect(origin,key),scope:cfg.scope,state,code_challenge:crypto.createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:key==='vk'?'s256':'S256'}).toString();
+ if(key==='google'){url.searchParams.set('nonce',state);url.searchParams.set('prompt','select_account');}
  return url.href;
 }
 async function oauthJson(url,options={}){
@@ -255,6 +258,33 @@ function oauthIdentity(key,info){
  if(!/^[a-zA-Z0-9_-]{1,128}$/.test(id))throw Error('Invalid provider identity');
  return {identity:key+':'+id,name:String(info.name||'').trim().slice(0,50)||'Пользователь'};
 }
+const oidcMetadata={
+ telegram:{jwks:'https://oauth.telegram.org/.well-known/jwks.json',issuer:'https://oauth.telegram.org'},
+ google:{jwks:'https://www.googleapis.com/oauth2/v3/certs',issuer:['https://accounts.google.com','accounts.google.com']}
+};
+const oidcKeyCache=new Map();
+async function oidcKeys(key,refresh=false){
+ const old=oidcKeyCache.get(key);
+ if(!refresh&&old&&Date.now()-old.at<300000)return old.keys;
+ const result=await oauthJson(oidcMetadata[key].jwks);
+ if(!Array.isArray(result.keys)||result.keys.length>100)throw Error('Invalid public keys');
+ oidcKeyCache.set(key,{at:Date.now(),keys:result.keys});return result.keys;
+}
+async function verifyOidcToken(key,cfg,token,state){
+ if(typeof token!=='string'||token.length>24000)throw Error('Missing ID token');
+ const decoded=jwt.decode(token,{complete:true});
+ if(!decoded||decoded.header.alg!=='RS256'||typeof decoded.header.kid!=='string')throw Error('Invalid signing algorithm');
+ const select=keys=>keys.find(k=>k.kid===decoded.header.kid&&k.kty==='RSA'&&(!k.alg||k.alg==='RS256')&&(!k.use||k.use==='sig'));
+ let jwk=select(await oidcKeys(key));
+ if(!jwk)jwk=select(await oidcKeys(key,true));
+ if(!jwk)throw Error('Signing key unavailable');
+ const claims=jwt.verify(token,crypto.createPublicKey({key:jwk,format:'jwk'}),{algorithms:['RS256'],issuer:oidcMetadata[key].issuer,audience:cfg.id,clockTolerance:15});
+ const now=Math.floor(Date.now()/1000);
+ if(!Number.isFinite(claims.exp)||!Number.isFinite(claims.iat)||claims.iat>now+15||claims.iat<now-900)throw Error('Invalid token lifetime');
+ if((Array.isArray(claims.aud)&&claims.aud.length>1&&claims.azp!==cfg.id)||(claims.azp&&claims.azp!==cfg.id))throw Error('Invalid authorized party');
+ if(key==='google'&&claims.nonce!==state)throw Error('Invalid nonce');
+ return oauthIdentity(key,{id:claims.sub,name:claims.name});
+}
 async function oauthPerson(key,cfg,flow,query,state){
  const code=typeof query.code==='string'?query.code:'';
  if(!code||code.length>4096)throw Error('Missing authorization code');
@@ -265,6 +295,15 @@ async function oauthPerson(key,cfg,flow,query,state){
   const u=await oauthJson('https://login.yandex.ru/info?format=json',{headers:{Authorization:'OAuth '+token.access_token}});
   return oauthIdentity(key,{id:u.id,name:u.real_name||u.display_name||[u.first_name,u.last_name].filter(Boolean).join(' ')});
  }
+ if(key==='telegram'){
+  const basic=Buffer.from(cfg.id+':'+cfg.secret).toString('base64');
+  const token=await oauthJson('https://oauth.telegram.org/token',{method:'POST',headers:{Authorization:'Basic '+basic},body:new URLSearchParams({...base,redirect_uri:oauthRedirect(flow.origin,key)})});
+  return verifyOidcToken(key,cfg,token.id_token,state);
+ }
+ if(key==='google'){
+  const token=await oauthJson('https://oauth2.googleapis.com/token',{method:'POST',body:new URLSearchParams({...base,client_secret:cfg.secret,redirect_uri:oauthRedirect(flow.origin,key)})});
+  return verifyOidcToken(key,cfg,token.id_token,state);
+ }
  const device=typeof query.device_id==='string'?query.device_id:'';
  if(!device||device.length>512)throw Error('Missing device ID');
  const token=await oauthJson('https://id.vk.ru/oauth2/auth',{method:'POST',body:new URLSearchParams({...base,device_id:device,state,redirect_uri:oauthRedirect(flow.origin,key)})});
@@ -274,7 +313,7 @@ async function oauthPerson(key,cfg,flow,query,state){
  if(token.user_id!=null&&String(token.user_id)!==String(u.user_id))throw Error('Identity mismatch');
  return oauthIdentity(key,{id:u.user_id,name:[u.first_name,u.last_name].filter(Boolean).join(' ')});
 }
-app.get('/api/auth/providers',(req,res)=>{res.set('Cache-Control','no-store').json({yandex:!!oauthConfig('yandex'),vk:!!oauthConfig('vk')});});
+app.get('/api/auth/providers',(req,res)=>{res.set('Cache-Control','no-store').json(Object.fromEntries(Object.keys(oauthProviders).map(key=>[key,!!oauthConfig(key)])));});
 app.post('/api/auth/oauth/:provider/start',authLimit,route(async(req,res)=>{
  const key=req.params.provider,cfg=oauthConfig(key),origin=req.get('Origin');
  if(!cfg)return res.status(503).json({error:'Этот способ входа пока не подключён'});
