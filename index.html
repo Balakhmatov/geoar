@@ -1297,7 +1297,18 @@ function getRenderWidth(t,q){
 }
 
 let arSelected=null,arSelectedDistance=NaN,arGuideActive=false,arGuidePaused=false,arSpeechEpoch=0,arGuideUtterance=null,arGuideBoundaryTimer=null,arFocusCandidate='',arFocusSince=0,arDismissUntil=0,arTourCandidate=null,arTourBackoff=0;
-const arMarkerNodes=new Map();let arRouteCacheAt=-Infinity,arRouteCache=[];let arLastPinLayout=-Infinity;
+const arMarkerNodes=new Map();
+const legacyFacadeId='670000000000000000000001';
+function isAdminFacade(o){return !!adminToken&&o?.id===legacyFacadeId&&o.demo===true;}
+function localFacadeRefs(o){
+ if(!isAdminFacade(o))return [];
+ try{
+  const key='geoar.refs.v1:'+o.coords[1].toFixed(6)+','+o.coords[0].toFixed(6);
+  const rows=JSON.parse(localStorage.getItem(key)||'[]');
+  return Array.isArray(rows)?rows.slice(0,6).filter(r=>r&&r.anchor&&r.region&&Array.isArray(r.points)&&r.points.length>=12&&typeof r.photo==='string'):[];
+ }catch{return [];}
+}
+let arRouteCacheAt=-Infinity,arRouteCache=[];let arLastPinLayout=-Infinity;
 function arDistanceText(d){return Number.isFinite(d)?(d>=1000?(d/1000).toFixed(1).replace('.',',')+' км':Math.max(1,Math.round(d))+' м'):'Расстояние уточняется';}
 function arGuideText(o){return (touristGuideTexts[o.id]||o.description||'').trim();}
 function arStopSpeech(){
@@ -1384,6 +1395,7 @@ function processArTourFix(p){
 function renderArPins(placed){
  const keep=new Set();
  if(!arGuideActive)for(const p of placed){
+  if(p.facadeBubble)continue;
   const id=p.o.id;keep.add(id);let el=arMarkerNodes.get(id);
   if(!el){
    el=document.createElement('button');el.type='button';el.className='arWorldPin';const orb=document.createElement('span'),caption=document.createElement('span');orb.className='arPinOrb';caption.className='arPinCaption';el.append(orb,caption);
@@ -1408,7 +1420,7 @@ function publicFrame(t){
  if(t-arRouteCacheAt>400){arRouteCacheAt=t;arRouteCache=routeDisplayed()?routeItinerary(selectedRoute,routeFood,routeStarted&&!tourIsDone()):[];}
  const routeEntries=arRouteCache,entries=new Map(routeEntries.filter(e=>e.o).map(e=>[e.o.id,e])),next=routeEntries.find(e=>e.o)?.o?.id;
  for(const o of worldOnMap()){
-  if(o.demo||!o.ar)continue;
+  if((o.demo&&!isAdminFacade(o))||!o.ar)continue;
   const phi=(pos.latitude+o.coords[1])*D/2;
   const q=[(o.coords[0]-pos.longitude)*D*R*Math.cos(phi),(o.coords[1]-pos.latitude)*D*R,o.height];
   const dist=Math.hypot(q[0],q[1]),entry=entries.get(o.id);
@@ -1425,9 +1437,9 @@ function publicFrame(t){
   candidates.push({o,px,py,size,scale,dist,visible,facing,score,entry,next:o.id===next,physical});
  }
  if(t-autoScanAt>850&&!arGuideActive){
-  autoScanAt=t;const options=candidates.filter(p=>p.facing&&p.dist<=p.o.radius&&p.o.arReferences?.length).sort((a,b)=>(b.o.id===arSelected?.id)-(a.o.id===arSelected?.id)||a.score-b.score);
+  autoScanAt=t;const options=candidates.filter(p=>p.facing&&p.dist<=p.o.radius&&(p.o.arReferences?.length||isAdminFacade(p.o)&&localFacadeRefs(p.o).length)).sort((a,b)=>Number(isAdminFacade(b.o))-Number(isAdminFacade(a.o))||(b.o.id===arSelected?.id)-(a.o.id===arSelected?.id)||a.score-b.score);
   const current=options.find(p=>p.o.id===chosenWorld?.id),best=options[0];
-  if(!current||(!lock&&best&&best.o.id!==current.o.id&&best.score+14<current.score&&t-autoTargetAt>2500)){
+  if(!current||(!lock&&best&&best.o.id!==current.o.id&&(isAdminFacade(best.o)&&!isAdminFacade(current.o)||best.score+14<current.score)&&t-autoTargetAt>2500)){
    const desired=best?.o||null;if(desired?.id!==chosenWorld?.id){selectPublicReference(desired);autoTargetAt=t;}
   }
  }
@@ -1436,6 +1448,12 @@ function publicFrame(t){
  const placed=[];
  const ordered=candidates.slice().sort((a,b)=>(b.o.id===arSelected?.id)-(a.o.id===arSelected?.id)||Number(b.next)-Number(a.next)||Number(!!b.entry)-Number(!!a.entry)||a.dist-b.dist);
  for(const p of ordered){
+  if(isAdminFacade(p.o)){
+   const confirmed=p.o.id===chosenWorld?.id&&visual&&lock?.referenceId&&!badFrames;
+   if(confirmed){const px=lock.anchor.x/lock.kx,py=lock.anchor.y/lock.ky,ss=clamp(lock.size/lock.kx,70,Math.min(w*.8,440));if(px>-ss/2&&px<w+ss/2&&py>-ss/2&&py<h+ss/2){drawObject(p.o,px,py,ss,t,p.dist);placed.push({...p,px,py,rect:{x:px-ss*.5,y:py-ss*.5,w:ss,h:ss*.8},facadeBubble:true});}}
+   else if(p.visible&&!p.o.arReferences?.length&&!localFacadeRefs(p.o).length){drawObject(p.o,p.px,p.py,p.size,t,p.dist);placed.push({...p,rect:{x:p.px-p.size*.5,y:p.py-p.size*.5,w:p.size,h:p.size*.8},facadeBubble:true});}
+   continue;
+  }
   if(p.o.id===chosenWorld?.id&&visual&&lock&&!badFrames&&p.dist<=65){
    p.px=lock.anchor.x/lock.kx;p.py=lock.anchor.y/lock.ky;
    p.visible=p.px>30&&p.px<w-30&&p.py>100&&p.py<h-95;
@@ -1451,7 +1469,7 @@ function publicFrame(t){
  if(selected){arSelectedDistance=selected.dist;const img=worldImage(selected.o);if(img&&selected.visible){const hh=clamp(selected.size*.45,50,180),ww=Math.min(w*.55,hh*img.naturalWidth/img.naturalHeight);x.save();x.globalAlpha=selected.o.mode==='hologram'?.72:1;x.drawImage(img,selected.px-ww/2,selected.py-hh-32,ww,hh);x.restore();}}
  if(t-arLastPinLayout>=33){arLastPinLayout=t;renderArPins(placed);}
  if(!arSelected&&t>arDismissUntil){
-  const focus=placed.filter(p=>p.dist<=p.o.radius&&Math.abs(p.px-w/2)<w*.24&&Math.abs(p.py-h*.43)<h*.17).sort((a,b)=>a.score-b.score)[0];
+  const focus=placed.filter(p=>!p.facadeBubble&&p.dist<=p.o.radius&&Math.abs(p.px-w/2)<w*.24&&Math.abs(p.py-h*.43)<h*.17).sort((a,b)=>a.score-b.score)[0];
   if(focus?.o.id!==arFocusCandidate){arFocusCandidate=focus?.o.id||'';arFocusSince=t;}
   else if(focus&&t-arFocusSince>650)arSelect(focus.o,focus.dist);
  }
@@ -1470,7 +1488,7 @@ function publicFrame(t){
    }else{$('arRouteArrow').firstElementChild.style.transform='';$('arRouteHint').textContent=routeEntries.length?'Точки маршрута вне радиуса 20 км или ещё загружаются':'Загружаем точки маршрута…';}
   }
   if(arSelected){$('arPlaceDistance').textContent=arDistanceText(arSelectedDistance);status.hidden=true;if(!$('arDetails').hidden)arUpdateVisit();}
-  else{status.hidden=false;status.textContent=placed.length?'Наведи камеру или нажми на метку':routeEntries.length?'Поверни телефон по стрелке маршрута':worldLoadState==='loading'?'Ищем места рядом…':worldLoadState==='error'?'Не удалось загрузить места. Проверь интернет.':candidates.length?'Повернись в сторону достопримечательностей':'Пока нет AR-объектов поблизости';}
+  else{status.hidden=false;const facade=candidates.find(p=>isAdminFacade(p.o));status.textContent=facade&&facade.facing?(facade.o.id===chosenWorld?.id?(references.length?'Тестовый фасад · '+visionMessage+' · эталонов: '+references.length:storageNote||'Загружаем эталоны фасада…'):'Тестовый фасад · эталонов: '+(facade.o.arReferences?.length||localFacadeRefs(facade.o).length)+' · '+(facade.o.arReferences?.length||localFacadeRefs(facade.o).length?'Наведи на здание':'Нет фото для распознавания · GPS')):placed.length?'Наведи камеру или нажми на метку':routeEntries.length?'Поверни телефон по стрелке маршрута':worldLoadState==='loading'?'Ищем места рядом…':worldLoadState==='error'?'Не удалось загрузить места. Проверь интернет.':candidates.length?'Повернись в сторону достопримечательностей':'Пока нет AR-объектов поблизости';}
  }
 }
 
@@ -1480,7 +1498,8 @@ function selectPublicReference(o){
  if(!o){target=null;return;}
  target={lat:o.coords[1],lon:o.coords[0]};height=o.height;radius=o.radius;bubbleWidth=o.width;
  $('lat').value=String(o.coords[1]);$('lon').value=String(o.coords[0]);
- refScope=scopeKey();loadSharedReferences(o);
+ refScope=scopeKey();if(isAdminFacade(o)&&!o.arReferences?.length){const saved=localFacadeRefs(o);if(saved.length){references.push(...saved);storageNote='локальные эталоны тестового фасада';refreshRefs();initCv();setVisual(true);if(workerReady){refsReady=false;loadWorkerRefs();}return;}}
+ loadSharedReferences(o);
 }
 function frame(t){if(!active)return;requestAnimationFrame(frame);updateFilters(t);x.clearRect(0,0,w,h);
 if(publicAR){publicFrame(t);return;}
@@ -1722,8 +1741,8 @@ async function loadSharedReferences(o){
   }catch(e){console.warn('AR reference:',e.message);}
  }
  if(key!==refScope||chosenWorld?.id!==o.id||epoch!==sharedRefEpoch||references.length)return;
- references.push(...items);storageNote=items.length?'общие эталоны места':'эталоны недоступны';refreshRefs();
- if(active&&items.length){initCv();setVisual(true);if(workerReady){refsReady=false;loadWorkerRefs();}}
+ const local=!items.length&&publicAR?localFacadeRefs(o):[];references.push(...(items.length?items:local));storageNote=items.length?'общие эталоны места':local.length?'локальные эталоны тестового фасада':'эталоны недоступны';refreshRefs();
+ if(active&&references.length){initCv();setVisual(true);if(workerReady){refsReady=false;loadWorkerRefs();}}
 }
 function showAR(startNow,o=null,lab=false){
  adminLab=!!lab&&!!adminToken;publicAR=!adminLab;
