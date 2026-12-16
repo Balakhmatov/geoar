@@ -801,19 +801,27 @@ function magneticCorrection(source){return arDeclinationEnabled&&source?.magneti
 let rawPos=null, filteredPos=null, displayPos=null, rawRotation=null, filteredRotation=null, lastFix=0, lastFrame=0, lastStatus=-Infinity, rejected=0, smoothing=true;
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const wrap=v=>Math.atan2(Math.sin(v),Math.cos(v));
-const mixAngle=(a,b,k)=>a+wrap(b-a)*k;
+function arQMul(a,b){return [a[0]*b[0]-a[1]*b[1]-a[2]*b[2]-a[3]*b[3],a[0]*b[1]+a[1]*b[0]+a[2]*b[3]-a[3]*b[2],a[0]*b[2]-a[1]*b[3]+a[2]*b[0]+a[3]*b[1],a[0]*b[3]+a[1]*b[2]-a[2]*b[1]+a[3]*b[0]];}
+function arQZ(a){return [Math.cos(a/2),0,0,Math.sin(a/2)];}
+function arQE(a,b,g){return arQMul(arQMul(arQZ(a),[Math.cos(b/2),Math.sin(b/2),0,0]),[Math.cos(g/2),0,Math.sin(g/2),0]);}
+function arQDot(a,b){return a.reduce((v,n,i)=>v+n*b[i],0);}
+function arQSlerp(a,b,k){let d=arQDot(a,b);if(d<0){b=b.map(n=>-n);d=-d;}d=clamp(d,-1,1);if(d>.9995){const q=a.map((n,i)=>n+(b[i]-n)*k),l=Math.hypot(...q);return q.map(n=>n/l);}const t=Math.acos(d),v=Math.sin(t);return a.map((n,i)=>(n*Math.sin((1-k)*t)+b[i]*Math.sin(k*t))/v);}
+function arQBasis(q){const [a,b,c,d]=q;return {right:[1-2*(c*c+d*d),2*(b*c+a*d),2*(b*d-a*c)],up:[2*(b*c-a*d),1-2*(b*b+d*d),2*(c*d+a*b)],forward:[-2*(b*d+a*c),-2*(c*d-a*b),-(1-2*(b*b+c*c))]};}
+function arHorizontalFront(q,b){const h=Math.hypot(b.forward[0],b.forward[1]),d=Math.hypot(q[0],q[1]);return d<1||h>.05&&(q[0]*b.forward[0]+q[1]*b.forward[1])>0;}
+function arCompassOffset(previous,a,b,g,heading,accuracy){const candidate=wrap(-heading-a);const safe=Math.cos(b)>.35&&Math.abs(g)<65*D&&(accuracy==null||accuracy<=35);if(previous===null)return {offset:candidate,anchored:safe};if(!safe)return previous;if(!previous.anchored)return {offset:candidate,anchored:true};const delta=wrap(candidate-previous.offset);return {offset:wrap(previous.offset+clamp(delta,-4*D,4*D)*.035),anchored:true};}
+let arCompassAnchor=null,arSensorRaw=null,arSensorTime=0,arRouteDebug='';
+function arResetOrientation(){rotation=rawRotation=filteredRotation=null;arCompassAnchor=arSensorRaw=null;arSensorTime=0;lastFrame=0;arRouteDebug='';}
+function arCameraFocal(){const vw=v.videoWidth,vh=v.videoHeight;if(!vw||!vh||!w||!h)return w/(2*Math.tan(65*D/2));const cover=Math.max(w/vw,h/vh);return Math.min(vw,vh)*cover/(2*Math.tan(65*D/2));}
 function separation(a,b){return Math.hypot((b.latitude-a.latitude)*D*R,(b.longitude-a.longitude)*D*R*Math.cos((a.latitude+b.latitude)*D/2));}
 function mixPosition(a,b,k){return {latitude:a.latitude+(b.latitude-a.latitude)*k,longitude:a.longitude+wrap((b.longitude-a.longitude)*D)/D*k,accuracy:b.accuracy};}
 function updateFilters(t){
  const dt=lastFrame?clamp((t-lastFrame)/1000,0,.1):1/60;lastFrame=t;
  if(rawRotation){
-  if(!filteredRotation||filteredRotation.absolute!==rawRotation.absolute||filteredRotation.magnetic!==rawRotation.magnetic)filteredRotation={...rawRotation};
+  if(!filteredRotation||filteredRotation.absolute!==rawRotation.absolute||filteredRotation.magnetic!==rawRotation.magnetic||filteredRotation.anchored!==rawRotation.anchored)filteredRotation={...rawRotation};
   else{
-   const gap=Math.max(Math.abs(wrap(rawRotation.a-filteredRotation.a)),Math.abs(wrap(rawRotation.b-filteredRotation.b)),Math.abs(wrap(rawRotation.g-filteredRotation.g)))/D;
-   // Slow near rest, faster during intentional turns.
-   const tau=.035+.17*Math.exp(-gap/9);
-   const k=1-Math.exp(-dt/tau);
-   for(const axis of ['a','b','g'])filteredRotation[axis]=mixAngle(filteredRotation[axis],rawRotation[axis],k);
+   const gap=2*Math.acos(clamp(Math.abs(arQDot(rawRotation.q,filteredRotation.q)),0,1))/D;
+   const tau=.025+.11*Math.exp(-gap/9),k=1-Math.exp(-dt/tau);
+   filteredRotation={...rawRotation,q:arQSlerp(filteredRotation.q,rawRotation.q,k)};
   }
   rotation=smoothing?filteredRotation:rawRotation;
  }
@@ -825,17 +833,31 @@ function updateFilters(t){
 let adminLab=false,publicAR=false,publicPreferred=null,autoScanAt=-Infinity,autoTargetAt=-Infinity,sharedRefEpoch=0;
 const params=new URLSearchParams(location.search);if(!params.has('lat')&&!params.has('lon')&&params.get('view')!=='ar'){ $('lat').value='58.526708';$('lon').value='31.231747';$('height').value='20';}for(const k of ['lat','lon','height','radius','bubbleWidth','minBubblePx'])if(params.has(k))$(k).value=params.get(k);
 function resize(){const d=Math.min(devicePixelRatio||1,2);w=innerWidth;h=innerHeight;c.width=w*d;c.height=h*d;x.setTransform(d,0,0,d,0,0)}addEventListener('resize',resize);resize();
-function orientation(e){if(e.alpha==null||e.beta==null||e.gamma==null)return;
-let a=e.alpha*D,b=e.beta*D,g=e.gamma*D;
-if(Number.isFinite(e.webkitCompassHeading)&&e.webkitCompassHeading>=0){a=(360-e.webkitCompassHeading)*D;sensorNote='Компас iOS';if(Number.isFinite(e.webkitCompassAccuracy)&&e.webkitCompassAccuracy>=0)sensorNote+=' ±'+Math.round(e.webkitCompassAccuracy)+'°';}else{sensorNote=e.absolute?'Абсолютная ориентация':'Относительная ориентация: может требоваться калибровка';}
-const magnetic=Number.isFinite(e.webkitCompassHeading)&&e.webkitCompassHeading>=0;
-if(rawRotation?.magnetic&&!magnetic)return;
-if(rawRotation&&rawRotation.absolute&&!e.absolute&&!magnetic)return;
-rawRotation={a,b,g,magnetic,absolute:!!e.absolute||magnetic};
+function orientation(e){
+ if(![e.alpha,e.beta,e.gamma].every(Number.isFinite))return;
+ const a=e.alpha*D,b=e.beta*D,g=e.gamma*D,now=performance.now();
+ const hasCompass=Number.isFinite(e.webkitCompassHeading)&&e.webkitCompassHeading>=0;
+ const accuracy=Number.isFinite(e.webkitCompassAccuracy)?e.webkitCompassAccuracy:null;
+ const magnetic=hasCompass&&(accuracy===null||accuracy>=0);
+ if(rawRotation&&now-arSensorTime<1500&&((rawRotation.magnetic&&!magnetic)||(rawRotation.absolute&&!e.absolute&&!magnetic)))return;
+ let q=arQE(a,b,g),anchored=!!e.absolute;
+ if(magnetic){
+  arCompassAnchor=arCompassOffset(arCompassAnchor,a,b,g,e.webkitCompassHeading*D,accuracy);
+  q=arQMul(arQZ(arCompassAnchor.offset),q);anchored=arCompassAnchor.anchored;
+  sensorNote='Компас iOS'+(accuracy!==null?' ±'+Math.round(accuracy)+'°':'')+(anchored?' · привязка':' · предварительная привязка');
+ }else if(!e.absolute&&arCompassAnchor){q=arQMul(arQZ(arCompassAnchor.offset),q);anchored=arCompassAnchor.anchored;sensorNote='iOS · удержание привязки';}
+ else sensorNote=e.absolute?'Абсолютная ориентация':'Относительная ориентация: север не подтверждён';
+ arSensorRaw={a:e.alpha,b:e.beta,g:e.gamma,heading:hasCompass?e.webkitCompassHeading:null,accuracy};
+ rawRotation={q,magnetic:magnetic||(!e.absolute&&!!arCompassAnchor),absolute:!!e.absolute||magnetic||!!arCompassAnchor,anchored};
+ arSensorTime=now;
 }
-function basis(source=rotation){const {a,b,g}=source;const A=a+correction-arManualCorrection*D-magneticCorrection(source),ca=Math.cos(A),sa=Math.sin(A),cb=Math.cos(b),sb=Math.sin(b),cg=Math.cos(g),sg=Math.sin(g);
-// Device-to-world matrix: Rz(alpha) Rx(beta) Ry(gamma), world axes east, north, up.
-return {right:[ca*cg-sa*sb*sg,sa*cg+ca*sb*sg,-cb*sg],up:[-sa*cb,ca*cb,sb],forward:[-ca*sg-sa*sb*cg,-sa*sg+ca*sb*cg,-cb*cg]};}
+function basis(source=rotation){
+ const yaw=correction-arManualCorrection*D-magneticCorrection(source);
+ const out=arQBasis(arQMul(arQZ(yaw),source.q));
+ const screenAngle=(screen.orientation?.angle??window.orientation??0)*D;
+ if(screenAngle){const cs=Math.cos(screenAngle),sn=Math.sin(screenAngle),r=out.right,u=out.up;out.right=r.map((n,i)=>n*cs-u[i]*sn);out.up=u.map((n,i)=>n*cs+r[i]*sn);}
+ return out;
+}
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 function delta(){const phi=(pos.latitude+target.lat)*D/2;return [(target.lon-pos.longitude)*D*R*Math.cos(phi),(target.lat-pos.latitude)*D*R,height];}
 function az(e,n){return (Math.atan2(e,n)/D+360)%360;}
@@ -907,7 +929,7 @@ function nearbyWorldInCamera(t,b,f,mainRect){
    const phi=(pos.latitude+o.coords[1])*D/2;
    const q=[(o.coords[0]-pos.longitude)*D*R*Math.cos(phi),(o.coords[1]-pos.latitude)*D*R,o.height];
    const dist=Math.hypot(q[0],q[1]),z=dot(q,b.forward);
-   if(dist>o.radius||z<=1)continue;
+   if(dist>o.radius||z<=1||!arHorizontalFront(q,b))continue;
    const px=w/2+f*dot(q,b.right)/z,py=h/2-f*dot(q,b.up)/z;
    const size=desiredBubbleWidth(Math.hypot(dist,o.height),w,o.width,110);
    const rect={x:px-size*.5,y:py-size*.58,w:size,h:size*.77};
@@ -1294,7 +1316,7 @@ let bubbleWidth=24,minBubblePx=136,renderWidth=null,renderSizeTime=null;
 function desiredBubbleWidth(distance,viewport,widthM,minPx){
  const cap=Math.max(1,Math.min(440,viewport*.62));
  const floor=Math.min(cap,minPx);
- const focal=viewport/(2*Math.tan(65*Math.PI/180/2));
+ const focal=w>0?arCameraFocal()*viewport/w:viewport/(2*Math.tan(65*D/2));
  return Math.max(floor,Math.min(cap,focal*widthM/Math.max(1,distance)));
 }
 function getRenderWidth(t,q){
@@ -1329,7 +1351,7 @@ function arAdminRefresh(){
  mag.textContent='Поправка севера: '+(arDeclinationEnabled?'ВКЛ':'ВЫКЛ');mag.setAttribute('aria-pressed',String(arDeclinationEnabled));
  $('arAdminOffset').textContent=(arManualCorrection>0?'+':'')+Math.round(arManualCorrection)+'°';
  const head=rotation?az(basis().forward[0],basis().forward[1]):NaN,raw=rawRotation?az(basis(rawRotation).forward[0],basis(rawRotation).forward[1]):NaN;
- $('arAdminReadout').textContent=sensorNote+'\nКамера: '+(Number.isFinite(head)?Math.round(head)+'°':'—')+' · датчик с поправкой: '+(Number.isFinite(raw)?Math.round(raw)+'°':'—')+'\nПоправка магнитного севера: '+(magneticCorrection(rawRotation)/D).toFixed(1)+'° · GPS: '+(rawPos?('±'+Math.round(rawPos.accuracy)+' м'):'—')+'\n'+(arVisionDisabled?'Режим GPS + компас':visionMessage+' · эталонов: '+references.length)+(references.length&&!arVisionDisabled?'\n'+cvStatus():'');
+ $('arAdminReadout').textContent=sensorNote+'\nКамера: '+(Number.isFinite(head)?Math.round(head)+'°':'—')+' · датчик с поправкой: '+(Number.isFinite(raw)?Math.round(raw)+'°':'—')+'\nПоправка магнитного севера: '+(magneticCorrection(rawRotation)/D).toFixed(1)+'° · GPS: '+(rawPos?('±'+Math.round(rawPos.accuracy)+' м'):'—')+'\n'+(arVisionDisabled?'Режим GPS + компас':visionMessage+' · эталонов: '+references.length)+(references.length&&!arVisionDisabled?'\n'+cvStatus():'')+(arSensorRaw?'\nα '+Math.round(arSensorRaw.a)+'° β '+Math.round(arSensorRaw.b)+'° γ '+Math.round(arSensorRaw.g)+'° · компас '+(arSensorRaw.heading===null?'—':Math.round(arSensorRaw.heading)+'°')+'\nПривязка: '+(arCompassAnchor?(arCompassAnchor.anchored?'устойчивая':'предварительная'):'—')+' · FOV≈ '+Math.round(2*Math.atan(w/(2*arCameraFocal()))/D)+'°':'')+(arRouteDebug?'\nАзимуты точек: '+arRouteDebug:'');
 }
 function arAdminSetOffset(n){if(!adminToken)return;arManualCorrection=clamp(n,-90,90);arAdminRefresh();}
 $('arAdminSettings').onclick=()=>{if(!adminToken)return;const open=$('arAdminPanel').hidden;$('arAdminPanel').hidden=!open;$('arAdminSettings').setAttribute('aria-expanded',String(open));if(open)arAdminRefresh();};
@@ -1448,7 +1470,7 @@ function renderArPins(placed){
 function publicFrame(t){
  const status=$('status');
  if(!pos||!rotation){geoarExposure('ar_impression',[]);$('arRouteInfo').hidden=true;status.hidden=!!arSelected;status.textContent=!pos?'Определяем местоположение…':'Определяем направление камеры…';return;}
- const b=basis(),f=w/(2*Math.tan(65*D/2)),candidates=[];
+ const b=basis(),f=arCameraFocal(),candidates=[];
  if(t-arRouteCacheAt>400){arRouteCacheAt=t;arRouteCache=routeDisplayed()?routeItinerary(selectedRoute,routeFood,routeStarted&&!tourIsDone()):[];}
  const routeEntries=arRouteCache,entries=new Map(routeEntries.filter(e=>e.o).map(e=>[e.o.id,e])),next=routeEntries.find(e=>e.o)?.o?.id;
  for(const o of worldOnMap()){
@@ -1458,15 +1480,14 @@ function publicFrame(t){
   const dist=Math.hypot(q[0],q[1]),entry=entries.get(o.id);
   if(dist>(entry?20000:o.radius))continue;
   const physicalZ=dot(q,b.forward),size=desiredBubbleWidth(Math.hypot(dist,o.height),w,o.width,110);
-  const physical={px:w/2+f*dot(q,b.right)/Math.max(physicalZ,.01),py:h/2-f*dot(q,b.up)/Math.max(physicalZ,.01),size,dist,visible:false};physical.visible=physicalZ>1&&physical.px>-size/2&&physical.px<w+size/2&&physical.py>-size/2&&physical.py<h+size/2;
-  // Distant route beacons have an artificial elevation angle, not a claimed physical height.
-  const lifted=q.slice();if(entry&&dist>65)lifted[2]+=Math.tan(clamp((dist-65)/70,0,12)*D)*dist;
-  const z=dot(lifted,b.forward),px=w/2+f*dot(lifted,b.right)/Math.max(z,.01),py=h/2-f*dot(lifted,b.up)/Math.max(z,.01);
-  const scale=entry?clamp(1.18/(1+dist/1700),.55,1.18):clamp(1.18-dist/450,.55,1.18);
-  const visible=z>1&&px>30&&px<w-30&&py>Math.max(routeEntries.length?155:100,h*.13)&&py<h-95;
-  const facing=physicalZ>1&&Math.abs(physical.px-w/2)<w*.85&&Math.abs(physical.py-h/2)<h*.85;
+  const physical={px:w/2+f*dot(q,b.right)/Math.max(physicalZ,.01),py:h/2-f*dot(q,b.up)/Math.max(physicalZ,.01),size,dist,visible:false};physical.visible=arHorizontalFront(q,b)&&physicalZ>1&&physical.px>-size/2&&physical.px<w+size/2&&physical.py>-size/2&&physical.py<h+size/2;
+  // Route beacons use the same physical projection as other places.
+   const z=physicalZ,px=physical.px,py=physical.py;
+   const scale=entry?clamp(1.18/(1+dist/1700),.55,1.18):clamp(1.18-dist/450,.55,1.18);
+  const visible=arHorizontalFront(q,b)&&z>1&&px>30&&px<w-30&&py>Math.max(routeEntries.length?155:100,h*.13)&&py<h-95;
+  const facing=arHorizontalFront(q,b)&&physicalZ>1&&Math.abs(physical.px-w/2)<w*.85&&Math.abs(physical.py-h/2)<h*.85;
   const score=(Math.abs(physical.px-w/2)/w+Math.abs(physical.py-h*.43)/h)*100+dist*.12-(o.id===publicPreferred?20:0);
-  candidates.push({o,px,py,size,scale,dist,visible,facing,score,entry,next:o.id===next,physical});
+  candidates.push({o,px,py,size,scale,dist,visible,facing,score,entry,next:o.id===next,physical,bearing:az(q[0],q[1])});
  }
  if(t-autoScanAt>850&&!arGuideActive&&!arVisionDisabled){
   autoScanAt=t;const options=candidates.filter(p=>(p.facing||isAdminFacade(p.o))&&p.dist<=p.o.radius&&(p.o.arReferences?.length||isAdminFacade(p.o)&&localFacadeRefs(p.o).length)).sort((a,b)=>Number(isAdminFacade(b.o))-Number(isAdminFacade(a.o))||(b.o.id===arSelected?.id)-(a.o.id===arSelected?.id)||a.score-b.score);
@@ -1506,7 +1527,7 @@ function publicFrame(t){
   else if(focus&&t-arFocusSince>650)arSelect(focus.o,focus.dist);
  }
  if(t-lastStatus>250){
-  lastStatus=t;if(adminToken&&!$('arAdminPanel').hidden)arAdminRefresh();geoarExposure('ar_impression',arGuideActive?[]:placed.map(p=>p.o.id));
+  lastStatus=t;arRouteDebug=placed.filter(p=>p.entry).map(p=>p.entry.number+': '+Math.round(p.bearing)+'°').join(' · ');if(adminToken&&!$('arAdminPanel').hidden)arAdminRefresh();geoarExposure('ar_impression',arGuideActive?[]:placed.map(p=>p.o.id));
   const info=$('arRouteInfo'),nextPoint=candidates.find(p=>p.next),head=az(b.forward[0],b.forward[1]);
   info.hidden=!routeDisplayed()||arGuideActive;
   if(!info.hidden){
@@ -1537,9 +1558,9 @@ function frame(t){if(!active)return;requestAnimationFrame(frame);updateFilters(t
 if(publicAR){publicFrame(t);return;}
 if(!pos||!target||!rotation){$('status').innerHTML='<strong>GEO AR 0.41 · DEMO</strong><br>'+(gpsError||(!pos?'Ожидаем GPS…':'Ожидаем датчики ориентации…'));return;}
 const q=delta(), dist=Math.hypot(q[0],q[1]), b=basis(), head=az(b.forward[0],b.forward[1]), dest=az(q[0],q[1]);// Fixed height for repeatable comparison; no artificial bobbing.
-const z=dot(q,b.forward), f=w/(2*Math.tan(65*D/2)), px=w/2+f*dot(q,b.right)/Math.max(z,.01),py=h/2-f*dot(q,b.up)/Math.max(z,.01);
+const z=dot(q,b.forward), f=arCameraFocal(), px=w/2+f*dot(q,b.right)/Math.max(z,.01),py=h/2-f*dot(q,b.up)/Math.max(z,.01);
 const size=getRenderWidth(t,q);
-let shown=false,mainRect=null;let visible=z>1&&px>-size/2&&px<w+size/2&&py>-size/2&&py<h+size/2;
+let shown=false,mainRect=null;let visible=arHorizontalFront(q,b)&&z>1&&px>-size/2&&px<w+size/2&&py>-size/2&&py<h+size/2;
 visible=visible&&dist<=radius;geoView={px,py,size,visible,dist};
 updateVision(t,geoView);
 if(visual&&lock&&dist<=radius){
@@ -1559,7 +1580,7 @@ $('smooth').onclick=()=>{if(!adminLab||!adminToken)return;smoothing=!smoothing;$
 $('reset').onclick=()=>{if(!adminLab||!adminToken)return;active=false;resetVision();stopWorker();if(watch!==null){navigator.geolocation.clearWatch(watch);watch=null;}if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}v.srcObject=null;removeEventListener('deviceorientationabsolute',orientation,true);removeEventListener('deviceorientation',orientation,true);x.clearRect(0,0,w,h);$('start').disabled=false;$('status').hidden=true;$('controls').hidden=true;$('setup').hidden=false;};
 $('start').onclick=async()=>{if(!adminLab&&!publicAR)return;if(adminLab){loadScope();if(editing)return;}else{$('arPublicError').hidden=true;$('status').hidden=false;$('status').textContent='Открываем камеру…';$('controls').hidden=false;}const a=$('lat').value.trim(),b=$('lon').value.trim(),la=Number(a.replace(',','.')),lo=Number(b.replace(',','.'));height=Number($('height').value);radius=Number($('radius').value);bubbleWidth=Number($('bubbleWidth').value);minBubblePx=Number($('minBubblePx').value);if(!Number.isFinite(bubbleWidth)||bubbleWidth<1||bubbleWidth>200||!Number.isFinite(minBubblePx)||minBubblePx<100||minBubblePx>240){$('err').textContent='Ширина бабла: 1–200 м, минимум: 100–240 px';return;}renderWidth=null;renderSizeTime=null;if(!Number.isFinite(radius)||radius<10||radius>1000){$('err').textContent='Радиус от 10 до 1000 м';return;}if(!!a!==!!b||(a&&(!Number.isFinite(la)||!Number.isFinite(lo)||Math.abs(la)>85||Math.abs(lo)>180))||!Number.isFinite(height)||height<-20||height>100){$('err').textContent='Проверь координаты и высоту';return;}fixed=adminLab&&!!a;if(fixed)target={lat:la,lon:lo};if(!isSecureContext){if(publicAR){$('arPublicErrorText').textContent='Для камеры необходимо защищённое соединение.';$('arPublicError').hidden=false;$('status').hidden=true;}else $('err').textContent='Нужен HTTPS';return;}$('start').disabled=true;
 try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){const perm=await DeviceOrientationEvent.requestPermission();if(perm!=='granted')throw Error('Разреши доступ к датчикам движения');}
-addEventListener('deviceorientationabsolute',orientation,true);addEventListener('deviceorientation',orientation,true);
+arResetOrientation();addEventListener('deviceorientationabsolute',orientation,true);addEventListener('deviceorientation',orientation,true);
 stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30,max:30}},audio:false});v.srcObject=stream;await v.play();if(publicAR)geoarTrack('ar_ready',publicPreferred||'');watch=navigator.geolocation.watchPosition(gps,e=>{gpsError='GPS: '+e.message},{enableHighAccuracy:true,maximumAge:1000,timeout:20000});$('setup').hidden=true;$('status').hidden=false;$('controls').hidden=false;active=true;if(adminLab&&references.length){initCv();setVisual(true);}requestAnimationFrame(frame);
 }catch(e){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;removeEventListener('deviceorientationabsolute',orientation,true);removeEventListener('deviceorientation',orientation,true);if(publicAR){geoarTrack('ar_error',publicPreferred||'');$('status').hidden=true;$('arPublicErrorText').textContent='Разреши доступ к камере, геопозиции и датчикам движения в настройках браузера.';$('arPublicError').hidden=false;}else $('err').textContent='Ошибка запуска: '+e.message;$('start').disabled=false;}};
 addEventListener('pagehide',()=>{if(publicAR)arStopSpeech();active=false;resetVision();stopWorker();if(watch!==null)navigator.geolocation.clearWatch(watch);if(stream)stream.getTracks().forEach(t=>t.stop());});
