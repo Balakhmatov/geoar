@@ -102,6 +102,7 @@ const objectSchema=new mongoose.Schema({
  lat:{type:Number,required:true},lon:{type:Number,required:true},
  navigationPoint:{lat:Number,lon:Number},
  height:{type:Number,default:1.5},
+ arHeightStandardized:Boolean,
  visibilityRadius:{type:Number,default:300},
  interactionRadius:{type:Number,default:25},
  mapIcon:String,
@@ -1042,7 +1043,7 @@ function validateWorld(body){
  if(venue.venueHoursSource&&!/^https:\/\//.test(venue.venueHoursSource))fail('Источник графика должен начинаться с https://');
  const navigation=body.navigationPoint===undefined?{}:body.navigationPoint===null?{navigationPoint:null}:{navigationPoint:{lat:num(body.navigationPoint?.lat,-85,85,'широта подхода'),lon:num(body.navigationPoint?.lon,-180,180,'долгота подхода')}};
  return {...osmLink,...rank,...navigation,...venue,...(photoUrl===undefined?{}:{photo:{url:photoUrl,thumbUrl:photoUrl,creditUrl:''}}),type,title:str(body.title,100,'название',true),description:str(body.description,3000,'описание'),sourceUrl,
- lat:num(body.lat,-85,85,'широта'),lon:num(body.lon,-180,180,'долгота'),height:num(body.height,-20,100,'высота'),
+ lat:num(body.lat,-85,85,'широта'),lon:num(body.lon,-180,180,'долгота'),height:num(body.height,-20,100,'высота'),arHeightStandardized:true,
  visibilityRadius:num(body.visibilityRadius,10,1000,'радиус видимости'),interactionRadius:num(body.interactionRadius,1,1000,'радиус действия'),
  ...(body.socialEventUntil===undefined?{}:{socialEventUntil:validateSocialEventUntil(body.socialEventUntil)}),mapIcon:str(body.mapIcon,16,'иконка'),...(body.mapCategory===undefined?{}:{mapCategory:en(body.mapCategory,["","restaurant","bar","coffee","bakery","confectionery","fastfood","shop","clothes","souvenir","beauty","hair","nails","spa","pharmacy","medical","fitness","event","culture","nightclub","hotel","bonus","park","transport","history","other"],'иконка на карте')}),ar:{mode,assetUrl,scale:num(body.ar?.scale,.1,10,'масштаб')},
  reward:{type:rewardType,amount:rewardType==='none'?0:amount},enabled:body.enabled,demo:body.demo};
@@ -1741,6 +1742,17 @@ const landmarkMapRanks=[
  [91,11.8],[90,12],[77,13.5],[73,13.5],
  [56,15],[67,14.5],[59,15],[72,14.5]
 ];
+function standardARHeight(type,title=''){
+ const t=String(title).toLowerCase();
+ if(type==='business')return 8;
+ if(type==='bonus'||type==='ai_character')return 2;
+ if(type==='event')return 5;
+ if(/уставшая туристка|скульптур|фонтан|памятник|бюст/.test(t))return 3;
+ if(/собор|звонниц|колокольн|башн|крепость|детинец|кремль/.test(t))return 12;
+ if(/церковь|храм|монастыр|театр|аркад|дворец/.test(t))return 9;
+ if(/набережн|площадь|парк|сквер|городище|дворище|мост|пляж|аллея/.test(t))return 2.5;
+ return 6;
+}
 async function seedCityCatalog(){
  const now=new Date();
  await WorldObject.bulkWrite(initialCityCatalog.map(({_id,...item})=>({
@@ -1923,6 +1935,13 @@ async function seedCityCatalog(){
    for(const [field,value] of Object.entries(rank))await WorldObject.updateMany({type,demo:demo?true:{$ne:true},[field]:{$exists:false}},{$set:{[field]:value}},{timestamps:false});
   }
  }
+ // Standardize only known seeded places with the legacy generic height, once.
+ // Keep original individually authored landmarks and all non-default heights.
+ const originalIds=new Set(initialCityCatalog.map(o=>String(o._id)));
+ const seededIds=new Set([...pilotGuideRows,...localVenues,...verifiedVenues].map(o=>String(o.id||'')).filter(id=>/^[a-f0-9]{24}$/i.test(id)));
+ for(const id of ['690000000000000000000001','690000000000000000000002','690000000000000000000003','690000000000000000000004','690000000000000000000005','690000000000000000000006'])seededIds.add(id);
+ const legacyRows=await WorldObject.find({_id:{$in:[...seededIds].filter(id=>!originalIds.has(id))},demo:{$ne:true},type:{$in:['business','history','tourism']},height:2,arHeightStandardized:{$ne:true}}).select('_id title type').lean();
+ for(const o of legacyRows)await WorldObject.updateOne({_id:o._id,height:2,arHeightStandardized:{$ne:true}},{$set:{height:standardARHeight(o.type,o.title),arHeightStandardized:true}},{timestamps:false});
  console.log('Initial city catalog checked: '+initialCityCatalog.length);
 }
 async function start(){

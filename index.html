@@ -781,8 +781,8 @@ body.publicAR #tourVisitToast{position:fixed;z-index:8;top:calc(78px + env(safe-
 <label for="adDescription">Описание</label><textarea id="adDescription" maxlength="3000"></textarea><details id="adVenueInfo"><summary>Заведение: адрес и режим работы</summary><label for="adVenueAddress">Адрес</label><input id="adVenueAddress" maxlength="200"><label for="adVenueHours">График</label><textarea id="adVenueHours" maxlength="300"></textarea><label for="adVenuePhone">Телефон</label><input id="adVenuePhone" maxlength="80"><label for="adVenueStatus">Статус / уточнения</label><input id="adVenueStatus" maxlength="200"><label for="adVenueHoursSource">Источник графика (HTTPS)</label><input id="adVenueHoursSource" type="url" maxlength="500"><label for="adVenueVerifiedAt">Дата проверки</label><input id="adVenueVerifiedAt" type="date"></details>
 <div class="adminRow"><div><label for="adLat">Широта</label><input id="adLat" type="number" step="any" min="-85" max="85" required></div><div><label for="adLon">Долгота</label><input id="adLon" type="number" step="any" min="-180" max="180" required></div></div>
 <div class="adminActions"><button id="adPick" type="button">Выбрать точку на карте</button></div><details><summary>Отдельная точка подхода для маршрутов</summary><p style="font-size:12px">Не меняет положение маркера и AR. Укажи доступный вход или подход к объекту. Пустые поля — маршрут к координатам объекта.</p><div class="adminRow"><div><label for="adNavLat">Широта подхода</label><input id="adNavLat" type="number" step="any" min="-85" max="85"></div><div><label for="adNavLon">Долгота подхода</label><input id="adNavLon" type="number" step="any" min="-180" max="180"></div></div><div class="adminActions"><button id="adNavPick" type="button">Выбрать подход на карте</button><button id="adNavClear" type="button">Сбросить</button></div></details>
-<div class="adminRow"><div><label for="adHeight">Высота, м</label><input id="adHeight" type="number" min="-20" max="100" step="any" required></div><div><label for="adRadius">Радиус видимости, м</label><input id="adRadius" type="number" min="10" max="1000" required></div></div>
-<div class="adminRow"><div><label for="adInteraction">Радиус действия, м</label><input id="adInteraction" type="number" min="1" max="1000" required></div><div><label for="adMode">AR-формат</label><select id="adMode"><option value="bubble">Бабл</option><option value="hologram">Голограмма (2D)</option><option value="image">Изображение</option><option value="model3d">3D (GLB, пока хранение)</option><option value="character">Персонаж</option></select></div></div>
+<div class="adminRow"><div><label for="adHeight">Высота AR над землёй, м</label><input id="adHeight" type="number" min="-20" max="100" step="any" required></div><div><label for="adRadius">Радиус видимости, м</label><input id="adRadius" type="number" min="10" max="1000" required></div></div>
+<div style="margin:5px 0 10px"><label for="adHeightPreset">Тип объекта / высота здания</label><select id="adHeightPreset"><option value="">Выбрать пресет…</option><option value="auto">Рекомендуемая по категории</option><option value="2">Наземная точка · 2 м</option><option value="3">Скульптура / фонтан · 3 м</option><option value="4.5">Одноэтажное здание · 4,5 м</option><option value="7.5">Двухэтажное здание · 7,5 м</option><option value="10.5">Трёхэтажное здание · 10,5 м</option><option value="13.5">Четырёхэтажное здание · 13,5 м</option><option value="16.5">Пятиэтажное здание · 16,5 м</option><option value="12">Крупное историческое сооружение · 12 м</option><option value="20">Высокая башня / крупное здание · 20 м</option></select><p style="font-size:11px;color:#52675a;margin:5px 0">Пресет задаёт ориентировочную высоту якоря. Уточни по крыше или фасаду; значение можно изменить вручную.</p></div><div class="adminRow"><div><label for="adInteraction">Радиус действия, м</label><input id="adInteraction" type="number" min="1" max="1000" required></div><div><label for="adMode">AR-формат</label><select id="adMode"><option value="bubble">Бабл</option><option value="hologram">Голограмма (2D)</option><option value="image">Изображение</option><option value="model3d">3D (GLB, пока хранение)</option><option value="character">Персонаж</option></select></div></div>
 <label for="adScale">Масштаб AR (0.1–10)</label><input id="adScale" type="number" step="any" min=".1" max="10" required>
 <label for="adFile">Медиафайл — PNG, JPG, WebP или GLB до 1,5 МБ</label><input id="adFile" type="file" accept="image/png,image/jpeg,image/webp,.glb"><img id="adminPreview" hidden alt="Предпросмотр изображения"><div id="adminAssetStatus"></div><div class="adminActions"><button id="adRemoveAsset" type="button">Убрать файл</button></div>
 <div class="adminRow"><div><label for="adReward">Награда</label><select id="adReward"><option value="none">Нет</option><option value="points">Баллы</option><option value="coupon">Купон</option><option value="collectible">Предмет</option></select></div><div><label for="adAmount">Количество</label><input id="adAmount" type="number" min="0" max="1000000" step="1" required></div></div>
@@ -859,7 +859,8 @@ function basis(source=rotation){
  return out;
 }
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
-function delta(){const phi=(pos.latitude+target.lat)*D/2;return [(target.lon-pos.longitude)*D*R*Math.cos(phi),(target.lat-pos.latitude)*D*R,height];}
+const AR_CAMERA_HEIGHT=1.5; // Approximate handheld camera height above local ground.
+function delta(){const phi=(pos.latitude+target.lat)*D/2;return [(target.lon-pos.longitude)*D*R*Math.cos(phi),(target.lat-pos.latitude)*D*R,height-AR_CAMERA_HEIGHT];}
 function az(e,n){return (Math.atan2(e,n)/D+360)%360;}
 function gps(p){
  const c=p.coords;
@@ -927,11 +928,11 @@ function nearbyWorldInCamera(t,b,f,mainRect){
  for(const o of worldOnMap()){
    if(sameTarget(o,target))continue;
    const phi=(pos.latitude+o.coords[1])*D/2;
-   const q=[(o.coords[0]-pos.longitude)*D*R*Math.cos(phi),(o.coords[1]-pos.latitude)*D*R,o.height];
+   const q=[(o.coords[0]-pos.longitude)*D*R*Math.cos(phi),(o.coords[1]-pos.latitude)*D*R,o.height-AR_CAMERA_HEIGHT];
    const dist=Math.hypot(q[0],q[1]),z=dot(q,b.forward);
    if(dist>o.radius||z<=1||!arHorizontalFront(q,b))continue;
    const px=w/2+f*dot(q,b.right)/z,py=h/2-f*dot(q,b.up)/z;
-   const size=desiredBubbleWidth(Math.hypot(dist,o.height),w,o.width,110);
+   const size=desiredBubbleWidth(Math.hypot(dist,o.height-AR_CAMERA_HEIGHT),w,o.width,110);
    const rect={x:px-size*.5,y:py-size*.58,w:size,h:size*.77};
    if(rect.x+rect.w<0||rect.x>w||py<0||py>h)continue;
    candidates.push({o,px,py,size,dist,rect});
@@ -1323,7 +1324,7 @@ function getRenderWidth(t,q){
  // Use the filtered GPS position even when the comparison toggle shows raw GPS.
  const p=displayPos||pos,phi=(p.latitude+target.lat)*D/2;
  const distance=Math.hypot((target.lon-p.longitude)*D*R*Math.cos(phi),(target.lat-p.latitude)*D*R);
- const wanted=desiredBubbleWidth(Math.hypot(distance,height),w,bubbleWidth,minBubblePx);
+ const wanted=desiredBubbleWidth(Math.hypot(distance,height-AR_CAMERA_HEIGHT),w,bubbleWidth,minBubblePx);
  if(renderWidth===null||renderSizeTime===null)renderWidth=wanted;
  else {const dt=clamp((t-renderSizeTime)/1000,0,.2);renderWidth+=(wanted-renderWidth)*(1-Math.exp(-dt/1.2));}
  renderSizeTime=t;
@@ -1476,10 +1477,10 @@ function publicFrame(t){
  for(const o of worldOnMap()){
   if((o.demo&&!isAdminFacade(o))||!o.ar)continue;
   const phi=(pos.latitude+o.coords[1])*D/2;
-  const q=[(o.coords[0]-pos.longitude)*D*R*Math.cos(phi),(o.coords[1]-pos.latitude)*D*R,o.height];
+  const q=[(o.coords[0]-pos.longitude)*D*R*Math.cos(phi),(o.coords[1]-pos.latitude)*D*R,o.height-AR_CAMERA_HEIGHT];
   const dist=Math.hypot(q[0],q[1]),entry=entries.get(o.id);
   if(dist>(entry?20000:o.radius))continue;
-  const physicalZ=dot(q,b.forward),size=desiredBubbleWidth(Math.hypot(dist,o.height),w,o.width,110);
+  const physicalZ=dot(q,b.forward),size=desiredBubbleWidth(Math.hypot(dist,o.height-AR_CAMERA_HEIGHT),w,o.width,110);
   const physical={px:w/2+f*dot(q,b.right)/Math.max(physicalZ,.01),py:h/2-f*dot(q,b.up)/Math.max(physicalZ,.01),size,dist,visible:false};physical.visible=arHorizontalFront(q,b)&&physicalZ>1&&physical.px>-size/2&&physical.px<w+size/2&&physical.py>-size/2&&physical.py<h+size/2;
   // Route beacons use the same physical projection as other places.
    const z=physicalZ,px=physical.px,py=physical.py;
@@ -1716,6 +1717,17 @@ function mapIconSvg(category,pin=true){
 }
 function setCategoryPin(el,o){el.classList.remove('photoPin');el.classList.add('categoryPin');el.innerHTML=mapIconSvg(mapIconCategory(o));}
 
+function standardARHeight(type,title=''){
+ const t=String(title).toLowerCase();
+ if(type==='business')return 8;
+ if(type==='bonus'||type==='ai_character')return 2;
+ if(type==='event')return 5;
+ if(/уставшая туристка|скульптур|фонтан|памятник|бюст/.test(t))return 3;
+ if(/собор|звонниц|колокольн|башн|крепость|детинец|кремль/.test(t))return 12;
+ if(/церковь|храм|монастыр|театр|аркад|дворец/.test(t))return 9;
+ if(/набережн|площадь|парк|сквер|городище|дворище|мост|пляж|аллея/.test(t))return 2.5;
+ return 6;
+}
 function normalizeWorld(o){
  if(!o||!objectThemes[o.type]||!Number.isFinite(o.lat)||Math.abs(o.lat)>85||!Number.isFinite(o.lon)||Math.abs(o.lon)>180||!o._id||typeof o.title!=='string')return null;
  const theme=objectThemes[o.type];
@@ -3037,11 +3049,16 @@ function adminAssetPreview(){
  $('adminAssetStatus').textContent=adminAsset?'Файл прикреплён: '+adminAsset.split('.').pop().toUpperCase():'Файл не выбран';
  const image=$('adminPreview');image.hidden=!/\.(png|jpg|webp)$/.test(adminAsset);if(image.hidden)image.removeAttribute('src');else image.src=adminAsset;
 }
+let adminHeightTouched=false;
+function adminSuggestedHeight(){return standardARHeight($('adType').value,$('adTitle').value);}
+$('adHeightPreset').onchange=()=>{const p=$('adHeightPreset').value;if(!p)return;$('adHeight').value=p==='auto'?adminSuggestedHeight():Number(p);adminHeightTouched=true;};
+$('adHeight').addEventListener('input',()=>{adminHeightTouched=true;$('adHeightPreset').value='';});
+$('adTitle').addEventListener('input',()=>{if(!adminHeightTouched&&!adminId)$('adHeight').value=adminSuggestedHeight();});
 function openAdminForm(o=null){
  adminId=o?String(o._id):null;adminOsmRef=o?.osmRef||'';const center=cityMap?.getCenter()||{lat:58.520,lng:31.276};
- const rank=mapRank(o||{type:'history'});const values={adPriority:rank.priority,adMinZoom:rank.minZoom,adTitle:o?.title||'',adType:o?.type||'history',adIcon:o?.mapIcon||'',adDescription:o?.description||'',adVenueAddress:o?.venueAddress||'',adVenueHours:o?.venueHours||'',adVenuePhone:o?.venuePhone||'',adVenueStatus:o?.venueStatus||'',adVenueHoursSource:o?.venueHoursSource||'',adVenueVerifiedAt:o?.venueVerifiedAt||'',adLat:o?.lat??+center.lat.toFixed(6),adLon:o?.lon??+center.lng.toFixed(6),adNavLat:o?.navigationPoint?.lat??'',adNavLon:o?.navigationPoint?.lon??'',adHeight:o?.height??1.5,adRadius:o?.visibilityRadius??300,adInteraction:o?.interactionRadius??25,adMode:o?.ar?.mode||'bubble',adScale:o?.ar?.scale??1,adReward:o?.reward?.type||'none',adAmount:o?.reward?.amount??0,adSource:o?.sourceUrl||''};
+ const rank=mapRank(o||{type:'history'});const values={adPriority:rank.priority,adMinZoom:rank.minZoom,adTitle:o?.title||'',adType:o?.type||'history',adIcon:o?.mapIcon||'',adDescription:o?.description||'',adVenueAddress:o?.venueAddress||'',adVenueHours:o?.venueHours||'',adVenuePhone:o?.venuePhone||'',adVenueStatus:o?.venueStatus||'',adVenueHoursSource:o?.venueHoursSource||'',adVenueVerifiedAt:o?.venueVerifiedAt||'',adLat:o?.lat??+center.lat.toFixed(6),adLon:o?.lon??+center.lng.toFixed(6),adNavLat:o?.navigationPoint?.lat??'',adNavLon:o?.navigationPoint?.lon??'',adHeight:o?.height??standardARHeight('history'),adRadius:o?.visibilityRadius??300,adInteraction:o?.interactionRadius??25,adMode:o?.ar?.mode||'bubble',adScale:o?.ar?.scale??1,adReward:o?.reward?.type||'none',adAmount:o?.reward?.amount??0,adSource:o?.sourceUrl||''};
  for(const [id,value] of Object.entries(values))$(id).value=value;
- $('adMapCategory').value=o?.mapCategory||'';refreshAdminMapIcon();
+ $('adMapCategory').value=o?.mapCategory||'';$('adHeightPreset').value='';adminHeightTouched=!!o;refreshAdminMapIcon();
  const eventDate=o?.socialEventUntil?new Date(o.socialEventUntil):null;$('adEventUntil').value=eventDate&&Number.isFinite(+eventDate)?new Date(+eventDate-eventDate.getTimezoneOffset()*60000).toISOString().slice(0,16):'';
  $('adEnabled').checked=o?.enabled!==false;$('adDemo').checked=!!o?.demo;$('adFile').value='';adminAsset=o?.ar?.assetUrl||'';
  adminCover=undefined;$('adCover').value='';const cover=safeCover(o?.photo);$('adCoverPreview').hidden=!cover;if(cover)$('adCoverPreview').src=cover.url;else $('adCoverPreview').removeAttribute('src');adminView('form');adminAssetPreview();$('adRefPackageBlock').hidden=!adminId;$('adRefPackage').value='';$('adRefPackageStatus').textContent=(o?.arReferences?.length||0)+' общих эталонов · выбери размеченный JSON-пакет';
@@ -3111,7 +3128,7 @@ $('publishRefs').onclick=async()=>{
 };
 function refreshAdminMapIcon(){const o={mapCategory:$('adMapCategory').value,type:$('adType').value,title:$('adTitle').value,mapIcon:$('adIcon').value};$('adMapIconPreview').innerHTML=mapIconSvg(mapIconCategory(o));}
  $('adMapCategory').onchange=refreshAdminMapIcon;$('adTitle').addEventListener('input',refreshAdminMapIcon);$('adIcon').addEventListener('input',refreshAdminMapIcon);
- $('adType').onchange=()=>{refreshAdminMapIcon();if(adminId)return;const rank=mapRank({type:$('adType').value,demo:$('adDemo').checked});$('adPriority').value=rank.priority;$('adMinZoom').value=rank.minZoom;};
+ $('adType').onchange=()=>{refreshAdminMapIcon();if(!adminHeightTouched&&!adminId)$('adHeight').value=adminSuggestedHeight();if(adminId)return;const rank=mapRank({type:$('adType').value,demo:$('adDemo').checked});$('adPriority').value=rank.priority;$('adMinZoom').value=rank.minZoom;};
 let adminPickNavigation=false;function startAdminPointPick(navigation){if(!cityMap||adminBusy){adminMsg('Карта пока не готова');return;}adminPickNavigation=navigation;adminPicking=true;$('adminPanel').hidden=true;$('adminPickHint').hidden=false;closeCityCard();}
 $('adPick').onclick=()=>startAdminPointPick(false);$('adNavPick').onclick=()=>startAdminPointPick(true);$('adNavClear').onclick=()=>{$('adNavLat').value='';$('adNavLon').value='';};
 function finishAdminPick(ll){if(!adminPicking)return;adminPicking=false;$(adminPickNavigation?'adNavLat':'adLat').value=ll.lat.toFixed(6);$(adminPickNavigation?'adNavLon':'adLon').value=ll.lng.toFixed(6);$('adminPickHint').hidden=true;$('adminPanel').hidden=false;adminMsg(adminPickNavigation?'Точка подхода выбрана':'Координаты выбраны');adminPickNavigation=false;}
