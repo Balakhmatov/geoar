@@ -31,6 +31,7 @@ const userSchema = new mongoose.Schema({
  guest:{type:Boolean,default:false},
  guestExpiresAt:Date,
  oauthIdentity:{type:String,unique:true,sparse:true,select:false},
+ adminGoogleEmailHash:{type:String,default:undefined},
  name:{type:String,required:true},
  avatar:{type:String,default:'🦊'},
  avatarPhoto:{type:String,default:''},
@@ -222,8 +223,13 @@ function guestTransfer(guest,account){
  return update;
 }
 const authLimit=rateLimit({windowMs:15*60*1000,limit:30,standardHeaders:true,legacyHeaders:false});
+// The owner address is private deployment configuration, never a public login claim.
+const adminOwnerEmail=String(process.env.GEOAR_ADMIN_EMAIL||'').trim().toLowerCase();
+function ownerEmailHash(email){return crypto.createHmac('sha256',SECRET).update('geoar-owner-google:'+email).digest('hex');}
+function verifiedOwnerEmail(claims){return !!adminOwnerEmail&&claims.email_verified===true&&typeof claims.email==='string'&&claims.email.trim().toLowerCase()===adminOwnerEmail;}
+function isOwnerAccount(user){return !!adminOwnerEmail&&!!user&&!user.guest&&user.adminGoogleEmailHash===ownerEmailHash(adminOwnerEmail);}
 function profile(user){
- return {id:String(user._id),login:user.guest?'':user.login,guest:user.guest===true,name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,status:user.status||'',visibility:user.visibility,showActivity:user.showActivity,exactFriends:user.exactFriends===true,exactPublic:user.exactPublic===true,lastSeenAt:user.lastSeenAt,location:user.location};
+ return {id:String(user._id),login:user.guest?'':user.login,guest:user.guest===true,admin:isOwnerAccount(user),name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,status:user.status||'',visibility:user.visibility,showActivity:user.showActivity,exactFriends:user.exactFriends===true,exactPublic:user.exactPublic===true,lastSeenAt:user.lastSeenAt,location:user.location};
 }
 function normalizeLogin(value){return typeof value==='string'?value.trim().normalize('NFC').toLowerCase():'';}
 function validLogin(value){return /^(?:[a-z0-9_]{3,30}|[а-яё0-9_]{3,30})$/.test(value);}
@@ -236,7 +242,7 @@ const oauthProviders={
  yandex:{id:process.env.YANDEX_CLIENT_ID||'',secret:process.env.YANDEX_CLIENT_SECRET||'',authorize:'https://oauth.yandex.ru/authorize',scope:'login:info'},
  vk:{id:process.env.VK_CLIENT_ID||'',authorize:'https://id.vk.ru/authorize',scope:'vkid.personal_info'},
  telegram:{id:process.env.TELEGRAM_CLIENT_ID||'',secret:process.env.TELEGRAM_CLIENT_SECRET||'',authorize:'https://oauth.telegram.org/auth',scope:'openid profile',requiresSecret:true},
- google:{id:process.env.GOOGLE_CLIENT_ID||'',secret:process.env.GOOGLE_CLIENT_SECRET||'',authorize:'https://accounts.google.com/o/oauth2/v2/auth',scope:'openid profile',requiresSecret:true}
+ google:{id:process.env.GOOGLE_CLIENT_ID||'',secret:process.env.GOOGLE_CLIENT_SECRET||'',authorize:'https://accounts.google.com/o/oauth2/v2/auth',scope:adminOwnerEmail?'openid profile email':'openid profile',requiresSecret:true}
 };
 function oauthConfig(key){if(!Object.prototype.hasOwnProperty.call(oauthProviders,key))return null;const p=oauthProviders[key];return p.id&&(!p.requiresSecret||p.secret)?p:null;}
 function oauthCookie(req){const prefix=OAUTH_COOKIE+'=';const value=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(prefix))?.slice(prefix.length)||'';return /^[a-f0-9]{64}$/.test(value)?value:'';}
@@ -283,7 +289,7 @@ async function verifyOidcToken(key,cfg,token,state){
  if(!Number.isFinite(claims.exp)||!Number.isFinite(claims.iat)||claims.iat>now+15||claims.iat<now-900)throw Error('Invalid token lifetime');
  if((Array.isArray(claims.aud)&&claims.aud.length>1&&claims.azp!==cfg.id)||(claims.azp&&claims.azp!==cfg.id))throw Error('Invalid authorized party');
  if(key==='google'&&claims.nonce!==state)throw Error('Invalid nonce');
- return oauthIdentity(key,{id:claims.sub,name:claims.name});
+ return {...oauthIdentity(key,{id:claims.sub,name:claims.name}),owner:key==='google'&&verifiedOwnerEmail(claims)};
 }
 async function oauthPerson(key,cfg,flow,query,state){
  const code=typeof query.code==='string'?query.code:'';
@@ -358,10 +364,15 @@ app.get('/api/auth/oauth/:provider/callback',authLimit,route(async(req,res)=>{
     const name=guest.name&&guest.name!=='Гость'?guest.name:person.name;
     const update=guestUpgrade(login,name,await bcrypt.hash(crypto.randomBytes(32).toString('hex'),12));
     update.$set.oauthIdentity=person.identity;
+    if(person.owner)update.$set.adminGoogleEmailHash=ownerEmailHash(adminOwnerEmail);
     user=await User.findOneAndUpdate({_id:guest._id,guest:true},update,{new:true,runValidators:true});
    }catch(e){if(e.code!==11000)throw e;user=await User.findOne({oauthIdentity:person.identity,guest:{$ne:true}});}
   }
   if(!user)return finish('expired');
+  if(key==='google'){
+   if(person.owner)await User.updateOne({_id:user._id,oauthIdentity:person.identity},{$set:{adminGoogleEmailHash:ownerEmailHash(adminOwnerEmail)}});
+   else await User.updateOne({_id:user._id,oauthIdentity:person.identity},{$unset:{adminGoogleEmailHash:1}});
+  }
   if(String(user._id)!==String(guest._id)){
    const {patch,min}=oauthGuestPatch(guest,user),update={$set:{...patch,lastSeenAt:new Date()}};
    if(Object.keys(min).length)update.$min=min;
@@ -999,11 +1010,21 @@ app.patch('/api/communities/:id',auth,registeredOnly,route(async(req,res)=>{
 // Separate admin credential; never expose or reuse the JWT signing secret.
 const adminKey=process.env.GEOAR_ADMIN_KEY||crypto.createHmac('sha256',SECRET).update('geoar-admin-v1').digest('hex');
 const adminLimit=rateLimit({windowMs:60000,limit:40,standardHeaders:true,legacyHeaders:false});
-function adminAuth(req,res,next){
- const supplied=req.get('X-Geoar-Admin')||'';
- const hash=v=>crypto.createHash('sha256').update(v).digest();
- if(!crypto.timingSafeEqual(hash(supplied),hash(adminKey)))return res.status(401).json({error:'Неверный ключ администратора'});
- res.set('Cache-Control','no-store');next();
+async function adminAuth(req,res,next){
+ try{
+  const supplied=req.get('X-Geoar-Admin')||'';
+  const hash=v=>crypto.createHash('sha256').update(v).digest();
+  if(!isTrustedWrite(req))return res.status(403).json({error:'Недопустимый источник запроса'});
+  if(supplied&&crypto.timingSafeEqual(hash(supplied),hash(adminKey))){res.set('Cache-Control','no-store');return next();}
+  // No client-provided email, role or bearer JWT is accepted as admin proof.
+  const secret=sessionSecret(req);
+  if(!supplied&&secret&&adminOwnerEmail){
+   const session=await LoginSession.findOne({_id:sessionHash(secret),expiresAt:{$gt:new Date()}}).lean();
+   const user=session&&await User.findById(session.userId).select('guest adminGoogleEmailHash').lean();
+   if(isOwnerAccount(user)){res.set('Cache-Control','no-store');return next();}
+  }
+  return res.status(401).json({error:'Требуется вход администратора'});
+ }catch(e){next(e);}
 }
 app.use('/api/admin',adminLimit,adminAuth);
 
