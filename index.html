@@ -1298,14 +1298,14 @@ function getRenderWidth(t,q){
 
 let arSelected=null,arSelectedDistance=NaN,arGuideActive=false,arGuidePaused=false,arSpeechEpoch=0,arGuideUtterance=null,arGuideBoundaryTimer=null,arFocusCandidate='',arFocusSince=0,arDismissUntil=0,arTourCandidate=null,arTourBackoff=0;
 const arMarkerNodes=new Map();
-const legacyFacadeId='670000000000000000000001';
+const legacyFacadeId='670000000000000000000001';let facadeLocalCache=null;
 function isAdminFacade(o){return !!adminToken&&o?.id===legacyFacadeId&&o.demo===true;}
 function localFacadeRefs(o){
  if(!isAdminFacade(o))return [];
  try{
   const key='geoar.refs.v1:'+o.coords[1].toFixed(6)+','+o.coords[0].toFixed(6);
-  const rows=JSON.parse(localStorage.getItem(key)||'[]');
-  return Array.isArray(rows)?rows.slice(0,6).filter(r=>r&&r.anchor&&r.region&&Array.isArray(r.points)&&r.points.length>=12&&typeof r.photo==='string'):[];
+  if(facadeLocalCache?.key===key)return facadeLocalCache.rows;
+  const saved=JSON.parse(localStorage.getItem(key)||'[]');const rows=Array.isArray(saved)?saved.slice(0,6).filter(r=>r&&r.anchor&&r.region&&Array.isArray(r.points)&&r.points.length>=12&&typeof r.photo==='string'):[];facadeLocalCache={key,rows};return rows;
  }catch{return [];}
 }
 let arRouteCacheAt=-Infinity,arRouteCache=[];let arLastPinLayout=-Infinity;
@@ -1437,7 +1437,7 @@ function publicFrame(t){
   candidates.push({o,px,py,size,scale,dist,visible,facing,score,entry,next:o.id===next,physical});
  }
  if(t-autoScanAt>850&&!arGuideActive){
-  autoScanAt=t;const options=candidates.filter(p=>p.facing&&p.dist<=p.o.radius&&(p.o.arReferences?.length||isAdminFacade(p.o)&&localFacadeRefs(p.o).length)).sort((a,b)=>Number(isAdminFacade(b.o))-Number(isAdminFacade(a.o))||(b.o.id===arSelected?.id)-(a.o.id===arSelected?.id)||a.score-b.score);
+  autoScanAt=t;const options=candidates.filter(p=>(p.facing||isAdminFacade(p.o))&&p.dist<=p.o.radius&&(p.o.arReferences?.length||isAdminFacade(p.o)&&localFacadeRefs(p.o).length)).sort((a,b)=>Number(isAdminFacade(b.o))-Number(isAdminFacade(a.o))||(b.o.id===arSelected?.id)-(a.o.id===arSelected?.id)||a.score-b.score);
   const current=options.find(p=>p.o.id===chosenWorld?.id),best=options[0];
   if(!current||(!lock&&best&&best.o.id!==current.o.id&&(isAdminFacade(best.o)&&!isAdminFacade(current.o)||best.score+14<current.score)&&t-autoTargetAt>2500)){
    const desired=best?.o||null;if(desired?.id!==chosenWorld?.id){selectPublicReference(desired);autoTargetAt=t;}
@@ -1488,12 +1488,12 @@ function publicFrame(t){
    }else{$('arRouteArrow').firstElementChild.style.transform='';$('arRouteHint').textContent=routeEntries.length?'Точки маршрута вне радиуса 20 км или ещё загружаются':'Загружаем точки маршрута…';}
   }
   if(arSelected){$('arPlaceDistance').textContent=arDistanceText(arSelectedDistance);status.hidden=true;if(!$('arDetails').hidden)arUpdateVisit();}
-  else{status.hidden=false;const facade=candidates.find(p=>isAdminFacade(p.o));status.textContent=facade&&facade.facing?(facade.o.id===chosenWorld?.id?(references.length?'Тестовый фасад · '+visionMessage+' · эталонов: '+references.length:storageNote||'Загружаем эталоны фасада…'):'Тестовый фасад · эталонов: '+(facade.o.arReferences?.length||localFacadeRefs(facade.o).length)+' · '+(facade.o.arReferences?.length||localFacadeRefs(facade.o).length?'Наведи на здание':'Нет фото для распознавания · GPS')):placed.length?'Наведи камеру или нажми на метку':routeEntries.length?'Поверни телефон по стрелке маршрута':worldLoadState==='loading'?'Ищем места рядом…':worldLoadState==='error'?'Не удалось загрузить места. Проверь интернет.':candidates.length?'Повернись в сторону достопримечательностей':'Пока нет AR-объектов поблизости';}
+  else{status.hidden=false;const facade=candidates.find(p=>isAdminFacade(p.o));status.textContent=facade?(facade.o.id===chosenWorld?.id?(references.length?'Тестовый фасад · '+visionMessage+' · эталонов: '+references.length:storageNote||'Загружаем эталоны фасада…'):'Тестовый фасад · эталонов: '+(facade.o.arReferences?.length||localFacadeRefs(facade.o).length)+' · '+(facade.o.arReferences?.length||localFacadeRefs(facade.o).length?'Наведи на здание':'Нет фото для распознавания · GPS')):placed.length?'Наведи камеру или нажми на метку':routeEntries.length?'Поверни телефон по стрелке маршрута':worldLoadState==='loading'?'Ищем места рядом…':worldLoadState==='error'?'Не удалось загрузить места. Проверь интернет.':candidates.length?'Повернись в сторону достопримечательностей':'Пока нет AR-объектов поблизости';}
  }
 }
 
 function selectPublicReference(o){
- sharedRefEpoch++;stopWorker();setVisual(false);references.length=0;refId=0;refScope='';
+ sharedRefEpoch++;stopWorker();setVisual(false);references.length=0;refId=0;refScope='';storageNote='';
  chosenWorld=o;
  if(!o){target=null;return;}
  target={lat:o.coords[1],lon:o.coords[0]};height=o.height;radius=o.radius;bubbleWidth=o.width;
@@ -1748,7 +1748,7 @@ function showAR(startNow,o=null,lab=false){
  adminLab=!!lab&&!!adminToken;publicAR=!adminLab;
  if(lab&&!adminLab)return;
  if(publicAR){geoarTrack('ar_open',o?.id||'');
-  document.body.classList.add('publicAR');publicPreferred=o?.id||null;$('publicArUI').hidden=false;document.body.append($('achievementPopup'),$('tourVisitToast'));arClearSelection();if(o)arSelect(o,NaN);if(!serverObjects.length)loadWorld();
+  document.body.classList.add('publicAR');publicPreferred=o?.id||null;facadeLocalCache=null;$('publicArUI').hidden=false;document.body.append($('achievementPopup'),$('tourVisitToast'));arClearSelection();if(o)arSelect(o,NaN);if(!serverObjects.length)loadWorld();
   sharedRefEpoch++;chosenWorld=null;target=null;references.length=0;refScope='';setVisual(false);stopWorker();
   $('lat').value='';$('lon').value='';$('height').value='18';$('radius').value='300';$('bubbleWidth').value='24';$('minBubblePx').value='136';
   autoScanAt=-Infinity;autoTargetAt=-Infinity;
