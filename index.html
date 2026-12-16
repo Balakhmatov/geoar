@@ -766,8 +766,8 @@ body.publicAR #tourVisitToast{position:fixed;z-index:8;top:calc(78px + env(safe-
  </div></div><div id="profilePanel" hidden><button id="profileClose">×</button><h2>Мой профиль</h2><button id="profileIntroHelp" type="button">Как работает GEO AR →</button><details class="analyticsPrivacy"><summary>Статистика использования</summary><p>GEO AR собирает обезличенные по имени события использования с псевдонимным идентификатором браузера, без координат, сообщений и контактов. События хранятся до 400 дней.</p><label><input id="analyticsOptOut" type="checkbox"> Не отправлять статистику с этого браузера</label></details><div id="profileFace" class="profileAvatar">Я</div>
 <label for="profileFile">Фото профиля</label><input id="profileFile" type="file" accept="image/*"><button id="profileRemovePhoto">Убрать фото</button>
 <div id="profileAccount" hidden><div id="guestIntro" hidden style="background:#e8e4ff;border-radius:14px;padding:12px;margin:12px 0;color:#45346f;font-size:13px"><b>Гостевой профиль</b><div style="margin-top:5px">Фото и имя сохранятся при регистрации. Выбери видимость позиции ниже.</div></div><label for="profileEditName">Имя</label><input id="profileEditName" maxlength="50"><div id="registeredStatus"><label for="profileEditStatus">Статус <span id="profileStatusCount" style="float:right">0/50</span></label><input id="profileEditStatus" maxlength="50" placeholder="Что у тебя на уме?"></div><label for="profileShare">Кто видит моё местоположение</label><select id="profileShare"><option value="private">Только я</option><option value="friends">Только друзья</option><option value="public_exact">Все пользователи — точная GPS</option><option value="public">Все пользователи — приблизительно</option></select><label id="profileExactFriendsLabel" style="display:flex;align-items:center;gap:8px;margin-top:8px"><input id="profileExactFriends" type="checkbox"> Показывать точную позицию подтверждённым друзьям</label><p style="font-size:12px;color:#52675a">Выбери «Все пользователи — точная GPS», чтобы твоя реальная позиция была видна без округления. Последняя позиция доступна до 7 дней, даже когда ты офлайн.</p><label style="display:flex;align-items:center;gap:8px;margin-top:8px"><input id="profileActivity" type="checkbox"> Показывать время последней активности</label><p style="font-size:12px;color:#52675a">Скорость и след видны только тебе. Последняя разрешённая позиция видна до 7 дней. Передача позиции работает при открытой карте.</p><div id="gpsPublishStatus" style="font-size:12px;color:#52675a;margin:5px 0" role="status"></div><div class="adminActions"><button id="profileSave" class="primary">Сохранить</button><button id="profileLogout">Выйти</button></div><section id="friendsPanel" style="border-top:1px solid #e0e8df;margin-top:16px;padding-top:12px"><h3 style="margin:0 0 8px">Друзья</h3><div style="font-size:12px;color:#52675a;margin-bottom:8px">Мой логин: <b id="myFriendLogin"></b></div><label for="friendLogin">Добавить по логину</label><div style="display:flex;gap:6px;align-items:center"><input id="friendLogin" autocapitalize="off" autocomplete="off" maxlength="30" placeholder="Логин друга"><button id="friendAdd" type="button" style="flex:none">Добавить</button></div><div id="friendRows" style="margin-top:8px"></div><div id="friendMessage" role="status" style="font-size:12px;color:#52675a;margin-top:6px"></div></section></div><div id="profileGuest"><p style="font-size:12px;color:#52675a">Создай аккаунт, чтобы добавить друзей, подписываться на места и публиковать кружки. Твой гостевой профиль сохранится.</p>
-<label for="profileLogin">Логин</label><input id="profileLogin" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="30" placeholder="Илья или ilya"><div style="font-size:11px;color:#52675a;margin-top:4px">3–30 символов: кириллица или латиница, цифры и _</div><label for="profileName">Имя (для регистрации)</label><input id="profileName" autocomplete="name" maxlength="50">
-<label for="profilePassword">Пароль</label><input id="profilePassword" type="password" autocomplete="current-password" placeholder="Минимум 8 символов"><div class="adminActions"><button id="profileSignIn" class="primary">Войти</button><button id="profileRegister">Регистрация</button></div></div>
+<div id="oauthChoices" hidden style="display:none;gap:8px;margin:12px 0"><button id="oauthYandex" type="button" hidden style="background:#fc3f1d;color:white;border:0;border-radius:14px;padding:12px;font-weight:700">Войти с Яндекс ID</button><button id="oauthVk" type="button" hidden style="background:#0077ff;color:white;border:0;border-radius:14px;padding:12px;font-weight:700">Войти с VK ID</button></div><details id="profilePasswordDetails" open style="margin-top:10px"><summary style="cursor:pointer;font-size:13px;font-weight:600">Вход по логину и паролю</summary><label for="profileLogin">Логин</label><input id="profileLogin" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="30" placeholder="Илья или ilya"><div style="font-size:11px;color:#52675a;margin-top:4px">3–30 символов: кириллица или латиница, цифры и _</div><label for="profileName">Имя (для регистрации)</label><input id="profileName" autocomplete="name" maxlength="50">
+<label for="profilePassword">Пароль</label><input id="profilePassword" type="password" autocomplete="current-password" placeholder="Минимум 8 символов"><div class="adminActions"><button id="profileSignIn" class="primary">Войти</button><button id="profileRegister">Регистрация</button></div></details></div>
 <div id="profileMessage" role="status"></div></div>
 <div id="adminTools" hidden><button id="adminOpen">Редактор объектов</button><button id="adminNew" hidden>＋ Объект</button><button id="adminFxQuick" hidden>✦ Эффекты</button><button id="adminExit" hidden>Выйти</button><div id="adminPickHint" hidden>Нажми на нужную точку карты <button id="adminCancelPick">Отмена</button></div></div>
 <div id="adminPanel" hidden><button id="adminClose" aria-label="Закрыть">×</button><h2 id="adminHeading">Редактор объектов</h2>
@@ -3612,7 +3612,7 @@ $('socialAction').onclick=async()=>{
  catch(e){$('socialFeedback').textContent=e.message;}
 };
 function renderProfile(){refreshMyAvatar();const guest=myUser?.guest===true;$('profileGuest').hidden=!!myUser&&!guest;$('profileAccount').hidden=!myUser;$('guestIntro').hidden=!guest;$('registeredStatus').hidden=guest;$('profileExactFriendsLabel').hidden=guest;$('friendsPanel').hidden=guest;$('profileLogout').textContent=guest?'Сбросить гостевой профиль':'Выйти';$('profileShare').querySelector('option[value="friends"]').disabled=guest;if(myUser){$('profileEditName').value=myUser.name;if(guest&&!$('profileName').value&&myUser.name!=='Гость')$('profileName').value=myUser.name;$('profileEditStatus').value=myUser.status||'';$('profileStatusCount').textContent=$('profileEditStatus').value.length+'/50';$('profileShare').value=myUser.visibility==='public'&&myUser.exactPublic===true?'public_exact':myUser.visibility;$('profileExactFriends').checked=myUser.exactFriends===true;$('myFriendLogin').textContent=myUser.login||'';$('profileActivity').checked=myUser.showActivity!==false;publishStatus(mapGps.publishError);}}
-function openProfile(){$('profilePanel').hidden=false;profileMsg(restorePending||restoreBusy?'Восстанавливаем сохранённую сессию…':'');renderProfile();if(myUser)refreshFriends();if(restorePending&&!restoreBusy)restoreProfile();}
+function openProfile(){loadOAuthChoices();$('profilePanel').hidden=false;profileMsg(restorePending||restoreBusy?'Восстанавливаем сохранённую сессию…':'');renderProfile();if(myUser)refreshFriends();if(restorePending&&!restoreBusy)restoreProfile();}
 let friendsLoading=false,friendBusy=false;
 function friendMessage(t){$('friendMessage').textContent=t;}
 async function refreshFriends(){
@@ -3720,6 +3720,28 @@ async function authProfile(register){
  profileMsg('Ты вошёл в аккаунт. Проверь видимость позиции.');
  }catch(e){profileMsg(({ 'Invalid registration data':'Проверь логин, имя и пароль. Если сервер ещё обновляется, попробуй логин латиницей.', 'Login already exists':'Этот логин уже занят', 'Invalid credentials':'Неверный логин или пароль' })[e.message]||e.message);}finally{profileBusy=false;}
 }
+let oauthChoicesLoaded=false;
+async function loadOAuthChoices(){
+ if(oauthChoicesLoaded)return;
+ try{
+  const p=await profileRequest('/api/auth/providers');
+  $('oauthYandex').hidden=!p.yandex;$('oauthVk').hidden=!p.vk;
+  $('oauthChoices').hidden=!p.yandex&&!p.vk;
+  $('oauthChoices').style.display=p.yandex||p.vk?'grid':'none';
+  $('profilePasswordDetails').open=!p.yandex&&!p.vk;oauthChoicesLoaded=true;
+ }catch{$('oauthChoices').style.display='none';$('profilePasswordDetails').open=true;}
+}
+async function startOAuth(provider){
+ if(profileBusy||restoreBusy||!myUser?.guest){profileMsg('Подключаем гостевой профиль. Повтори вход.');return;}
+ profileBusy=true;profileMsg('Открываем безопасный вход…');
+ try{
+  const result=await profileRequest('/api/auth/oauth/'+provider+'/start','POST');
+  const url=new URL(result.url),host=provider==='yandex'?'oauth.yandex.ru':'id.vk.ru';
+  if(url.protocol!=='https:'||url.hostname!==host)throw Error('Некорректный адрес входа');
+  location.assign(url.href);
+ }catch(e){profileMsg(e.message);profileBusy=false;}
+}
+$('oauthYandex').onclick=()=>startOAuth('yandex');$('oauthVk').onclick=()=>startOAuth('vk');
 $('profileSignIn').onclick=()=>authProfile(false);$('profileRegister').onclick=()=>authProfile(true);
 $('profileSave').onclick=async()=>{
  if(!myUser||profileBusy)return;profileBusy=true;
@@ -3770,7 +3792,9 @@ async function saveAvatar(photo){
 $('profileFile').onchange=async()=>{const file=$('profileFile').files[0];if(!file||profileBusy)return;if(restoreBusy){profileMsg('Подключаем профиль, попробуй ещё раз.');$('profileFile').value='';return;}profileBusy=true;try{await saveAvatar(await compressAvatar(file));profileMsg('Фото сохранено');}catch(e){profileMsg(e.message);}finally{profileBusy=false;$('profileFile').value='';}};
 $('profileRemovePhoto').onclick=async()=>{if(profileBusy||restoreBusy)return;profileBusy=true;try{await saveAvatar('');profileMsg('Фото удалено');}catch(e){profileMsg(e.message);}finally{profileBusy=false;}};
 refreshMyAvatar();
-if(!mapLeaving)restoreProfile();
+const oauthResult=params.get('auth');
+if(oauthResult){const u=new URL(location.href);u.searchParams.delete('auth');history.replaceState(null,'',u.href);}
+if(!mapLeaving)restoreProfile().then(()=>{if(oauthResult){openProfile();profileMsg(oauthResult==='ok'&&!myUser?.guest&&myUser?'Ты вошёл в аккаунт.':oauthResult==='cancelled'?'Вход отменён.':oauthResult==='expired'?'Время входа истекло. Повтори попытку.':'Не удалось выполнить вход. Попробуй ещё раз.');}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!mapLeaving){if(restorePending)restoreProfile();else if(myUser){updatePresence();refreshRealPeople();}}});
 
 addEventListener('pagehide',e=>{if(e.persisted)pauseMapTracking();else destroyCityMap();});

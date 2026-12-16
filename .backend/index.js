@@ -30,6 +30,7 @@ const userSchema = new mongoose.Schema({
  passwordHash:{type:String,required:true,select:false},
  guest:{type:Boolean,default:false},
  guestExpiresAt:Date,
+ oauthIdentity:{type:String,unique:true,sparse:true,select:false},
  name:{type:String,required:true},
  avatar:{type:String,default:'🦊'},
  avatarPhoto:{type:String,default:''},
@@ -67,6 +68,9 @@ function sharedCoordinates(user,isFriend){
 const sessionSchema=new mongoose.Schema({_id:String,userId:{type:mongoose.Schema.Types.ObjectId,required:true},expiresAt:{type:Date,required:true}},{versionKey:false});
 sessionSchema.index({expiresAt:1},{expireAfterSeconds:0});
 const LoginSession=mongoose.model('LoginSession',sessionSchema,'login_sessions');
+const oauthFlowSchema=new mongoose.Schema({_id:String,provider:String,verifier:String,sessionHash:String,origin:String,expiresAt:Date},{versionKey:false});
+oauthFlowSchema.index({expiresAt:1},{expireAfterSeconds:0});
+const OAuthFlow=mongoose.model('OAuthFlow',oauthFlowSchema,'oauth_flows');
 const SESSION_COOKIE='__Host-geoar_session',SESSION_MS=30*86400000;
 const cookieOptions={httpOnly:true,secure:true,sameSite:'strict',path:'/'};
 function sessionSecret(req){
@@ -224,6 +228,112 @@ function profile(user){
 function normalizeLogin(value){return typeof value==='string'?value.trim().normalize('NFC').toLowerCase():'';}
 function validLogin(value){return /^(?:[a-z0-9_]{3,30}|[а-яё0-9_]{3,30})$/.test(value);}
 function validPassword(password){return typeof password==='string'&&password.length>=8&&Buffer.byteLength(password)<=72;}
+
+
+const OAUTH_COOKIE='__Host-geoar_oauth',OAUTH_MS=600000;
+const oauthCookieOptions={httpOnly:true,secure:true,sameSite:'lax',path:'/'};
+const oauthProviders={
+ yandex:{id:process.env.YANDEX_CLIENT_ID||'',secret:process.env.YANDEX_CLIENT_SECRET||'',authorize:'https://oauth.yandex.ru/authorize',scope:'login:info'},
+ vk:{id:process.env.VK_CLIENT_ID||'',authorize:'https://id.vk.ru/authorize',scope:'vkid.personal_info'}
+};
+function oauthConfig(key){return Object.prototype.hasOwnProperty.call(oauthProviders,key)&&oauthProviders[key].id?oauthProviders[key]:null;}
+function oauthCookie(req){const prefix=OAUTH_COOKIE+'=';const value=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(prefix))?.slice(prefix.length)||'';return /^[a-f0-9]{64}$/.test(value)?value:'';}
+function oauthRedirect(origin,key){return origin+'/api/auth/oauth/'+key+'/callback';}
+function oauthUrl(key,cfg,origin,state,verifier){
+ const url=new URL(cfg.authorize);
+ url.search=new URLSearchParams({response_type:'code',client_id:cfg.id,redirect_uri:oauthRedirect(origin,key),scope:cfg.scope,state,code_challenge:crypto.createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:key==='vk'?'s256':'S256'}).toString();
+ return url.href;
+}
+async function oauthJson(url,options={}){
+ const response=await fetch(url,{...options,redirect:'error',signal:AbortSignal.timeout(12000)});
+ const data=await response.json();
+ if(!response.ok||data.error||data.error_description)throw Error('Provider request failed');
+ return data;
+}
+function oauthIdentity(key,info){
+ const id=String(info.id??'');
+ if(!/^[a-zA-Z0-9_-]{1,128}$/.test(id))throw Error('Invalid provider identity');
+ return {identity:key+':'+id,name:String(info.name||'').trim().slice(0,50)||'Пользователь'};
+}
+async function oauthPerson(key,cfg,flow,query,state){
+ const code=typeof query.code==='string'?query.code:'';
+ if(!code||code.length>4096)throw Error('Missing authorization code');
+ const base={grant_type:'authorization_code',code,client_id:cfg.id,code_verifier:flow.verifier};
+ if(key==='yandex'){
+  const token=await oauthJson('https://oauth.yandex.ru/token',{method:'POST',body:new URLSearchParams({...base,...(cfg.secret?{client_secret:cfg.secret}:{})})});
+  if(typeof token.access_token!=='string')throw Error('No access token');
+  const u=await oauthJson('https://login.yandex.ru/info?format=json',{headers:{Authorization:'OAuth '+token.access_token}});
+  return oauthIdentity(key,{id:u.id,name:u.real_name||u.display_name||[u.first_name,u.last_name].filter(Boolean).join(' ')});
+ }
+ const device=typeof query.device_id==='string'?query.device_id:'';
+ if(!device||device.length>512)throw Error('Missing device ID');
+ const token=await oauthJson('https://id.vk.ru/oauth2/auth',{method:'POST',body:new URLSearchParams({...base,device_id:device,state,redirect_uri:oauthRedirect(flow.origin,key)})});
+ if(token.state!==state||typeof token.access_token!=='string')throw Error('Invalid VK response');
+ const result=await oauthJson('https://id.vk.ru/oauth2/user_info',{method:'POST',body:new URLSearchParams({client_id:cfg.id,access_token:token.access_token})});
+ const u=result.user||{};
+ if(token.user_id!=null&&String(token.user_id)!==String(u.user_id))throw Error('Identity mismatch');
+ return oauthIdentity(key,{id:u.user_id,name:[u.first_name,u.last_name].filter(Boolean).join(' ')});
+}
+app.get('/api/auth/providers',(req,res)=>{res.set('Cache-Control','no-store').json({yandex:!!oauthConfig('yandex'),vk:!!oauthConfig('vk')});});
+app.post('/api/auth/oauth/:provider/start',authLimit,route(async(req,res)=>{
+ const key=req.params.provider,cfg=oauthConfig(key),origin=req.get('Origin');
+ if(!cfg)return res.status(503).json({error:'Этот способ входа пока не подключён'});
+ if(!['https://cityai.site','https://www.cityai.site'].includes(origin)||!isTrustedWrite(req))return res.status(403).json({error:'Недопустимый источник запроса'});
+ const secret=sessionSecret(req);if(!secret)return res.status(401).json({error:'Сначала подключи гостевой профиль'});
+ const session=await LoginSession.findOne({_id:sessionHash(secret),expiresAt:{$gt:new Date()}}).lean();
+ if(!session)return res.status(401).json({error:'Сессия истекла'});
+ const user=await User.findById(session.userId).select('guest').lean();
+ if(!user?.guest)return res.status(409).json({error:'Сначала выйди из текущего аккаунта'});
+ const state=crypto.randomBytes(32).toString('hex'),verifier=crypto.randomBytes(48).toString('base64url');
+ const old=oauthCookie(req);if(old)await OAuthFlow.deleteOne({_id:sessionHash(old)});
+ await OAuthFlow.create({_id:sessionHash(state),provider:key,verifier,sessionHash:session._id,origin,expiresAt:new Date(Date.now()+OAUTH_MS)});
+ res.cookie(OAUTH_COOKIE,state,{...oauthCookieOptions,maxAge:OAUTH_MS});
+ res.set('Cache-Control','no-store').json({url:oauthUrl(key,cfg,origin,state,verifier)});
+}));
+function oauthGuestPatch(guest,account){
+ const patch=guestTransfer(guest,account);
+ const visits=guest?.tourVisits instanceof Map?Object.fromEntries(guest.tourVisits):guest?.tourVisits||{};
+ const min={};
+ for(const [id,value] of Object.entries(visits)){const date=new Date(value);if(/^[a-f0-9]{24}$/.test(id)&&Number.isFinite(+date))min['tourVisits.'+id]=date;}
+ return {patch,min};
+}
+app.get('/api/auth/oauth/:provider/callback',authLimit,route(async(req,res)=>{
+ res.set('Cache-Control','no-store');res.set('Referrer-Policy','no-referrer');
+ const key=req.params.provider,cfg=oauthConfig(key),state=typeof req.query.state==='string'?req.query.state:'',cookie=oauthCookie(req);
+ const finish=result=>{res.clearCookie(OAUTH_COOKIE,oauthCookieOptions);return res.redirect(303,'/?auth='+result);};
+ if(!cfg||!cookie||state!==cookie)return finish('error');
+ const flow=await OAuthFlow.findOneAndDelete({_id:sessionHash(state),provider:key,expiresAt:{$gt:new Date()}}).lean();
+ if(!flow)return finish('expired');
+ if(req.query.error)return finish('cancelled');
+ try{
+  const session=await LoginSession.findOne({_id:flow.sessionHash,expiresAt:{$gt:new Date()}}).lean();
+  const guest=session&&await User.findOne({_id:session.userId,guest:true,guestExpiresAt:{$gt:new Date()}}).select('+avatarFull');
+  if(!guest)return finish('expired');
+  const current=sessionSecret(req);
+  if(current&&sessionHash(current)!==flow.sessionHash)return finish('expired');
+  const person=await oauthPerson(key,cfg,flow,req.query,state);
+  let user=await User.findOne({oauthIdentity:person.identity,guest:{$ne:true}});
+  if(!user){
+   try{
+    const login='id_'+crypto.randomBytes(10).toString('hex');
+    const name=guest.name&&guest.name!=='Гость'?guest.name:person.name;
+    const update=guestUpgrade(login,name,await bcrypt.hash(crypto.randomBytes(32).toString('hex'),12));
+    update.$set.oauthIdentity=person.identity;
+    user=await User.findOneAndUpdate({_id:guest._id,guest:true},update,{new:true,runValidators:true});
+   }catch(e){if(e.code!==11000)throw e;user=await User.findOne({oauthIdentity:person.identity,guest:{$ne:true}});}
+  }
+  if(!user)return finish('expired');
+  if(String(user._id)!==String(guest._id)){
+   const {patch,min}=oauthGuestPatch(guest,user),update={$set:{...patch,lastSeenAt:new Date()}};
+   if(Object.keys(min).length)update.$min=min;
+   await User.updateOne({_id:user._id},update,{runValidators:true});
+  }
+  await issueSession(req,res,user);
+  await LoginSession.deleteOne({_id:flow.sessionHash});
+  if(String(user._id)!==String(guest._id)){await User.deleteOne({_id:guest._id,guest:true});await LoginSession.deleteMany({userId:guest._id});}
+  notifyMap();return finish('ok');
+ }catch(e){console.warn('OAuth login failed:',key,e.name);return finish('error');}
+}));
 
 app.post('/api/auth/guest',authLimit,route(async(req,res)=>{
  if(!isTrustedWrite(req))return res.status(403).json({error:'Недопустимый источник запроса'});
@@ -1946,7 +2056,7 @@ async function seedCityCatalog(){
 }
 async function start(){
  await mongoose.connect(process.env.MONGO_URI,{maxPoolSize:5,serverSelectionTimeoutMS:5000});
- await Promise.all([User.init(),WorldObject.init(),LoginSession.init(),Friendship.init(),CommunityMember.init(),CommunityCircle.init()]);
+ await Promise.all([User.init(),WorldObject.init(),LoginSession.init(),OAuthFlow.init(),Friendship.init(),CommunityMember.init(),CommunityCircle.init()]);
  await seedCityCatalog();
  console.log('MongoDB connected');
  server.listen(PORT,'127.0.0.1',()=>{
