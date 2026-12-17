@@ -90,7 +90,7 @@ async function issueSession(req,res,user){
 function isTrustedWrite(req){
  if(['GET','HEAD','OPTIONS'].includes(req.method))return true;
  const origin=req.get('Origin');
- return origin==='https://cityai.site'||origin==='https://www.cityai.site'||(!origin&&req.get('Sec-Fetch-Site')==='same-origin');
+ return ['https://pullup.website','https://www.pullup.website','https://cityai.site','https://www.cityai.site'].includes(origin)||(!origin&&req.get('Sec-Fetch-Site')==='same-origin');
 }
 
 const objectSchema=new mongoose.Schema({
@@ -323,7 +323,7 @@ app.get('/api/auth/providers',(req,res)=>{res.set('Cache-Control','no-store').js
 app.post('/api/auth/oauth/:provider/start',authLimit,route(async(req,res)=>{
  const key=req.params.provider,cfg=oauthConfig(key),origin=req.get('Origin');
  if(!cfg)return res.status(503).json({error:'Этот способ входа пока не подключён'});
- if(!['https://cityai.site','https://www.cityai.site'].includes(origin)||!isTrustedWrite(req))return res.status(403).json({error:'Недопустимый источник запроса'});
+ if(!['https://pullup.website','https://www.pullup.website','https://cityai.site','https://www.cityai.site'].includes(origin)||!isTrustedWrite(req))return res.status(403).json({error:'Недопустимый источник запроса'});
  const secret=sessionSecret(req);if(!secret)return res.status(401).json({error:'Сначала подключи гостевой профиль'});
  const session=await LoginSession.findOne({_id:sessionHash(secret),expiresAt:{$gt:new Date()}}).lean();
  if(!session)return res.status(401).json({error:'Сессия истекла'});
@@ -572,7 +572,7 @@ app.get('/api/people',auth,route(async(req,res)=>{
   return {id:String(user._id),name:user.name,guest:user.guest===true,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,status:user.status||'',...sharedCoordinates(user,friend),friend,friendState:state,visibility:user.visibility,accuracy:user.location.accuracy,locationAt:user.location.updatedAt,lastSeenAt:user.showActivity?user.lastSeenAt:null,online:user.showActivity?now-new Date(user.lastSeenAt).getTime()<60000:null,stale:now-new Date(user.location.updatedAt).getTime()>1800000};
  }).filter(u=>Number.isFinite(u.lat)&&Number.isFinite(u.lon)));
 }));
-// OSM catalog is a separate ODbL dataset, not the curated GEO AR world.
+// OSM catalog is a separate ODbL dataset, not the curated PullUp! world.
 const poiSchema=new mongoose.Schema({
  _id:String, title:String, category:String, subtype:String, lat:Number,lon:Number,
  address:String,website:String,phone:String,hours:String,updatedAt:Date
@@ -617,7 +617,7 @@ async function refreshCityPoi(){
  if(state?.completedAt&&Date.now()-new Date(state.completedAt).getTime()<7*86400000&&state.count>0)return;
  const box=CITY_BBOX.join(',');
  const query='[out:json][timeout:60];(nwr["shop"]('+box+');nwr["amenity"~"^('+POI_AMENITIES+')$"]('+box+');nwr["tourism"]('+box+');nwr["historic"]('+box+');nwr["leisure"~"^(park|garden|sports_centre|fitness_centre|stadium|playground|swimming_pool|pitch|ice_rink)$"]('+box+');nwr["highway"="bus_stop"]('+box+');nwr["public_transport"="platform"]('+box+');nwr["railway"~"^(station|halt)$"]('+box+');nwr["office"~"^(company|estate_agent|insurance|travel_agent|government)$"]('+box+');nwr["craft"]('+box+'););out center;';
- const response=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','User-Agent':'GEOAR/0.20 (https://cityai.site)'},body:new URLSearchParams({data:query}),signal:AbortSignal.timeout(85000)});
+ const response=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','User-Agent':'GEOAR/0.20 (https://pullup.website)'},body:new URLSearchParams({data:query}),signal:AbortSignal.timeout(85000)});
  if(!response.ok)throw Error('Overpass HTTP '+response.status);
  const payload=await response.json();
  if(payload.remark||!Array.isArray(payload.elements))throw Error('Incomplete Overpass response');
@@ -652,7 +652,7 @@ const guidePhotoCache=new Map(),guidePhotoPending=new Map(),guidePhotoFailures=n
 let guidePhotoCacheBytes=0;
 const GUIDE_PHOTO_LIMIT=5*1024*1024,GUIDE_PHOTO_CACHE_LIMIT=24*1024*1024;
 async function fetchGuidePhoto(key){
- const response=await fetch(guidePhotoSources.get(key),{redirect:'error',headers:{'User-Agent':'GEOAR/0.42 (https://cityai.site)','Accept':'image/jpeg,image/png,image/webp'},signal:AbortSignal.timeout(8000)});
+ const response=await fetch(guidePhotoSources.get(key),{redirect:'error',headers:{'User-Agent':'GEOAR/0.42 (https://pullup.website)','Accept':'image/jpeg,image/png,image/webp'},signal:AbortSignal.timeout(8000)});
  if(!response.ok||!/^image\/(?:jpeg|png|webp)(?:;|$)/i.test(response.headers.get('content-type')||'')||Number(response.headers.get('content-length'))>GUIDE_PHOTO_LIMIT||!response.body)throw Error('Image unavailable');
  const reader=response.body.getReader(),chunks=[];let total=0;
  try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>GUIDE_PHOTO_LIMIT)throw Error('Image too large');chunks.push(Buffer.from(value));}}
@@ -773,7 +773,7 @@ function touristOsrm(mode,waypoints){
   const profile=mode==='car'?'car':'foot';
   const base=(mode==='car'?process.env.GEOAR_OSRM_CAR:process.env.GEOAR_OSRM_FOOT)||'https://routing.openstreetmap.de/routed-'+profile;
   const url=base.replace(/\/$/,'')+'/route/v1/driving/'+waypoints.map(p=>p.join(',')).join(';')+'?overview=full&geometries=geojson&steps=false&alternatives=false&radiuses='+waypoints.map(()=>mode==='car'?300:150).join(';');
-  const response=await fetch(url,{headers:{'User-Agent':'GEOAR/0.41 (https://cityai.site)'},signal:AbortSignal.timeout(12000)});
+  const response=await fetch(url,{headers:{'User-Agent':'GEOAR/0.41 (https://pullup.website)'},signal:AbortSignal.timeout(12000)});
   if(!response.ok)throw Error('Routing HTTP '+response.status);
   const data=await response.json(),r=data.routes?.[0];
   if(data.code!=='Ok'||!r||!Number.isFinite(r.distance)||r.geometry?.type!=='LineString'||!Array.isArray(r.geometry.coordinates)||r.geometry.coordinates.length>25000)throw Error('No route');
@@ -1028,7 +1028,7 @@ async function adminAuth(req,res,next){
 }
 app.use('/api/admin',adminLimit,adminAuth);
 
-/* GEO AR first-party product analytics. No coordinates, raw referrers, IPs, names or account IDs in telemetry. */
+/* PullUp! first-party product analytics. No coordinates, raw referrers, IPs, names or account IDs in telemetry. */
 const analyticsEvents=['open','foreground','map_ready','map_error','map_filter','map_impression','ar_impression','place_open','community_open','route_catalog','route_select','route_start','route_hide','tour_visit','route_complete','ar_open','ar_ready','ar_error','gps_ready','gps_error','register','login','follow','unfollow','checkin','going','circle_post','circle_view','friend_request','friend_accept','invite','onboard_open','onboard_complete','onboard_skip','install','website_click'];
 const analyticsEventSet=new Set(analyticsEvents);
 const analyticsSchema=new mongoose.Schema({
@@ -1225,7 +1225,7 @@ app.post('/api/admin/objects',route(async(req,res)=>{
  const data=validateWorld(req.body);
  if(data.ar.assetUrl)await fs.access(path.join(assetDir,path.basename(data.ar.assetUrl))).catch(()=>{throw Object.assign(Error('Файл не найден'),{status:400});});
  if(data.photo?.url)await fs.access(path.join(assetDir,path.basename(data.photo.url))).catch(()=>{throw Object.assign(Error('Фото не найдено'),{status:400});});
- if(data.osmRef&&await WorldObject.exists({osmRef:data.osmRef}))return res.status(409).json({error:'Место уже активировано в GEO AR'});
+ if(data.osmRef&&await WorldObject.exists({osmRef:data.osmRef}))return res.status(409).json({error:'Место уже активировано в PullUp!'});
  const item=await WorldObject.create({...defaultMapRank(data.type,data.demo),...data});notifyMap();res.status(201).json(item);
 }));
 app.put('/api/admin/objects/:id',route(async(req,res)=>{
@@ -2120,7 +2120,7 @@ async function start(){
  await seedCityCatalog();
  console.log('MongoDB connected');
  server.listen(PORT,'127.0.0.1',()=>{
-  console.log('GEO AR running on port '+PORT);
+  console.log('PullUp! running on port '+PORT);
   // Never block health/deployment on an external data service.
   setTimeout(refreshCityPoi,5000).unref();
   setInterval(refreshCityPoi,6*3600000).unref();

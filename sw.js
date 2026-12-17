@@ -1,5 +1,5 @@
-/* GEO AR offline shell and bounded runtime map cache. No private API caching. */
-const VERSION='geoar-offline-v1';
+/* PullUp! offline shell and bounded runtime map cache. No private API caching. */
+const VERSION='geoar-offline-v2';
 const SHELL=VERSION+'-shell-v2',MAP=VERSION+'-map',PUBLIC=VERSION+'-public';
 const ROOT=new URL('./',self.registration.scope).href;
 const CDN='https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/';
@@ -68,7 +68,7 @@ self.addEventListener('fetch',event=>{
  const req=event.request,kind=routeKind(req);
  if(!kind)return;
  if(kind==='shell'){
-  event.respondWith(networkFirst(req,SHELL,ROOT,12000,r=>r.status>=500).catch(()=>new Response('GEO AR пока не сохранён на устройстве. Открой приложение при подключении к интернету.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}})));return;
+  event.respondWith(networkFirst(req,SHELL,ROOT,12000,r=>r.status>=500).catch(()=>new Response('PullUp! пока не сохранён на устройстве. Открой приложение при подключении к интернету.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}})));return;
  }
  if(kind==='public'){
   event.respondWith(networkFirst(req,PUBLIC,req,4500,r=>r.status>=500||r.status===429).catch(()=>new Response(JSON.stringify({error:'offline'}),{status:503,headers:{'Content-Type':'application/json'}})));return;

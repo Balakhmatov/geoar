@@ -1,15 +1,15 @@
-# GEO AR — вход через Яндекс ID, VK ID, Telegram и Google
+# PullUp! — вход через Яндекс ID, VK ID, Telegram и Google
 
 Гостевой вход и прежний парольный вход сохраняются. Кнопки появляются только для настроенных провайдеров.
 
 1. Зарегистрировать веб-приложения в https://oauth.yandex.ru/ и https://id.vk.ru/about/business/go/. Для Telegram — бот и Login Widget в @BotFather (OIDC Client ID и Client Secret, не токен бота). Для Google — OAuth Client ID типа Web application в https://console.cloud.google.com/auth/clients.
 2. Указать точные адреса возврата:
-   - https://cityai.site/api/auth/oauth/yandex/callback
-   - https://cityai.site/api/auth/oauth/vk/callback
-   - https://cityai.site/api/auth/oauth/telegram/callback
-   - https://cityai.site/api/auth/oauth/google/callback
-   - Для Telegram также зарегистрировать origin https://cityai.site в Allowed URLs; оставить RS256 в настройках Login Widget.
-   - Для www.cityai.site при использовании этого домена добавить также соответствующие адреса возврата.
+   - https://pullup.website/api/auth/oauth/yandex/callback
+   - https://pullup.website/api/auth/oauth/vk/callback
+   - https://pullup.website/api/auth/oauth/telegram/callback
+   - https://pullup.website/api/auth/oauth/google/callback
+   - Для Telegram также зарегистрировать origin https://pullup.website в Allowed URLs; оставить RS256 в настройках Login Widget.
+   - Для www.pullup.website при использовании этого домена добавить также соответствующие адреса возврата.
 3. Разрешить права Яндекс login:info, VK vkid.personal_info; Telegram и Google — openid profile. Телефон и email не запрашиваются.
 4. На сервере добавить в .env, не в Git:
 
