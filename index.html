@@ -822,10 +822,15 @@ function arFlowBasis(b,yaw,pitch){const out={};for(const k of ['right','up','for
 function arFlowRay(b,x,y,cx,cy,f){const u=(x-cx)/f,v=(cy-y)/f;return b.forward.map((n,i)=>n+b.right[i]*u+b.up[i]*v);}
 function arFlowAngles(v){return [Math.atan2(v[0],v[1]),Math.atan2(v[2],Math.hypot(v[0],v[1]))];}
 function arFlowResidual(prev,current,p,cx,cy,f){const a=arFlowAngles(arFlowRay(prev,p.x,p.y,cx,cy,f)),b=arFlowAngles(arFlowRay(current,p.u,p.v,cx,cy,f));return [wrap(a[0]-b[0]),a[1]-b[1]];}
+// Strong attenuation of tiny sensor fluctuations, rapid response to deliberate turns.
+function arOrientationTau(gap){return .035+.30*Math.exp(-Math.pow(gap/3,2));}
+function arRectIntersects(r,W,H){return r.x+r.w>0&&r.x<W&&r.y+r.h>0&&r.y<H;}
+function arBubbleBounds(px,py,size,media=false){const glow=15;return {x:px-size*.5-glow,y:py-size*(media?.53:.19)-glow,w:size+2*glow,h:size*(media?.72:.38)+2*glow};}
+function arPinBounds(px,py,scale,selected=false){return {x:px-80*scale,y:py-(selected?110:28)*scale,w:160*scale,h:(selected?140:120)*scale};}
 function arFlowMedian(a){const b=a.slice().sort((x,y)=>x-y),i=Math.floor(b.length/2);return b.length%2?b[i]:(b[i-1]+b[i])/2;}
 function arFlowEstimate(rows){if(rows.length<7)return null;const y=arFlowMedian(rows.map(p=>p[0])),p=arFlowMedian(rows.map(p=>p[1]));const good=rows.filter(q=>Math.hypot(wrap(q[0]-y),q[1]-p)<1.5*D);if(good.length<7||good.length<rows.length*.7)return null;return {yaw:arFlowMedian(good.map(q=>q[0])),pitch:arFlowMedian(good.map(q=>q[1])),count:good.length};}
-let arFlowEnabled=true,arFlowPrevious=null,arFlowAt=-Infinity,arFlowVideo=-1,arFlowYaw=0,arFlowPitch=0,arFlowStatus='Ожидаем кадры',arFlowCount=0;
-function arResetFlow(clear=true){arFlowPrevious=null;arFlowAt=-Infinity;arFlowVideo=-1;arFlowCount=0;arFlowStatus='Ожидаем кадры';if(clear){arFlowYaw=0;arFlowPitch=0;}}
+let arFlowEnabled=true,arFlowPrevious=null,arFlowAt=-Infinity,arFlowVideo=-1,arFlowYaw=0,arFlowPitch=0,arFlowRenderYaw=0,arFlowRenderPitch=0,arFlowStatus='Ожидаем кадры',arFlowCount=0;
+function arResetFlow(clear=true){arFlowPrevious=null;arFlowAt=-Infinity;arFlowVideo=-1;arFlowCount=0;arFlowStatus='Ожидаем кадры';if(clear){arFlowYaw=arFlowPitch=arFlowRenderYaw=arFlowRenderPitch=0;}}
 function arFlowProject(b,ray,f,cx,cy){const z=dot(ray,b.forward);if(z<.2)return null;return {x:cx+f*dot(ray,b.right)/z,y:cy-f*dot(ray,b.up)/z};}
 function arFlowUpdate(t){
  if(!arFlowEnabled||!rawRotation||!smoothing){arFlowPrevious=null;arFlowStatus=arFlowEnabled?'Фильтр выключен':'ВЫКЛ';return;}
@@ -876,11 +881,15 @@ function updateFilters(t){
   if(!filteredRotation||filteredRotation.absolute!==rawRotation.absolute||filteredRotation.magnetic!==rawRotation.magnetic||filteredRotation.anchored!==rawRotation.anchored)filteredRotation={...rawRotation};
   else{
    const gap=2*Math.acos(clamp(Math.abs(arQDot(rawRotation.q,filteredRotation.q)),0,1))/D;
-   const tau=.025+.11*Math.exp(-gap/9),k=1-Math.exp(-dt/tau);
+   const tau=arOrientationTau(gap),k=1-Math.exp(-dt/tau);
    filteredRotation={...rawRotation,q:arQSlerp(filteredRotation.q,rawRotation.q,k)};
   }
   rotation=smoothing?filteredRotation:rawRotation;
  }
+ // Optical corrections arrive in discrete samples; ease them between frames.
+ const fk=1-Math.exp(-dt/.22);
+ arFlowRenderYaw+=(arFlowYaw-arFlowRenderYaw)*fk;
+ arFlowRenderPitch+=(arFlowPitch-arFlowRenderPitch)*fk;
  if(filteredPos){
   displayPos=displayPos?mixPosition(displayPos,filteredPos,1-Math.exp(-dt/.45)):{...filteredPos};
   pos=smoothing?displayPos:rawPos;
@@ -910,7 +919,7 @@ function orientation(e){
 function basis(source=rotation,withFlow=true){
  const yaw=correction-arManualCorrection*D-magneticCorrection(source);
  let out=arQBasis(arQMul(arQZ(yaw),source.q));
- if(withFlow&&arFlowEnabled&&smoothing)out=arFlowBasis(out,arFlowYaw,arFlowPitch);
+ if(withFlow&&arFlowEnabled&&smoothing)out=arFlowBasis(out,source===rawRotation?arFlowYaw:arFlowRenderYaw,source===rawRotation?arFlowPitch:arFlowRenderPitch);
  const screenAngle=(screen.orientation?.angle??window.orientation??0)*D;
  if(screenAngle){const cs=Math.cos(screenAngle),sn=Math.sin(screenAngle),r=out.right,u=out.up;out.right=r.map((n,i)=>n*cs-u[i]*sn);out.up=u.map((n,i)=>n*cs+r[i]*sn);}
  return out;
@@ -991,7 +1000,7 @@ function nearbyWorldInCamera(t,b,f,mainRect){
    const px=w/2+f*dot(q,b.right)/z,py=h/2-f*dot(q,b.up)/z;
    const size=desiredBubbleWidth(Math.hypot(dist,o.height-AR_CAMERA_HEIGHT),w,o.width,110);
    const rect={x:px-size*.5,y:py-size*.58,w:size,h:size*.77};
-   if(rect.x+rect.w<0||rect.x>w||py<0||py>h)continue;
+   if(!arRectIntersects(arBubbleBounds(px,py,size,!!o.assetUrl||o.type==='bonus'||o.mode==='hologram'),w,h))continue;
    candidates.push({o,px,py,size,dist,rect});
  }
  const placed=mainRect?[mainRect]:[];
@@ -1544,7 +1553,9 @@ function publicFrame(t){
   // Route beacons use the same physical projection as other places.
    const z=physicalZ,px=physical.px,py=physical.py;
    const scale=entry?clamp(1.18/(1+dist/1700),.55,1.18):clamp(1.18-dist/450,.55,1.18);
-  const visible=arHorizontalFront(q,b)&&z>1&&px>30&&px<w-30&&py>Math.max(routeEntries.length?155:100,h*.13)&&py<h-95;
+  const inFront=arHorizontalFront(q,b)&&z>1;
+   // Non-route AR objects remain drawable until their full footprint leaves the camera.
+   const visible=inFront&&(entry?px>30&&px<w-30&&py>Math.max(routeEntries.length?155:100,h*.13)&&py<h-95:arRectIntersects(isAdminFacade(o)?arBubbleBounds(px,py,size,!!o.assetUrl||o.type==='bonus'||o.mode==='hologram'):arPinBounds(px,py,scale,arSelected?.id===o.id),w,h));
   const facing=arHorizontalFront(q,b)&&physicalZ>1&&Math.abs(physical.px-w/2)<w*.85&&Math.abs(physical.py-h/2)<h*.85;
   const score=(Math.abs(physical.px-w/2)/w+Math.abs(physical.py-h*.43)/h)*100+dist*.12-(o.id===publicPreferred?20:0);
   candidates.push({o,px,py,size,scale,dist,visible,facing,score,entry,next:o.id===next,physical,bearing:az(q[0],q[1])});
@@ -1563,13 +1574,13 @@ function publicFrame(t){
  for(const p of ordered){
   if(isAdminFacade(p.o)){
    const confirmed=p.o.id===chosenWorld?.id&&visual&&lock?.referenceId&&!badFrames;
-   if(confirmed){const px=lock.anchor.x/lock.kx,py=lock.anchor.y/lock.ky,ss=clamp(lock.size/lock.kx,70,Math.min(w*.8,440));if(px>-ss/2&&px<w+ss/2&&py>-ss/2&&py<h+ss/2){drawObject(p.o,px,py,ss,t,p.dist);placed.push({...p,px,py,rect:{x:px-ss*.5,y:py-ss*.5,w:ss,h:ss*.8},facadeBubble:true});}}
+   if(confirmed){const px=lock.anchor.x/lock.kx,py=lock.anchor.y/lock.ky,ss=clamp(lock.size/lock.kx,70,Math.min(w*.8,440));if(arRectIntersects(arBubbleBounds(px,py,ss,!!p.o.assetUrl||p.o.type==='bonus'||p.o.mode==='hologram'),w,h)){drawObject(p.o,px,py,ss,t,p.dist);placed.push({...p,px,py,rect:{x:px-ss*.5,y:py-ss*.5,w:ss,h:ss*.8},facadeBubble:true});}}
    else if(p.visible&&(arVisionDisabled||!p.o.arReferences?.length&&!localFacadeRefs(p.o).length)){drawObject(p.o,p.px,p.py,p.size,t,p.dist);placed.push({...p,rect:{x:p.px-p.size*.5,y:p.py-p.size*.5,w:p.size,h:p.size*.8},facadeBubble:true});}
    continue;
   }
   if(p.o.id===chosenWorld?.id&&visual&&lock&&!badFrames&&p.dist<=65){
    p.px=lock.anchor.x/lock.kx;p.py=lock.anchor.y/lock.ky;
-   p.visible=p.px>30&&p.px<w-30&&p.py>100&&p.py<h-95;
+   p.visible=p.entry?p.px>30&&p.px<w-30&&p.py>100&&p.py<h-95:arRectIntersects(arPinBounds(p.px,p.py,p.scale,arSelected?.id===p.o.id),w,h);
   }
   if(!p.visible)continue;
   const rect={x:p.px-48*p.scale,y:p.py-25*p.scale,w:96*p.scale,h:84*p.scale};
