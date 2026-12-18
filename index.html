@@ -822,8 +822,29 @@ function arFlowBasis(b,yaw,pitch){const out={};for(const k of ['right','up','for
 function arFlowRay(b,x,y,cx,cy,f){const u=(x-cx)/f,v=(cy-y)/f;return b.forward.map((n,i)=>n+b.right[i]*u+b.up[i]*v);}
 function arFlowAngles(v){return [Math.atan2(v[0],v[1]),Math.atan2(v[2],Math.hypot(v[0],v[1]))];}
 function arFlowResidual(prev,current,p,cx,cy,f){const a=arFlowAngles(arFlowRay(prev,p.x,p.y,cx,cy,f)),b=arFlowAngles(arFlowRay(current,p.u,p.v,cx,cy,f));return [wrap(a[0]-b[0]),a[1]-b[1]];}
-// Strong attenuation of tiny sensor fluctuations, rapid response to deliberate turns.
-function arOrientationTau(gap){return .035+.30*Math.exp(-Math.pow(gap/3,2));}
+// Never low-pass real camera movement. Only filter near-stationary sensor noise.
+function arQGap(a,b){return 2*Math.acos(clamp(Math.abs(arQDot(a,b)),0,1))/D;}
+function arMotionSample(state,q,t){
+ const samples=state.samples;
+ if(samples.length&&t-samples[samples.length-1].t>250)samples.length=0;
+ const prev=samples[samples.length-1];
+ samples.push({q,t});while(samples.length>5||samples.length>1&&t-samples[0].t>100)samples.shift();
+ const step=prev?arQGap(prev.q,q):0,net=arQGap(samples[0].q,q);
+ let path=0;for(let i=1;i<samples.length;i++)path+=arQGap(samples[i-1].q,samples[i].q);
+ // Fast turns react on their first sample; even slow coherent turns accumulate
+ // enough evidence within a few sensor updates, without a 5-degree dead zone.
+ if(step>=.32||(samples.length>=3&&net>=.18&&net>=path*.8))state.until=t+120;
+ return state;
+}
+let arMotion={samples:[],until:-Infinity};
+function arCameraMoving(t){return t<=arMotion.until;}
+function arOrientationStep(filtered,raw,dt,moving){
+ if(moving)return raw;
+ const gap=arQGap(filtered,raw);
+ // Bound stationary lag as well: no delayed catch-up larger than 0.45 degrees.
+ const k=Math.max(1-Math.exp(-dt/.18),gap>.45?1-.45/gap:0);
+ return arQSlerp(filtered,raw,k);
+}
 function arRectIntersects(r,W,H){return r.x+r.w>0&&r.x<W&&r.y+r.h>0&&r.y<H;}
 function arBubbleBounds(px,py,size,media=false){const glow=15;return {x:px-size*.5-glow,y:py-size*(media?.53:.19)-glow,w:size+2*glow,h:size*(media?.72:.38)+2*glow};}
 function arPinBounds(px,py,scale,selected=false){return {x:px-80*scale,y:py-(selected?110:28)*scale,w:160*scale,h:(selected?140:120)*scale};}
@@ -836,6 +857,9 @@ function arFlowUpdate(t){
  if(!arFlowEnabled||!rawRotation||!smoothing){arFlowPrevious=null;arFlowStatus=arFlowEnabled?'Фильтр выключен':'ВЫКЛ';return;}
  if(t-arFlowAt<160||v.currentTime===arFlowVideo||!v.videoWidth||!v.videoHeight)return;
  const elapsed=t-arFlowAt;arFlowAt=t;arFlowVideo=v.currentTime;
+ // The camera image and browser orientation events can have different latency.
+ // Do not integrate that transient difference as a permanent compass correction.
+ if(arCameraMoving(t)){arFlowPrevious=null;arFlowCount=0;arFlowStatus='Поворот · датчики';return;}
  // Small, full-frame grayscale image; reuse the facade tracker primitives.
  try{
   const f=captureGray();if(!f)return;
@@ -871,7 +895,7 @@ function arFlowUpdate(t){
  }catch(e){arFlowPrevious=null;arFlowCount=0;arFlowStatus='Датчики · трекер недоступен';}
 }
 
-function arResetOrientation(){rotation=rawRotation=filteredRotation=null;arCompassAnchor=arSensorRaw=null;arSensorTime=0;lastFrame=0;arRouteDebug='';arResetFlow();}
+function arResetOrientation(){rotation=rawRotation=filteredRotation=null;arCompassAnchor=arSensorRaw=null;arSensorTime=0;lastFrame=0;arRouteDebug='';arMotion={samples:[],until:-Infinity};arResetFlow();}
 function arCameraFocal(){const vw=v.videoWidth,vh=v.videoHeight;if(!vw||!vh||!w||!h)return w/(2*Math.tan(65*D/2));const cover=Math.max(w/vw,h/vh);return Math.min(vw,vh)*cover/(2*Math.tan(65*D/2));}
 function separation(a,b){return Math.hypot((b.latitude-a.latitude)*D*R,(b.longitude-a.longitude)*D*R*Math.cos((a.latitude+b.latitude)*D/2));}
 function mixPosition(a,b,k){return {latitude:a.latitude+(b.latitude-a.latitude)*k,longitude:a.longitude+wrap((b.longitude-a.longitude)*D)/D*k,accuracy:b.accuracy};}
@@ -880,16 +904,18 @@ function updateFilters(t){
  if(rawRotation){
   if(!filteredRotation||filteredRotation.absolute!==rawRotation.absolute||filteredRotation.magnetic!==rawRotation.magnetic||filteredRotation.anchored!==rawRotation.anchored)filteredRotation={...rawRotation};
   else{
-   const gap=2*Math.acos(clamp(Math.abs(arQDot(rawRotation.q,filteredRotation.q)),0,1))/D;
-   const tau=arOrientationTau(gap),k=1-Math.exp(-dt/tau);
-   filteredRotation={...rawRotation,q:arQSlerp(filteredRotation.q,rawRotation.q,k)};
+   filteredRotation={...rawRotation,q:arOrientationStep(filteredRotation.q,rawRotation.q,dt,arCameraMoving(t))};
   }
   rotation=smoothing?filteredRotation:rawRotation;
  }
  // Optical corrections arrive in discrete samples; ease them between frames.
- const fk=1-Math.exp(-dt/.22);
- arFlowRenderYaw+=(arFlowYaw-arFlowRenderYaw)*fk;
- arFlowRenderPitch+=(arFlowPitch-arFlowRenderPitch)*fk;
+ // Freeze the currently rendered correction during a turn, then resume
+ // stationary correction. This avoids an independent delayed camera motion.
+ if(!arCameraMoving(t)){
+  const fk=1-Math.exp(-dt/.12);
+  arFlowRenderYaw+=(arFlowYaw-arFlowRenderYaw)*fk;
+  arFlowRenderPitch+=(arFlowPitch-arFlowRenderPitch)*fk;
+ }
  if(filteredPos){
   displayPos=displayPos?mixPosition(displayPos,filteredPos,1-Math.exp(-dt/.45)):{...filteredPos};
   pos=smoothing?displayPos:rawPos;
@@ -913,7 +939,10 @@ function orientation(e){
  }else if(!e.absolute&&arCompassAnchor){q=arQMul(arQZ(arCompassAnchor.offset),q);anchored=arCompassAnchor.anchored;sensorNote='iOS · удержание привязки';}
  else sensorNote=e.absolute?'Абсолютная ориентация':'Относительная ориентация: север не подтверждён';
  arSensorRaw={a:e.alpha,b:e.beta,g:e.gamma,heading:hasCompass?e.webkitCompassHeading:null,accuracy};
- rawRotation={q,magnetic:magnetic||(!e.absolute&&!!arCompassAnchor),absolute:!!e.absolute||magnetic||!!arCompassAnchor,anchored};
+ const next={q,magnetic:magnetic||(!e.absolute&&!!arCompassAnchor),absolute:!!e.absolute||magnetic||!!arCompassAnchor,anchored};
+ if(rawRotation&&(rawRotation.magnetic!==next.magnetic||rawRotation.absolute!==next.absolute||rawRotation.anchored!==next.anchored))arMotion={samples:[],until:-Infinity};
+ arMotionSample(arMotion,q,now);
+ rawRotation=next;
  arSensorTime=now;
 }
 function basis(source=rotation,withFlow=true){
