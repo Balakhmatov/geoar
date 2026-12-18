@@ -790,14 +790,14 @@ body.publicAR #tourVisitToast{position:fixed;z-index:8;top:calc(78px + env(safe-
 <label for="adEventUntil">Активное событие до (необязательно)</label><input id="adEventUntil" type="datetime-local"><p style="font-size:11px;color:#52675a">Красные частицы на карте до указанного времени. Пустое поле — без события.</p><label><input id="adEnabled" type="checkbox" checked> Показывать на карте</label><label><input id="adDemo" type="checkbox"> Тестовый объект</label>
 <div class="adminActions"><button type="button" id="adBack">К списку</button><button type="submit" class="primary" id="adSave">Сохранить</button></div>
 </form><div id="adminMessage" role="status"></div></div><div id="tourVisitToast" class="tourVisitToast" role="status" hidden></div><dialog id="achievementPopup" aria-labelledby="achievementPopupTitle" aria-describedby="achievementPopupText"><div id="achievementStars" aria-hidden="true"></div><div class="achievementEyebrow" id="achievementPopupEyebrow">Новое достижение</div><h2>Поздравляем!</h2><img id="achievementPopupImage" alt=""><div id="achievementPopupTitle"></div><p id="achievementPopupText"></p><button id="achievementPopupClose" type="button" autofocus>Здорово!</button></dialog><div id="adminFxPanel" hidden><div class="fxTitle"><span>Тест эффектов · только тебе</span><button id="adminFxDone" type="button">Закрыть ×</button></div><select id="adminFxTarget" aria-label="Место для теста"></select><div class="fxButtons"><button type="button" data-fx="stars" aria-pressed="false">Уровень сообщества</button><button type="button" data-fx="here" aria-pressed="false">✦ Здесь люди</button><button type="button" data-fx="circle" aria-pressed="false">Новый кружок</button><button type="button" data-fx="friends" aria-pressed="false">Друзья</button><button type="button" data-fx="event" aria-pressed="false">Событие</button></div><select id="adminFxTier" aria-label="Уровень достижения"><option value="1">10 подписчиков · Первые свои</option><option value="2">50 подписчиков · Точка притяжения</option><option value="3">100 подписчиков · Городской клуб</option></select><select id="adminFxHereCount" aria-label="Количество отметившихся"><option value="1">Здесь 1 человек</option><option value="5">Здесь 5 человек</option><option value="12" selected>Здесь 12 человек</option><option value="25">Здесь 25 человек</option></select><div class="fxFooter"><span>Варианты можно совмещать</span><button id="adminFxAll" type="button">Все</button><button id="adminFxClear" type="button">Без эффектов</button></div></div><div class="mapTop"><div class="mapHeader"><div class="brandCluster"><button id="geoMascot" type="button" aria-label="Поздороваться с маскотом PullUp!"><svg viewBox="0 0 180 180" aria-hidden="true"><g class="mascotBody"><path d="M42 76 C39 63 41 43 52 42 C61 40 73 53 78 58 C86 56 94 56 102 58 C109 49 121 39 128 42 C139 44 138 63 135 76 C145 86 151 98 148 111 C144 131 123 141 90 141 C57 141 36 131 32 111 C29 98 33 86 42 76 Z" fill="#fffdfb"/><g class="mascotCheeks" fill="#ffafb8"><ellipse cx="56" cy="107" rx="6.8" ry="5.4"/><ellipse cx="124" cy="107" rx="6.8" ry="5.4"/></g><g class="mascotLook"><g class="mascotBlink" fill="#29272c"><ellipse cx="69" cy="96" rx="5.4" ry="5.9"/><ellipse cx="111" cy="96" rx="5.4" ry="5.9"/></g></g><g fill="#29272c" class="mascotNose"><path d="M84.6 103 C84.6 99.3 95.4 99.3 95.4 103 C95.4 106 92.4 109 90 109 C87.6 109 84.6 106 84.6 103Z"/></g><path class="mascotSmile" d="M83 103 Q90 115 97 103" fill="none" stroke="#29272c" stroke-width="3.5" stroke-linecap="round"/></g></svg></button><div><div class="mapBrand">GEO<b>AR.</b></div><div class="mapSub">Великий Новгород · прототип</div></div></div><div class="headerActions"><button id="profileOpen" class="profileAvatar" aria-label="Мой профиль">Я</button><button id="mapSettings" class="squareBtn" hidden aria-label="Настройки AR и эталоны"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5" fill="#e7eee8"/><circle cx="15" cy="17" r="2.5" fill="#e7eee8"/></svg></button></div></div><div id="browserHint" hidden><span>Если карта, камера или геопозиция не работают в ВК, открой PullUp! через меню ⋯ во внешнем браузере.</span><div><button id="browserCopy" type="button">Скопировать ссылку</button><button id="browserDismiss" type="button">Закрыть</button></div></div><div class="mapFilters" aria-label="Слои карты"><button class="chip" data-layer="all" aria-pressed="true">Все</button><button class="chip" data-layer="people" aria-pressed="false">Люди</button><button class="chip" data-layer="friends" aria-pressed="false">Друзья</button><button class="chip" data-layer="places" aria-pressed="false">Места</button><button class="chip" data-layer="bonus" aria-pressed="false">Бонусы</button><button class="chip routeFilter" data-layer="routes" aria-pressed="false">Туризм</button><button class="chip" data-layer="history" aria-pressed="false">История</button><button class="chip" data-layer="business" aria-pressed="false">Заведения</button><button class="chip" data-layer="transport" aria-pressed="false">Транспорт</button><button class="chip" data-layer="event" aria-pressed="false">События</button><button class="chip" data-layer="ai" aria-pressed="false">Персонажи</button></div><div id="routeCompact" hidden><button type="button" id="routeCompactOpen"><b id="routeCompactTitle"></b><small id="routeCompactMeta"></small></button><button type="button" id="routeCompactHide">Скрыть ×</button></div><div id="routePanel" hidden><div class="routeHead"><button id="routeCatalogBack" type="button" aria-label="Назад к маршрутам">‹</button><b id="routeHeaderTitle">Туристические маршруты</b><button id="routeClose" type="button" aria-label="Свернуть маршрут">×</button></div><div id="routeCatalogIntro"><p>Открой Великий Новгород</p><button id="routeSightseeing" type="button">Все достопримечательности на карте →</button></div><div id="routeChoices" class="routeChoices"></div><div id="routeDetail" hidden><div id="routeProgressBox"><div id="routeProgressHead" class="routeProgressHead" hidden><span>Пройдено</span><span id="routeProgressCount"></span></div><div id="routeProgressTrack" class="routeProgressTrack" hidden><div id="routeProgressFill"></div></div><div id="routeNextTitle" hidden></div><button id="routeAction" type="button">Начать маршрут</button><button id="routeManualVisit" type="button" hidden>Подтвердить посещение вручную</button><div id="routeProgressMsg" role="status" hidden></div></div><div id="routeGuide"><p id="routeGuideShort"></p><details id="routeGuideDetails"><summary>Подробнее о маршруте</summary><p id="routeGuideText"></p><p id="routeGuideTime"></p></details><div id="routeFoodBox"><div class="routeFoodHead"><b>Гастрономическая остановка</b><label><input id="routeFoodToggle" type="checkbox" checked> Включить в путь</label></div><div id="routeFoodCards"></div><small>По желанию, не влияет на паспорт и завершение маршрута.</small></div></div><div id="routeModes" class="routeModes" aria-label="Способ передвижения"><button type="button" data-route-mode="walk" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="13" cy="4" r="2"/><path d="m8 21 3-7 4 3 2 4m-7-7 2-6 4 4 4 1M12 8 7 11 5 15"/></svg>Пешком</button><button type="button" data-route-mode="car" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 9 2-5h10l2 5M3 15v4m18-4v4"/><rect x="3" y="9" width="18" height="8" rx="3"/><path d="M7 13h1m8 0h1"/></svg>На машине</button></div><div class="routeMeta"><span id="routeSummary"></span><button id="routeToggleStops" type="button" aria-expanded="false">Точки ▾</button></div><div id="routeStops" class="routeStops" aria-label="Точки маршрута" hidden></div><div class="routeOriginRow"><span id="routeOriginStatus" role="status"></span><button id="routeOriginRefresh" type="button" aria-label="Обновить старт от моей геопозиции">↻ Старт</button></div><div id="routeHint" role="status"></div><button id="routeHide" type="button">Скрыть маршрут с карты</button><div id="routeAttribution" hidden>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> · OSRM · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">Исправить карту</a></div></div></div></div><div class="mapBottom"><div class="mapQuickActions"><div class="inviteFloat"><button id="inviteFriends" type="button" aria-label="Залетай! Пригласить друзей в PullUp!"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 9 15M22 2l-7 20-6-7-7-6 20-7Z"/></svg><span>Залетай!</span></button><span id="inviteFeedback" role="status" hidden></span></div><div class="mapLocateGroup"><span id="mapZoomValue" aria-label="Текущий масштаб карты" hidden></span><button class="squareBtn locateBtn" id="locateMe" aria-label="Моё местоположение"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></button></div></div><div id="offlineBadge" hidden role="status"></div><div id="mapNotice" role="status">Загружаем карту…</div><button id="mapRetry" hidden type="button" aria-label="Повторить загрузку карты">↻ Повторить загрузку карты</button><article id="mapCard" hidden><button class="cardClose" id="closeMapCard" aria-label="Закрыть">×</button><img id="mapCardPhoto" hidden alt=""><a id="mapCardCredit" hidden target="_blank" rel="noopener noreferrer">Фото · автор и лицензия</a><div class="tag" id="mapCardTag"></div><h2 id="mapCardTitle"></h2><div id="mapVisitBlock" hidden><div id="mapObjectAchievement" class="objectAchievement" hidden></div><div id="mapVisitHeading" class="tourVisitHeading">Посещение достопримечательности</div><div id="mapVisitLabel" class="tourVisitLabel" hidden></div><button id="mapVisitAction" type="button">✓ Я здесь был</button><div id="mapVisitStatus" role="status" aria-live="polite"></div></div><p id="mapCardText"></p><div id="objectMeta" hidden></div><div id="poiDetails" hidden style="font-size:13px;line-height:1.55;color:#52675a;white-space:pre-line;margin-bottom:8px"></div><a id="poiWebsite" hidden target="_blank" rel="noopener noreferrer" style="display:block;color:#365f48;font-size:13px;margin:6px 0">Сайт заведения ↗</a><a id="objectSource" hidden target="_blank" rel="noopener noreferrer" style="display:block;color:#52675a;font-size:12px;margin:0 0 10px">Источник информации ↗</a><div id="presenceDetails" hidden><div><span>Активность</span><b id="presenceActivity"></b></div><div><span>Геопозиция</span><b id="presenceLocation"></b></div><div><span>Видимость</span><b id="presenceVisibility"></b></div></div><button id="mapFriendAction" class="cardAction" hidden>Добавить в друзья</button><button id="mapCommunity" class="cardAction" hidden>Сообщество</button><button id="mapCardAR" class="cardAction" hidden>Посмотреть в AR</button><button id="adminCardEdit" hidden>Редактировать объект</button></article><nav class="mapNav" aria-label="Режимы приложения"><button class="navBtn" id="mapResetView"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/></svg>Карта</button><button class="navBtn cameraBtn" id="mapOpenAR"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="15" rx="3"/><path d="m8 6 2-3h4l2 3"/><circle cx="12" cy="13" r="3.5"/></svg>AR-камера</button></nav></div></main><section id="setup" hidden><button id="setupMapBack" type="button">← Карта</button><h1>PullUp<span style="color:#baff76">!</span> <small style="font-size:12px;color:#baff76">0.41</small></h1><p>Один цифровой объект в городе. Оставь координаты пустыми для теста: бабл закрепится в 150 метрах к северу от первой позиции.</p><p id="arObjectHint" hidden></p><label>Широта объекта</label><input id="lat" inputmode="decimal" placeholder="58.…"><label>Долгота объекта</label><input id="lon" inputmode="decimal" placeholder="31.…"><label>Высота относительно уровня камеры, м</label><input id="height" type="number" value="18" min="-20" max="100"><label>Радиус видимости, м</label><input id="radius" type="number" value="300" min="10" max="1000"><label>Виртуальная ширина бабла, м</label><input id="bubbleWidth" type="number" value="24" min="1" max="200" step="1"><label>Минимальная читаемая ширина на экране, px</label><input id="minBubblePx" type="number" value="136" min="100" max="240" step="4"><p style="font-size:12px;margin:6px 0">Размер и радиус независимы от фотографий. На расстоянии бабл уменьшается до читаемого минимума, а не до точки.</p><label>Эталонные фото здания (необязательно)</label><input id="photo" type="file" accept="image/*"><div id="refCount">Эталонов: 0 / 6</div><p id="refHint">Добавь фото, выдели фасад двумя нажатиями и поставь бабл третьим.</p><div id="refList"></div><canvas id="refPreview" hidden></canvas><div id="refActions" hidden><button id="saveRef" disabled>Сохранить эталон</button><button id="cancelRef">Отмена</button><button id="deleteRef" hidden>Удалить</button></div><button id="clearRefs" hidden>Удалить все эталоны</button><button id="publishRefs" hidden type="button">Опубликовать калибровку для всех</button><button id="start">Открыть камеру</button><p id="err" role="alert"></p></section>
-<section id="arPublicError" hidden><h2 style="margin:0">Камера недоступна</h2><p id="arPublicErrorText" role="alert"></p><button id="arErrorRetry" type="button">Попробовать снова</button><button id="arErrorBack" type="button">Вернуться на карту</button></section><section id="status" hidden></section><div id="publicArUI" hidden><div id="arMarkers"></div><div id="arAim" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="arTop"><button id="arBack" type="button" aria-label="Вернуться на карту">‹ Карта</button><span class="arTopTitle">GEO <b>AR</b></span><button id="arHelp" type="button" aria-label="Подсказка" aria-expanded="false">?</button></div><button id="arAdminSettings" hidden type="button" aria-label="Настройки AR" aria-expanded="false">⚙</button><div id="arAdminPanel" hidden><div class="arPanelHead"><div class="arPanelHeading"><strong>Калибровка AR</strong><div class="arAdminLabel">Только администратор</div></div><button id="arAdminClose" type="button" aria-label="Закрыть настройки">×</button></div><div class="arAdminRow"><button id="arAdminSmooth" type="button" aria-pressed="true">Фильтр: ВКЛ</button><button id="arAdminVision" type="button" aria-pressed="true">Фото: ВКЛ</button></div><div class="arAdminRow"><button id="arAdminMagnetic" type="button" aria-pressed="true">Поправка севера: ВКЛ</button><button id="arAdminFlow" type="button" aria-pressed="true">Трекер сцены: ВКЛ</button></div><div class="arAdminLabel" style="margin-top:9px">Смещение меток по горизонтали</div><div class="arAdminRow"><button id="arAdminLeft" type="button">← 2°</button><strong id="arAdminOffset">0°</strong><button id="arAdminRight" type="button">2° →</button><button id="arAdminReset" type="button">Сброс</button></div><div class="arAdminRow"><button id="arAdminNorth" type="button">Навести на север</button><button id="arAdminReanchor" type="button">Заново компас</button></div><div id="arAdminReadout"></div></div><div id="arRouteInfo" hidden><div id="arRouteArrow"><span>↑</span></div><div><div id="arRouteName"></div><div id="arRouteHint"></div></div></div><div id="arHelpText" hidden>Выбери маршрут на карте и открой AR. Ориентиры видны и в предпросмотре маршрута; стрелка показывает направление на следующую точку, даже если она вне кадра. Рассказ можно слушать, опустив телефон.</div><div id="arPanel" hidden><div class="arPanelHead"><div class="arPanelHeading"><h2 id="arPlaceTitle"></h2><div id="arPlaceDistance"></div></div><button id="arPanelClose" type="button" aria-label="Закрыть место">×</button></div><div id="arGuide" hidden><p id="arTranscript" aria-live="off"></p><div id="arAudioProgress"></div></div><div class="arActions"><button id="arListen" class="arPrimary" type="button">▷ Слушать</button><button id="arMore" type="button" aria-expanded="false">Подробнее</button><button id="arStopGuide" type="button" hidden>Завершить</button></div><div id="arDetails" hidden><img id="arDetailPhoto" alt="" hidden><div id="arDetailText"></div><div class="arActions"><button id="arVisit" type="button" class="arPrimary" hidden>Я здесь был</button><button id="arShowOnMap" type="button">На карте</button></div><div id="arVisitMessage" role="status"></div></div></div></div><section id="controls" hidden><button id="cal">На север</button><button id="smooth" aria-pressed="true">Фильтр: ВКЛ</button><button id="visual" aria-pressed="false">Визуал: ВЫКЛ</button><button id="reset">К эталонам</button><button id="backMap">← Карта</button></section>
+<section id="arPublicError" hidden><h2 style="margin:0">Камера недоступна</h2><p id="arPublicErrorText" role="alert"></p><button id="arErrorRetry" type="button">Попробовать снова</button><button id="arErrorBack" type="button">Вернуться на карту</button></section><section id="status" hidden></section><div id="publicArUI" hidden><div id="arMarkers"></div><div id="arAim" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="arTop"><button id="arBack" type="button" aria-label="Вернуться на карту">‹ Карта</button><span class="arTopTitle">GEO <b>AR</b></span><button id="arHelp" type="button" aria-label="Подсказка" aria-expanded="false">?</button></div><button id="arAdminSettings" hidden type="button" aria-label="Настройки AR" aria-expanded="false">⚙</button><div id="arAdminPanel" hidden><div class="arPanelHead"><div class="arPanelHeading"><strong>Калибровка AR</strong><div class="arAdminLabel">Только администратор</div></div><button id="arAdminClose" type="button" aria-label="Закрыть настройки">×</button></div><div class="arAdminRow"><button id="arAdminSmooth" type="button" aria-pressed="true">Фильтр: ВКЛ</button><button id="arAdminVision" type="button" aria-pressed="true">Фото: ВКЛ</button></div><div class="arAdminRow"><button id="arAdminMagnetic" type="button" aria-pressed="true">Поправка севера: ВКЛ</button><button id="arAdminFlow" type="button" aria-pressed="true">Трекер сцены: ВКЛ</button></div><div class="arAdminLabel" style="margin-top:9px">Смещение меток по горизонтали</div><div class="arAdminRow"><button id="arAdminLeft" type="button">← 2°</button><strong id="arAdminOffset">0°</strong><button id="arAdminRight" type="button">2° →</button><button id="arAdminReset" type="button">Сброс</button></div><div class="arAdminRow"><button id="arAdminNorth" type="button">Навести на север</button><button id="arAdminReanchor" type="button">Заново компас</button></div><div class="arAdminRow"><button id="arAdminAim" type="button" disabled>Навести на объект</button></div><div id="arAdminReadout"></div></div><div id="arRouteInfo" hidden><div id="arRouteArrow"><span>↑</span></div><div><div id="arRouteName"></div><div id="arRouteHint"></div></div></div><div id="arHelpText" hidden>Выбери маршрут на карте и открой AR. Ориентиры видны и в предпросмотре маршрута; стрелка показывает направление на следующую точку, даже если она вне кадра. Рассказ можно слушать, опустив телефон.</div><div id="arPanel" hidden><div class="arPanelHead"><div class="arPanelHeading"><h2 id="arPlaceTitle"></h2><div id="arPlaceDistance"></div></div><button id="arPanelClose" type="button" aria-label="Закрыть место">×</button></div><div id="arGuide" hidden><p id="arTranscript" aria-live="off"></p><div id="arAudioProgress"></div></div><div class="arActions"><button id="arListen" class="arPrimary" type="button">▷ Слушать</button><button id="arMore" type="button" aria-expanded="false">Подробнее</button><button id="arStopGuide" type="button" hidden>Завершить</button></div><div id="arDetails" hidden><img id="arDetailPhoto" alt="" hidden><div id="arDetailText"></div><div class="arActions"><button id="arVisit" type="button" class="arPrimary" hidden>Я здесь был</button><button id="arShowOnMap" type="button">На карте</button></div><div id="arVisitMessage" role="status"></div></div></div></div><section id="controls" hidden><button id="cal">На север</button><button id="smooth" aria-pressed="true">Фильтр: ВКЛ</button><button id="visual" aria-pressed="false">Визуал: ВЫКЛ</button><button id="reset">К эталонам</button><button id="backMap">← Карта</button></section>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), v=$('video'), c=$('canvas'), x=c.getContext('2d'), R=6371000, D=Math.PI/180;
 let pos=null, target=null, rotation=null, fixed=false, height=18, gpsError='', sensorNote='', correction=0, stream=null, watch=null, active=false, w=0,h=0;
 let arManualCorrection=0,arVisionDisabled=false,arDeclinationEnabled=true;
 function cityMagneticDeclination(p){return p&&Math.abs(p.latitude-58.52)<.5&&Math.abs(p.longitude-31.27)<.9?11.8:0;}
-function magneticCorrection(source){return arDeclinationEnabled&&source?.magnetic?cityMagneticDeclination(rawPos||pos)*D:0;}
+function magneticCorrection(source){return arDeclinationEnabled&&source?.magnetic?cityMagneticDeclination(pos||rawPos)*D:0;}
 let rawPos=null, filteredPos=null, displayPos=null, rawRotation=null, filteredRotation=null, lastFix=0, lastFrame=0, lastStatus=-Infinity, rejected=0, smoothing=true;
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const wrap=v=>Math.atan2(Math.sin(v),Math.cos(v));
@@ -809,19 +809,22 @@ function arQSlerp(a,b,k){let d=arQDot(a,b);if(d<0){b=b.map(n=>-n);d=-d;}d=clamp(
 function arQBasis(q){const [a,b,c,d]=q;return {right:[1-2*(c*c+d*d),2*(b*c+a*d),2*(b*d-a*c)],up:[2*(b*c-a*d),1-2*(b*b+d*d),2*(c*d+a*b)],forward:[-2*(b*d+a*c),-2*(c*d-a*b),-(1-2*(b*b+c*c))]};}
 function arHorizontalFront(q,b){const h=Math.hypot(b.forward[0],b.forward[1]),d=Math.hypot(q[0],q[1]);return d<1||h>.05&&(q[0]*b.forward[0]+q[1]*b.forward[1])>0;}
 function arCompassOffset(previous,a,b,g,heading,accuracy,t){
- // Establish world north only with a nearly horizontal handset.
  if(previous?.anchored)return previous;
- const safe=Math.abs(b)<=35*D&&Math.abs(g)<=25*D&&(accuracy==null||accuracy<=35);
- if(!safe)return {offset:0,anchored:false,samples:0,at:0,first:0};
+ const safe=Math.abs(b)<=20*D&&Math.abs(g)<=20*D&&(accuracy==null||accuracy<=35);
+ if(!safe)return null;
  const candidate=wrap(-heading-a);
- if(!previous?.samples||t-previous.at>350||Math.abs(wrap(candidate-previous.offset))>5*D)
-  return {offset:candidate,anchored:false,samples:1,at:t,first:t};
- const samples=previous.samples+1;
- return {offset:wrap(previous.offset+wrap(candidate-previous.offset)/samples),anchored:samples>=5&&t-previous.first>=350,samples,at:t,first:previous.first};
+ const start=()=>({offset:candidate,anchored:false,samples:1,at:t,first:t,a,b,g,heading,spread:0,accuracy});
+ if(!previous?.samples||t-previous.at>300||
+    Math.abs(wrap(candidate-previous.offset))>4*D||
+    Math.abs(wrap(a-previous.a))>4*D||Math.abs(b-previous.b)>4*D||
+    Math.abs(g-previous.g)>4*D||Math.abs(wrap(heading-previous.heading))>4*D)return start();
+ const samples=previous.samples+1,spread=Math.max(previous.spread,Math.abs(wrap(candidate-previous.offset)));
+ return {...previous,offset:wrap(previous.offset+wrap(candidate-previous.offset)/samples),
+  anchored:samples>=8&&t-previous.first>=650,samples,at:t,spread,accuracy};
 }
 function arNeedsNorth(source){return !!source?.magnetic&&!source.anchored;}
-const arNorthHint='Для калибровки опусти телефон экраном вверх на полсекунды, затем наведи камеру на объект.';
-let arCompassAnchor=null,arSensorRaw=null,arSensorTime=0,arRouteDebug='';
+const arNorthHint='Держи телефон горизонтально, экраном вверх, неподвижно около секунды. Затем наведи камеру на объект.';
+let arCompassAnchor=null,arSensorRaw=null,arSensorTime=0,arRouteDebug='',arObjectDebug='',arAimTarget=null,arManualAim=false;
 function arRotateAxis(v,a,t){const c=Math.cos(t),s=Math.sin(t),d=v[0]*a[0]+v[1]*a[1]+v[2]*a[2];return [v[0]*c+(a[1]*v[2]-a[2]*v[1])*s+a[0]*d*(1-c),v[1]*c+(a[2]*v[0]-a[0]*v[2])*s+a[1]*d*(1-c),v[2]*c+(a[0]*v[1]-a[1]*v[0])*s+a[2]*d*(1-c)];}
 function arFlowBasis(b,yaw,pitch){const out={};for(const k of ['right','up','forward'])out[k]=arRotateAxis(b[k],[0,0,1],-yaw);const f=out.forward,h=Math.hypot(f[0],f[1]);if(h>.2){const a=[f[1]/h,-f[0]/h,0];for(const k of ['right','up','forward'])out[k]=arRotateAxis(out[k],a,pitch);}return out;}
 function arFlowRay(b,x,y,cx,cy,f){const u=(x-cx)/f,v=(cy-y)/f;return b.forward.map((n,i)=>n+b.right[i]*u+b.up[i]*v);}
@@ -860,26 +863,29 @@ function arResetFlow(clear=true){arFlowPrevious=null;arFlowAt=-Infinity;arFlowVi
 function arFlowProject(b,ray,f,cx,cy){const z=dot(ray,b.forward);if(z<.2)return null;return {x:cx+f*dot(ray,b.right)/z,y:cy-f*dot(ray,b.up)/z};}
 function arFlowUpdate(t){
  if(!arFlowEnabled||!rawRotation||!smoothing||arNeedsNorth(rawRotation)){arFlowPrevious=null;arFlowStatus=arFlowEnabled?'Фильтр выключен':'ВЫКЛ';return;}
- if(t-arFlowAt<160||v.currentTime===arFlowVideo||!v.videoWidth||!v.videoHeight)return;
+ if(t-arFlowAt<110||v.currentTime===arFlowVideo||!v.videoWidth||!v.videoHeight)return;
  const elapsed=t-arFlowAt;arFlowAt=t;arFlowVideo=v.currentTime;
  // The camera image and browser orientation events can have different latency.
  // Do not integrate that transient difference as a permanent compass correction.
- if(arCameraMoving(t)){arFlowPrevious=null;arFlowCount=0;arFlowStatus='Поворот · датчики';return;}
+ // Continue scene matching during turns; gate residual integration by speed and timing.
  // Small, full-frame grayscale image; reuse the facade tracker primitives.
  try{
   const f=captureGray();if(!f)return;
-  const b=basis(rawRotation),focal=arCameraFocal()*f.kx,cx=f.W/2,cy=f.H/2;
+  const b=basis(rawRotation,false),focal=arCameraFocal()*f.kx,cx=f.W/2,cy=f.H/2;
   const prev=arFlowPrevious;
   const points=grayFeatures(f.gray,f.W,f.H,{x0:22,y0:22,x1:f.W-22,y1:f.H-22},20);
-  const next={...f,b,points,focal,t,source:rawRotation.magnetic,anchored:rawRotation.anchored};
+  const next={...f,b,points,focal,t,q:rawRotation.q,videoTime:v.currentTime,sensorAt:arSensorTime,source:rawRotation.magnetic,anchored:rawRotation.anchored};
   arFlowPrevious=next;
   if(!prev||elapsed>650||prev.W!==f.W||prev.H!==f.H||prev.source!==next.source||prev.anchored!==next.anchored||Math.abs(prev.focal-focal)>2){arFlowStatus='Захват сцены';arFlowCount=0;return;}
   if(Math.hypot(b.forward[0],b.forward[1])<.25||Math.hypot(prev.b.forward[0],prev.b.forward[1])<.25){arFlowStatus='Камера почти вертикально';return;}
+  const frameDt=next.videoTime-prev.videoTime,sensorDt=(next.sensorAt-prev.sensorAt)/1000;
+  const rate=arQGap(prev.q,next.q)/Math.max(.05,sensorDt),moving=arCameraMoving(t);
+  const timingGood=frameDt>.035&&frameDt<.5&&sensorDt>.025&&Math.abs(frameDt-sensorDt)<.065&&t-next.sensorAt<100;
   const rows=[],pairs=[];
   for(const p of prev.points){
    const ray=arFlowRay(prev.b,p.x,p.y,cx,cy,focal),guess=arFlowProject(b,ray,focal,cx,cy);
    if(!guess||guess.x<7||guess.x>f.W-7||guess.y<7||guess.y>f.H-7)continue;
-   const q=patchSearch(prev.gray,f.gray,f.W,f.H,p.x,p.y,guess.x,guess.y,8);
+   const q=patchSearch(prev.gray,f.gray,f.W,f.H,p.x,p.y,guess.x,guess.y,moving?10:7);
    if(!q||!Number.isFinite(q.x)||!Number.isFinite(q.y))continue;
    const back=patchSearch(f.gray,prev.gray,f.W,f.H,q.x,q.y,p.x,p.y,3);
    if(!back||Math.hypot(back.x-p.x,back.y-p.y)>1.8)continue;
@@ -889,18 +895,19 @@ function arFlowUpdate(t){
   const spread=pairs.length?Math.max(...pairs.map(p=>p.x))-Math.min(...pairs.map(p=>p.x)):0;
   const spreadY=pairs.length?Math.max(...pairs.map(p=>p.y))-Math.min(...pairs.map(p=>p.y)):0;
   if(!estimate||spread<f.W*.25||spreadY<f.H*.2||Math.hypot(estimate.yaw,estimate.pitch)>4*D){arFlowStatus='Датчики · мало уверенных совпадений';arFlowCount=0;return;}
-  arFlowCount=estimate.count;arFlowStatus='Сцена · '+estimate.count+' точек';
-  // Bounded residual correction, not a new geographical anchor. No guessed
-  // motion when the camera is obscured, the scene moves or features are lost.
-  arFlowYaw=clamp(arFlowYaw+clamp(estimate.yaw*.45,-.65*D,.65*D),-12*D,12*D);
-  arFlowPitch=clamp(arFlowPitch+clamp(estimate.pitch*.45,-.65*D,.65*D),-8*D,8*D);
-  // Store the corrected orientation of this frame so the next estimate does
-  // not compensate our own previous correction a second time.
-  next.b=basis(rawRotation);
+  arFlowCount=estimate.count;
+  if(moving&&(!timingGood||rate>45||estimate.count<10||Math.hypot(estimate.yaw,estimate.pitch)>1.5*D)){
+   arFlowStatus='Поворот · '+estimate.count+' точек, датчики';return;
+  }
+  arFlowStatus=(moving?'Поворот + сцена':'Сцена')+' · '+estimate.count+' точек';
+  const gain=moving?.65:.55,limit=(moving?.35:.5)*D;
+  arFlowYaw=clamp(arFlowYaw+clamp(estimate.yaw*gain,-limit,limit),-12*D,12*D);
+  arFlowPitch=clamp(arFlowPitch+clamp(estimate.pitch*gain,-limit,limit),-8*D,8*D);
+  // Both keyframes remain uncorrected; apply the offset only at render.
  }catch(e){arFlowPrevious=null;arFlowCount=0;arFlowStatus='Датчики · трекер недоступен';}
 }
 
-function arResetOrientation(){rotation=rawRotation=filteredRotation=null;arCompassAnchor=arSensorRaw=null;arSensorTime=0;lastFrame=0;arRouteDebug='';arMotion={samples:[],until:-Infinity};arResetFlow();}
+function arResetOrientation(){rotation=rawRotation=filteredRotation=null;arCompassAnchor=arSensorRaw=null;arSensorTime=0;lastFrame=0;arRouteDebug=arObjectDebug='';arAimTarget=null;arManualAim=false;arMotion={samples:[],until:-Infinity};arResetFlow();}
 function arCameraFocal(){const vw=v.videoWidth,vh=v.videoHeight;if(!vw||!vh||!w||!h)return w/(2*Math.tan(65*D/2));const cover=Math.max(w/vw,h/vh);return Math.min(vw,vh)*cover/(2*Math.tan(65*D/2));}
 function separation(a,b){return Math.hypot((b.latitude-a.latitude)*D*R,(b.longitude-a.longitude)*D*R*Math.cos((a.latitude+b.latitude)*D/2));}
 function mixPosition(a,b,k){return {latitude:a.latitude+(b.latitude-a.latitude)*k,longitude:a.longitude+wrap((b.longitude-a.longitude)*D)/D*k,accuracy:b.accuracy};}
@@ -913,14 +920,10 @@ function updateFilters(t){
   }
   rotation=smoothing?filteredRotation:rawRotation;
  }
- // Optical corrections arrive in discrete samples; ease them between frames.
- // Freeze the currently rendered correction during a turn, then resume
- // stationary correction. This avoids an independent delayed camera motion.
- if(!arCameraMoving(t)){
-  const fk=1-Math.exp(-dt/.12);
-  arFlowRenderYaw+=(arFlowYaw-arFlowRenderYaw)*fk;
-  arFlowRenderPitch+=(arFlowPitch-arFlowRenderPitch)*fk;
- }
+ // Do not catch up with a stale independently smoothed offset after a turn.
+ const fk=arCameraMoving(t)?1:1-Math.exp(-dt/.08);
+ arFlowRenderYaw+=(arFlowYaw-arFlowRenderYaw)*fk;
+ arFlowRenderPitch+=(arFlowPitch-arFlowRenderPitch)*fk;
  if(filteredPos){
   displayPos=displayPos?mixPosition(displayPos,filteredPos,1-Math.exp(-dt/.45)):{...filteredPos};
   pos=smoothing?displayPos:rawPos;
@@ -939,9 +942,9 @@ function orientation(e){
  let q=arQE(a,b,g),anchored=!!e.absolute;
  if(magnetic){
   arCompassAnchor=arCompassOffset(arCompassAnchor,a,b,g,e.webkitCompassHeading*D,accuracy,now);
-  q=arQMul(arQZ(arCompassAnchor.anchored?arCompassAnchor.offset:0),q);anchored=arCompassAnchor.anchored;
-  sensorNote='Компас iOS'+(accuracy!==null?' ±'+Math.round(accuracy)+'°':'')+(anchored?' · привязка':' · предварительная привязка');
- }else if(!e.absolute&&arCompassAnchor){q=arQMul(arQZ(arCompassAnchor.anchored?arCompassAnchor.offset:0),q);anchored=arCompassAnchor.anchored;sensorNote='iOS · удержание привязки';}
+  q=arQMul(arQZ(arCompassAnchor?.anchored?arCompassAnchor.offset:0),q);anchored=!!arCompassAnchor?.anchored;
+  sensorNote='Компас iOS'+(accuracy!==null?' ±'+Math.round(accuracy)+'°':'')+(anchored?' · относительная привязка к северу':' · ждём стабильное положение');
+ }else if(!e.absolute&&arCompassAnchor){q=arQMul(arQZ(arCompassAnchor?.anchored?arCompassAnchor.offset:0),q);anchored=!!arCompassAnchor?.anchored;sensorNote='iOS · удержание привязки';}
  else sensorNote=e.absolute?'Абсолютная ориентация':'Относительная ориентация: север не подтверждён';
  arSensorRaw={a:e.alpha,b:e.beta,g:e.gamma,heading:hasCompass?e.webkitCompassHeading:null,accuracy};
  const next={q,magnetic:magnetic||(!e.absolute&&!!arCompassAnchor),absolute:!!e.absolute||magnetic||!!arCompassAnchor,anchored};
@@ -953,7 +956,7 @@ function orientation(e){
 function basis(source=rotation,withFlow=true){
  const yaw=correction-arManualCorrection*D-magneticCorrection(source);
  let out=arQBasis(arQMul(arQZ(yaw),source.q));
- if(withFlow&&arFlowEnabled&&smoothing)out=arFlowBasis(out,source===rawRotation?arFlowYaw:arFlowRenderYaw,source===rawRotation?arFlowPitch:arFlowRenderPitch);
+ if(withFlow&&arFlowEnabled&&smoothing)out=arFlowBasis(out,arFlowRenderYaw,arFlowRenderPitch);
  const screenAngle=(screen.orientation?.angle??window.orientation??0)*D;
  if(screenAngle){const cs=Math.cos(screenAngle),sn=Math.sin(screenAngle),r=out.right,u=out.up;out.right=r.map((n,i)=>n*cs-u[i]*sn);out.up=u.map((n,i)=>n*cs+r[i]*sn);}
  return out;
@@ -962,30 +965,49 @@ const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const AR_CAMERA_HEIGHT=1.5; // Approximate handheld camera height above local ground.
 function delta(){const phi=(pos.latitude+target.lat)*D/2;return [(target.lon-pos.longitude)*D*R*Math.cos(phi),(target.lat-pos.latitude)*D*R,height-AR_CAMERA_HEIGHT];}
 function az(e,n){return (Math.atan2(e,n)/D+360)%360;}
+let arGpsState={anchor:null,previous:null,streak:0,motion:0,moving:false,mode:'ожидание',at:0,quality:Infinity};
+function arGpsReset(){rawPos=filteredPos=displayPos=pos=null;lastFix=0;rejected=0;arGpsState={anchor:null,previous:null,streak:0,motion:0,moving:false,mode:'ожидание',at:0,quality:Infinity};}
+function arGpsUpdate(s,p,speed,now){
+ const hasSpeed=Number.isFinite(speed)&&speed>=0;
+ if(!s.anchor){s.anchor={...p};s.previous=p;s.at=now;s.quality=p.accuracy;s.mode='первый GPS';return s;}
+ const gap=separation(s.anchor,p),dt=clamp((now-s.at)/1000,.2,20);
+ if(p.accuracy>Math.max(20,s.quality*1.8)){
+  s.mode='слабый GPS · удержание';s.streak=0;s.motion=0;return s;
+ }
+ const previous=s.previous,step=previous?separation(previous,p):0;
+ const threshold=Math.max(4,Math.min(18,Math.max(p.accuracy,s.quality)*.85));
+ const better=p.accuracy<Math.max(3,s.quality*.65)&&p.accuracy<s.quality;
+ if(better&&!s.moving){
+  s.anchor={...p};s.quality=p.accuracy;s.streak=0;s.motion=0;s.mode='уточнение GPS';s.previous=p;s.at=now;return s;
+ }
+ if(hasSpeed){
+  s.motion=speed>.75?Math.min(3,s.motion+1):0;
+  if(speed<.35)s.moving=false;
+  if(s.motion>=2)s.moving=true;
+ }else if(previous){
+  const phi=(p.latitude+s.anchor.latitude)*D/2,dx=(p.longitude-s.anchor.longitude)*Math.cos(phi),dy=p.latitude-s.anchor.latitude,
+   vx=(p.longitude-previous.longitude)*Math.cos(phi),vy=p.latitude-previous.latitude;
+  const outward=dx*vx+dy*vy>0;
+  if(gap>threshold&&step>=1&&outward)s.streak++;
+  else if(gap<=threshold||step>1)s.streak=0;
+  if(s.streak>=3)s.moving=true;
+  if(step<1.2&&gap<threshold)s.moving=false;
+ }
+ if(s.moving&&p.accuracy<=Math.max(15,s.quality*1.5)&&gap>Math.max(1.2,p.accuracy*.28)){
+  const gain=clamp(1-Math.exp(-dt/1.1),.2,.85);
+  s.anchor=mixPosition(s.anchor,p,gain);s.quality=Math.min(p.accuracy,s.quality*1.1);s.mode='движение';
+ }else{s.mode=s.moving?'движение · малый сдвиг':'стоит · позиция удерживается';}
+ s.previous=p;s.at=now;return s;
+}
 function gps(p){
  const c=p.coords;
  if(!Number.isFinite(c.latitude)||!Number.isFinite(c.longitude)||!Number.isFinite(c.accuracy))return;
  rawPos={latitude:c.latitude,longitude:c.longitude,accuracy:Math.max(1,c.accuracy)};
  gpsError='';
  const now=performance.now();
- if(!filteredPos){filteredPos={...rawPos};lastFix=now;}
- else{
-  const dt=clamp((now-lastFix)/1000,.2,30), gap=separation(filteredPos,rawPos);
-  // A much worse, isolated fix should not displace a previously good fix.
-  if(rawPos.accuracy>Math.max(25,filteredPos.accuracy*2)&&gap>Math.max(12,filteredPos.accuracy)&&dt<15){rejected++;}
-  else{
-   const noise=Math.max(5,rawPos.accuracy,filteredPos.accuracy*.6);
-   const walking=Number.isFinite(c.speed)&&c.speed>.7;
-   const better=rawPos.accuracy<filteredPos.accuracy*.5;
-   const tau=better?.55:walking?1.2:gap>noise?1.6:4.5;
-   const k=clamp(1-Math.exp(-dt/tau),.035,.85)*clamp(filteredPos.accuracy/rawPos.accuracy,.2,1);
-   const weight=better?Math.max(.7,k):k;
-   const previousAccuracy=filteredPos.accuracy;
-   filteredPos=mixPosition(filteredPos,rawPos,weight);
-   filteredPos.accuracy=previousAccuracy+(rawPos.accuracy-previousAccuracy)*Math.max(.1,weight);
-   lastFix=now;
-  }
- }
+ arGpsUpdate(arGpsState,rawPos,c.speed,now);
+ if(arGpsState.mode.startsWith('слабый'))rejected++;
+ filteredPos={...arGpsState.anchor,accuracy:arGpsState.quality};lastFix=now;
  if(adminLab&&!target)target={lat:rawPos.latitude+150/R/D,lon:rawPos.longitude};if(publicAR)processArTourFix(p);
 }
 function roundRect(x0,y0,ww,hh,r){x.beginPath();x.roundRect(x0,y0,ww,hh,r);}
@@ -1447,6 +1469,7 @@ let arRouteCacheAt=-Infinity,arRouteCache=[];let arLastPinLayout=-Infinity;
 function arAdminRefresh(){
  if(!adminToken)return;
  $('arAdminNorth').disabled=!rotation||arNeedsNorth(rotation);
+ $('arAdminAim').disabled=!rotation||arNeedsNorth(rotation)||!arAimTarget||!pos;
  const m=$('arAdminSmooth'),vbtn=$('arAdminVision'),mag=$('arAdminMagnetic'),flow=$('arAdminFlow');
  flow.textContent='Трекер сцены: '+(arFlowEnabled?'ВКЛ':'ВЫКЛ');flow.setAttribute('aria-pressed',String(arFlowEnabled));
  m.textContent='Фильтр: '+(smoothing?'ВКЛ':'ВЫКЛ');m.setAttribute('aria-pressed',String(smoothing));
@@ -1454,9 +1477,18 @@ function arAdminRefresh(){
  mag.textContent='Поправка севера: '+(arDeclinationEnabled?'ВКЛ':'ВЫКЛ');mag.setAttribute('aria-pressed',String(arDeclinationEnabled));
  $('arAdminOffset').textContent=(arManualCorrection>0?'+':'')+Math.round(arManualCorrection)+'°';
  const head=rotation?az(basis().forward[0],basis().forward[1]):NaN,raw=rawRotation?az(basis(rawRotation,false).forward[0],basis(rawRotation,false).forward[1]):NaN;
- $('arAdminReadout').textContent=sensorNote+'\nКамера: '+(Number.isFinite(head)?Math.round(head)+'°':'—')+' · датчик с поправкой: '+(Number.isFinite(raw)?Math.round(raw)+'°':'—')+'\nПоправка магнитного севера: '+(magneticCorrection(rawRotation)/D).toFixed(1)+'° · GPS: '+(rawPos?('±'+Math.round(rawPos.accuracy)+' м'):'—')+'\n'+(arVisionDisabled?'Режим GPS + компас':visionMessage+' · эталонов: '+references.length)+(references.length&&!arVisionDisabled?'\n'+cvStatus():'')+(arSensorRaw?'\nα '+Math.round(arSensorRaw.a)+'° β '+Math.round(arSensorRaw.b)+'° γ '+Math.round(arSensorRaw.g)+'° · компас '+(arSensorRaw.heading===null?'—':Math.round(arSensorRaw.heading)+'°')+'\nПривязка: '+(arCompassAnchor?(arCompassAnchor.anchored?'устойчивая':'предварительная'):'—')+' · FOV≈ '+Math.round(2*Math.atan(w/(2*arCameraFocal()))/D)+'°':'')+(arRouteDebug?'\nАзимуты точек: '+arRouteDebug:'')+'\nСцена: '+arFlowStatus+' · Δ азимут '+(arFlowYaw/D).toFixed(1)+'° · Δ наклон '+(arFlowPitch/D).toFixed(1)+'°';
+ $('arAdminReadout').textContent=sensorNote+'\nКамера: '+(Number.isFinite(head)?Math.round(head)+'°':'—')+' · датчик с поправкой: '+(Number.isFinite(raw)?Math.round(raw)+'°':'—')+'\nПоправка магнитного севера: '+(magneticCorrection(rawRotation)/D).toFixed(1)+'° · GPS: '+(rawPos?('±'+Math.round(rawPos.accuracy)+' м'):'—')+'\n'+(arVisionDisabled?'Режим GPS + компас':visionMessage+' · эталонов: '+references.length)+(references.length&&!arVisionDisabled?'\n'+cvStatus():'')+(arSensorRaw?'\nα '+Math.round(arSensorRaw.a)+'° β '+Math.round(arSensorRaw.b)+'° γ '+Math.round(arSensorRaw.g)+'° · компас '+(arSensorRaw.heading===null?'—':Math.round(arSensorRaw.heading)+'°')+'\nПривязка: '+(arCompassAnchor?(arCompassAnchor.anchored?'устойчивая':'предварительная'):'—')+' · FOV≈ '+Math.round(2*Math.atan(w/(2*arCameraFocal()))/D)+'°':'')+(arCompassAnchor?'\nСмещение компаса: '+(arCompassAnchor.offset/D).toFixed(1)+'° · '+arCompassAnchor.samples+' замеров · разброс '+(arCompassAnchor.spread/D).toFixed(1)+'°':'')+'\nGPS: '+arGpsState.mode+(rawPos&&pos?' · сдвиг '+separation(rawPos,pos).toFixed(1)+' м · опора ±'+Math.round(pos.accuracy)+' м':'')+(arManualAim?'\nРучная привязка к объекту':'')+(arObjectDebug?'\n'+arObjectDebug:'')+(arRouteDebug?'\nАзимуты точек: '+arRouteDebug:'')+'\nСцена: '+arFlowStatus+' · Δ азимут '+(arFlowYaw/D).toFixed(1)+'° · Δ наклон '+(arFlowPitch/D).toFixed(1)+'°';
 }
 $('arAdminReanchor').onclick=()=>{if(!adminToken)return;correction=0;arManualCorrection=0;arResetOrientation();lastStatus=-Infinity;$('status').hidden=false;$('status').textContent=arNorthHint;};
+$('arAdminAim').onclick=()=>{
+ if(!adminToken||!rotation||arNeedsNorth(rotation)||!arAimTarget||!pos)return;
+ const q=arAimTarget;
+ if(!Number.isFinite(q.bearing))return;
+ arResetFlow();arManualCorrection=0;correction=0;
+ const b=basis(rawRotation||rotation,false);
+ correction=wrap(Math.atan2(b.forward[0],b.forward[1])-q.bearing*D);
+ arManualAim=true;arAdminRefresh();
+};
 function arAdminSetOffset(n){if(!adminToken)return;arManualCorrection=clamp(n,-90,90);arResetFlow();arAdminRefresh();}
 $('arAdminSettings').onclick=()=>{if(!adminToken)return;const open=$('arAdminPanel').hidden;$('arAdminPanel').hidden=!open;$('arAdminSettings').setAttribute('aria-expanded',String(open));if(open)arAdminRefresh();};
 $('arAdminClose').onclick=()=>{$('arAdminPanel').hidden=true;$('arAdminSettings').setAttribute('aria-expanded','false');};
@@ -1466,8 +1498,8 @@ $('arAdminVision').onclick=()=>{if(!adminToken)return;arVisionDisabled=!arVision
 $('arAdminMagnetic').onclick=()=>{if(adminToken){arDeclinationEnabled=!arDeclinationEnabled;arResetFlow();arAdminRefresh();}};
 $('arAdminLeft').onclick=()=>arAdminSetOffset(arManualCorrection+2);
 $('arAdminRight').onclick=()=>arAdminSetOffset(arManualCorrection-2);
-$('arAdminReset').onclick=()=>{if(adminToken){correction=0;arAdminSetOffset(0);}};
-$('arAdminNorth').onclick=()=>{if(!adminToken||!rotation||arNeedsNorth(rotation))return;arResetFlow();const b=basis();correction=wrap(correction+Math.atan2(b.forward[0],b.forward[1]));arAdminRefresh();};
+$('arAdminReset').onclick=()=>{if(adminToken){correction=0;arManualAim=false;arAdminSetOffset(0);}};
+$('arAdminNorth').onclick=()=>{if(!adminToken||!rotation||arNeedsNorth(rotation))return;arResetFlow();const b=basis();correction=wrap(correction+Math.atan2(b.forward[0],b.forward[1]));arManualAim=false;arAdminRefresh();};
 function arDistanceText(d){return Number.isFinite(d)?(d>=1000?(d/1000).toFixed(1).replace('.',',')+' км':Math.max(1,Math.round(d))+' м'):'Расстояние уточняется';}
 function arGuideText(o){return (touristGuideTexts[o.id]||o.description||'').trim();}
 function arStopSpeech(){
@@ -1639,7 +1671,13 @@ function publicFrame(t){
   else if(focus&&t-arFocusSince>650)arSelect(focus.o,focus.dist);
  }
  if(t-lastStatus>250){
-  lastStatus=t;arRouteDebug=placed.filter(p=>p.entry).map(p=>p.entry.number+': '+Math.round(p.bearing)+'°').join(' · ');if(adminToken&&!$('arAdminPanel').hidden)arAdminRefresh();geoarExposure('ar_impression',arGuideActive?[]:placed.map(p=>p.o.id));
+  lastStatus=t;arRouteDebug=placed.filter(p=>p.entry).map(p=>p.entry.number+': '+Math.round(p.bearing)+'°').join(' · ');
+   if(adminToken){
+    arAimTarget=candidates.find(p=>p.o.id===arSelected?.id)||candidates.find(p=>isAdminFacade(p.o))||candidates.find(p=>p.o.id===publicPreferred)||candidates.filter(p=>p.facing).sort((a,b)=>a.score-b.score)[0]||null;
+    const a=arAimTarget,drawn=a&&placed.find(p=>p.o.id===a.o.id);
+    arObjectDebug=a?a.o.title+' · '+Math.round(a.dist)+' м · азимут '+Math.round(a.bearing)+'°\nБабл: '+(drawn?Math.round(drawn.px)+', '+Math.round(drawn.py)+' px':'вне кадра')+' · GPS-проекция '+Math.round(a.physical.px)+', '+Math.round(a.physical.py):'Объект не выбран';
+    if(!$('arAdminPanel').hidden)arAdminRefresh();
+   }geoarExposure('ar_impression',arGuideActive?[]:placed.map(p=>p.o.id));
   const info=$('arRouteInfo'),nextPoint=candidates.find(p=>p.next),head=az(b.forward[0],b.forward[1]);
   info.hidden=!routeDisplayed()||arGuideActive;
   if(!info.hidden){
@@ -1693,7 +1731,7 @@ $('smooth').onclick=()=>{if(!adminLab||!adminToken)return;smoothing=!smoothing;$
 $('reset').onclick=()=>{if(!adminLab||!adminToken)return;active=false;resetVision();stopWorker();if(watch!==null){navigator.geolocation.clearWatch(watch);watch=null;}if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}v.srcObject=null;removeEventListener('deviceorientationabsolute',orientation,true);removeEventListener('deviceorientation',orientation,true);x.clearRect(0,0,w,h);$('start').disabled=false;$('status').hidden=true;$('controls').hidden=true;$('setup').hidden=false;};
 $('start').onclick=async()=>{if(!adminLab&&!publicAR)return;if(adminLab){loadScope();if(editing)return;}else{$('arPublicError').hidden=true;$('status').hidden=false;$('status').textContent='Открываем камеру…';$('controls').hidden=false;}const a=$('lat').value.trim(),b=$('lon').value.trim(),la=Number(a.replace(',','.')),lo=Number(b.replace(',','.'));height=Number($('height').value);radius=Number($('radius').value);bubbleWidth=Number($('bubbleWidth').value);minBubblePx=Number($('minBubblePx').value);if(!Number.isFinite(bubbleWidth)||bubbleWidth<1||bubbleWidth>200||!Number.isFinite(minBubblePx)||minBubblePx<100||minBubblePx>240){$('err').textContent='Ширина бабла: 1–200 м, минимум: 100–240 px';return;}renderWidth=null;renderSizeTime=null;if(!Number.isFinite(radius)||radius<10||radius>1000){$('err').textContent='Радиус от 10 до 1000 м';return;}if(!!a!==!!b||(a&&(!Number.isFinite(la)||!Number.isFinite(lo)||Math.abs(la)>85||Math.abs(lo)>180))||!Number.isFinite(height)||height<-20||height>100){$('err').textContent='Проверь координаты и высоту';return;}fixed=adminLab&&!!a;if(fixed)target={lat:la,lon:lo};if(!isSecureContext){if(publicAR){$('arPublicErrorText').textContent='Для камеры необходимо защищённое соединение.';$('arPublicError').hidden=false;$('status').hidden=true;}else $('err').textContent='Нужен HTTPS';return;}$('start').disabled=true;
 try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){const perm=await DeviceOrientationEvent.requestPermission();if(perm!=='granted')throw Error('Разреши доступ к датчикам движения');}
-arResetOrientation();addEventListener('deviceorientationabsolute',orientation,true);addEventListener('deviceorientation',orientation,true);
+arResetOrientation();arGpsReset();addEventListener('deviceorientationabsolute',orientation,true);addEventListener('deviceorientation',orientation,true);
 stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30,max:30}},audio:false});v.srcObject=stream;await v.play();if(publicAR)geoarTrack('ar_ready',publicPreferred||'');watch=navigator.geolocation.watchPosition(gps,e=>{gpsError='GPS: '+e.message},{enableHighAccuracy:true,maximumAge:1000,timeout:20000});$('setup').hidden=true;$('status').hidden=false;$('controls').hidden=false;active=true;if(adminLab&&references.length){initCv();setVisual(true);}requestAnimationFrame(frame);
 }catch(e){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;removeEventListener('deviceorientationabsolute',orientation,true);removeEventListener('deviceorientation',orientation,true);if(publicAR){geoarTrack('ar_error',publicPreferred||'');$('status').hidden=true;$('arPublicErrorText').textContent='Разреши доступ к камере, геопозиции и датчикам движения в настройках браузера.';$('arPublicError').hidden=false;}else $('err').textContent='Ошибка запуска: '+e.message;$('start').disabled=false;}};
 addEventListener('pagehide',()=>{if(publicAR)arStopSpeech();active=false;resetVision();stopWorker();if(watch!==null)navigator.geolocation.clearWatch(watch);if(stream)stream.getTracks().forEach(t=>t.stop());});
