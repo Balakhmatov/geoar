@@ -143,6 +143,12 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         let n = SCNNode(geometry:g)
         n.simdPosition = SIMD3<Float>((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2)
         n.simdOrientation = simd_quatf(from: SIMD3<Float>(0,1,0),to: simd_normalize(d))
+        let halo = SCNCylinder(radius:0.085,height:CGFloat(simd_length(d)))
+        let hm = material(color.withAlphaComponent(0.18),glow:true)
+        hm.transparency = 0.18
+        hm.writesToDepthBuffer = false
+        halo.materials = [hm]
+        n.addChildNode(SCNNode(geometry:halo))
         return n
     }
     func place(_ p: SIMD3<Float>) {
@@ -152,6 +158,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         switch kind.selectedSegmentIndex {
         case 1:
             visual.addChildNode(plate("Хочу торт",icon:"🍰",color:UIColor(red:0.91,green:0.19,blue:0.16,alpha:1)))
+            visual.runAction(.repeatForever(.sequence([.scale(to:1.06,duration:1.2),.scale(to:1,duration:1.2)])))
             visual.constraints = [SCNBillboardConstraint()]
         case 2:
             let neon = UIColor(red:1,green:0.25,blue:0.08,alpha:1)
