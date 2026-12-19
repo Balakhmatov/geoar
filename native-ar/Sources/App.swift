@@ -29,11 +29,16 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var notice = ""
     var markerDistance: Float = 10
     let aim = UILabel()
-    let kind = UISegmentedControl(items: ["Крест","Бабл","Неон","3D"])
+    let kind = UISegmentedControl(items: ["Крест","Бабл","Неон","2.5D","3D"])
     var markers: [SCNNode] = []
     var fps: Double = 0
     var lastFrame: TimeInterval = 0
     var frameCount = 0
+    var samples: [(CLLocation,SIMD3<Float>)] = []
+    var geoNodes: [SCNNode] = []
+    var geoOffset = SIMD3<Float>(repeating:0)
+    var lastGeoTarget: SCNNode?
+    let controls = UIStackView()
     override func viewDidLoad() {
         super.viewDidLoad()
         scene.frame = view.bounds
@@ -65,18 +70,21 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         status.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
         status.numberOfLines = 0
         panel.addArrangedSubview(status)
+        controls.axis = .vertical
+        controls.spacing = 3
+        panel.addArrangedSubview(controls)
         for (field, hint) in [(lat,"Широта"),(lon,"Долгота"),(height,"Высота объекта (м)"),(cameraHeight,"Высота камеры (м)")] {
             field.placeholder = hint
             field.borderStyle = .roundedRect
             field.keyboardType = .numbersAndPunctuation
-            panel.addArrangedSubview(field)
+            controls.addArrangedSubview(field)
         }
         height.text = "18"
         cameraHeight.text = "7.5"
         distance.selectedSegmentIndex = 2
-        panel.addArrangedSubview(distance)
+        controls.addArrangedSubview(distance)
         kind.selectedSegmentIndex = 1
-        panel.addArrangedSubview(kind)
+        controls.addArrangedSubview(kind)
         func button(_ title: String, _ action: Selector) -> UIButton {
             let b = UIButton(type: .system)
             b.setTitle(title, for: .normal)
@@ -85,24 +93,31 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             b.addTarget(self, action: action, for: .touchUpInside)
             return b
         }
-        panel.addArrangedSubview(button("Зафиксировать по прицелу (м)", #selector(manual)))
-        panel.addArrangedSubview(button("Загрузить пятиэтажку", #selector(loadTarget)))
-        panel.addArrangedSubview(button("Поставить GPS-якорь", #selector(geo)))
+        controls.addArrangedSubview(button("Зафиксировать по прицелу (м)", #selector(manual)))
+        controls.addArrangedSubview(button("Загрузить пятиэтажку", #selector(loadTarget)))
+        controls.addArrangedSubview(button("Поставить GPS-якорь", #selector(geo)))
         let row = UIStackView(arrangedSubviews: [button("← 1m", #selector(left)),button("→ 1m", #selector(right)),button("↑ 1m", #selector(up)),button("↓ 1m", #selector(down))])
         row.distribution = .fillEqually
-        panel.addArrangedSubview(row)
-        panel.addArrangedSubview(button("Убрать объекты", #selector(clear)))
-        panel.addArrangedSubview(button("Сброс трекинга", #selector(reset)))
+        controls.addArrangedSubview(row)
+        controls.addArrangedSubview(button("Убрать объекты", #selector(clear)))
+        controls.addArrangedSubview(button("Сброс трекинга", #selector(reset)))
+        controls.addArrangedSubview(button("Совместить GPS с прицелом", #selector(alignGeo)))
+        panel.addArrangedSubview(button("Показать / скрыть настройки", #selector(togglePanel)))
         NSLayoutConstraint.activate([panel.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 8),panel.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -8),panel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -8)])
         reset()
     }
+    @objc func togglePanel() { controls.isHidden.toggle() }
     @objc func clear() {
         markers.forEach { $0.removeFromParentNode() }
         markers.removeAll()
+        geoNodes.removeAll()
+        lastGeoTarget = nil
         marker = nil
     }
     @objc func reset() {
         clear()
+        samples.removeAll()
+        geoOffset = SIMD3<Float>(repeating:0)
         guard ARWorldTrackingConfiguration.isSupported else { status.text = "ARKit unsupported"; return }
         let config = ARWorldTrackingConfiguration()
         config.worldAlignment = .gravityAndHeading
@@ -113,6 +128,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         m.diffuse.contents = color
         m.lightingModel = glow ? .constant : .physicallyBased
         if glow { m.emission.contents = color }
+        else {
+            m.emission.contents = color
+            m.emission.intensity = 0.45
+            m.roughness.contents = 0.45
+        }
         m.isDoubleSided = true
         return m
     }
@@ -138,14 +158,14 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     func tube(_ a: SCNVector3, _ b: SCNVector3, color: UIColor) -> SCNNode {
         let d = SIMD3<Float>(b.x-a.x,b.y-a.y,b.z-a.z)
-        let g = SCNCylinder(radius: 0.035,height: CGFloat(simd_length(d)))
+        let g = SCNCylinder(radius: 0.065,height: CGFloat(simd_length(d)))
         g.materials = [material(color,glow:true)]
         let n = SCNNode(geometry:g)
         n.simdPosition = SIMD3<Float>((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2)
         n.simdOrientation = simd_quatf(from: SIMD3<Float>(0,1,0),to: simd_normalize(d))
-        let halo = SCNCylinder(radius:0.085,height:CGFloat(simd_length(d)))
-        let hm = material(color.withAlphaComponent(0.18),glow:true)
-        hm.transparency = 0.18
+        let halo = SCNCylinder(radius:0.14,height:CGFloat(simd_length(d)))
+        let hm = material(color,glow:true)
+        hm.transparency = 0.45
         hm.writesToDepthBuffer = false
         halo.materials = [hm]
         n.addChildNode(SCNNode(geometry:halo))
@@ -193,7 +213,37 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                 seed.scale = SCNVector3(1,0.4,0.6)
                 visual.addChildNode(seed)
             }
-            visual.runAction(.repeatForever(.rotateBy(x:0,y:2*CGFloat.pi,z:0,duration:8)))
+            visual.constraints = [SCNBillboardConstraint()]
+        case 4:
+            let bee = SCNNode()
+            func part(_ radius: CGFloat, _ color: UIColor, _ p: SCNVector3, _ scale: SCNVector3) -> SCNNode {
+                let g = SCNSphere(radius:radius)
+                g.materials = [material(color)]
+                let n = SCNNode(geometry:g)
+                n.position = p
+                n.scale = scale
+                bee.addChildNode(n)
+                return n
+            }
+            _ = part(0.65,.systemYellow,SCNVector3(0,0,0),SCNVector3(1,0.8,1.35))
+            for z: Float in [-0.38,0.15,0.55] {
+                let g = SCNTorus(ringRadius:0.48,pipeRadius:0.10)
+                g.materials = [material(UIColor(red:0.24,green:0.12,blue:0.03,alpha:1))]
+                let n = SCNNode(geometry:g)
+                n.eulerAngles.x = Float.pi/2
+                n.position.z = z
+                bee.addChildNode(n)
+            }
+            _ = part(0.43,.systemYellow,SCNVector3(0,0,-0.83),SCNVector3(1,1,1))
+            for side: Float in [-1,1] {
+                _ = part(0.12,.white,SCNVector3(side*0.22,0.12,-1.15),SCNVector3(1,1,0.8))
+                _ = part(0.065,.black,SCNVector3(side*0.22,0.12,-1.24),SCNVector3(1,1,1))
+                let wing = part(0.72,UIColor(red:0.65,green:0.94,blue:1,alpha:0.9),SCNVector3(side*0.65,0.45,0),SCNVector3(1,0.09,0.55))
+                wing.runAction(.repeatForever(.sequence([.rotateTo(x:0,y:0,z:CGFloat(side)*0.7,duration:0.09),.rotateTo(x:0,y:0,z:CGFloat(side)*(-0.3),duration:0.09)])))
+            }
+            visual.addChildNode(bee)
+            bee.runAction(.repeatForever(.rotateBy(x:0,y:2*CGFloat.pi,z:0,duration:9)))
+            visual.runAction(.repeatForever(.sequence([.moveBy(x:0,y:0.22,z:0,duration:1.2),.moveBy(x:0,y:-0.22,z:0,duration:1.2)])))
         default:
             for dimensions in [(CGFloat(0.6),CGFloat(0.075)),(CGFloat(0.075),CGFloat(0.6))] {
                 let plane = SCNPlane(width:dimensions.0,height:dimensions.1)
@@ -202,7 +252,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             }
             visual.constraints = [SCNBillboardConstraint()]
         }
-        let scale = max(0.2,markerDistance/50)
+        let scale: Float = [1,3,3,3,3][max(0,kind.selectedSegmentIndex)]
         node.scale = SCNVector3(scale,scale,scale)
         node.simdPosition = p
         scene.scene.rootNode.addChildNode(node)
@@ -230,13 +280,43 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     func number(_ field: UITextField) -> Double? { Double((field.text ?? "").replacingOccurrences(of: ",", with: ".")) }
     @objc func geo() {
-        guard let f = fix, f.horizontalAccuracy >= 0, abs(f.timestamp.timeIntervalSinceNow) < 15,
+        guard let origin = geoOrigin(),
               let a = number(lat), let b = number(lon), abs(a) <= 90, abs(b) <= 180,
               let t = scene.session.currentFrame?.camera.transform else { status.text = "Need fresh GPS and valid coordinates"; return }
-        let east = (b-f.coordinate.longitude)*111320*cos(f.coordinate.latitude * .pi/180)
-        let north = (a-f.coordinate.latitude)*111132
+        let east = (b-origin.1)*111320*cos(origin.0 * .pi/180)
+        let north = (a-origin.0)*111132
         markerDistance = Float(hypot(east,north))
-        place(SIMD3<Float>(t.columns.3.x+Float(east),t.columns.3.y+Float((number(height) ?? 18)-(number(cameraHeight) ?? 1.5)),t.columns.3.z-Float(north)))
+        let p = SIMD3<Float>(Float(east),t.columns.3.y+Float((number(height) ?? 18)-(number(cameraHeight) ?? 1.5)),Float(-north)) + geoOffset
+        place(p)
+        if let node = marker { geoNodes.append(node); lastGeoTarget = node }
+        notice = "GPS: усреднённая привязка"
+        refresh()
+    }
+    func geoOrigin() -> (Double,Double)? {
+        let recent = samples.filter { abs($0.0.timestamp.timeIntervalSinceNow) < 25 && $0.0.horizontalAccuracy > 0 && $0.0.horizontalAccuracy <= 50 }
+        guard !recent.isEmpty else { return nil }
+        let best = recent.map { $0.0.horizontalAccuracy }.min() ?? 50
+        var a = 0.0, b = 0.0, total = 0.0
+        for (f,p) in recent where f.horizontalAccuracy <= max(8,best*1.6) {
+            let w = 1/pow(max(3,f.horizontalAccuracy),2)
+            a += (f.coordinate.latitude+Double(p.z)/111132)*w
+            b += (f.coordinate.longitude-Double(p.x)/(111320*cos(f.coordinate.latitude * .pi/180)))*w
+            total += w
+        }
+        return total > 0 ? (a/total,b/total) : nil
+    }
+    @objc func alignGeo() {
+        guard let node = lastGeoTarget, let t = scene.session.currentFrame?.camera.transform else {
+            notice = "Сначала поставьте GPS-якорь"; refresh(); return
+        }
+        let camera = SIMD3<Float>(t.columns.3.x,t.columns.3.y,t.columns.3.z)
+        let forward = -SIMD3<Float>(t.columns.2.x,t.columns.2.y,t.columns.2.z)
+        let range = Float([10,30,50,100,200,300][max(0,distance.selectedSegmentIndex)])
+        let delta = camera + forward*range - node.simdPosition
+        geoOffset += delta
+        for n in geoNodes { n.simdPosition += delta }
+        notice = "Общая GPS-коррекция применена"
+        refresh()
     }
     @objc func loadTarget() {
         notice = "Загрузка объекта..."
@@ -268,6 +348,12 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     @objc func down() { marker?.position.y -= 1 }
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         fix = locations.last
+        if let f = fix, let frame = scene.session.currentFrame, case .normal = frame.camera.trackingState,
+           abs(f.timestamp.timeIntervalSinceNow) < 3, f.horizontalAccuracy > 0 {
+            let t = frame.camera.transform.columns.3
+            samples.append((f,SIMD3<Float>(t.x,t.y,t.z)))
+            samples = Array(samples.suffix(30))
+        }
         refresh()
     }
     func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
