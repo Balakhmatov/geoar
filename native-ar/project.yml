@@ -12,6 +12,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: website.pullup.artest
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_NSCameraUsageDescription: AR camera test
+        INFOPLIST_KEY_NSMotionUsageDescription: Compare phone orientation sensors for AR calibration
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Geographic anchor test
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         TARGETED_DEVICE_FAMILY: 1

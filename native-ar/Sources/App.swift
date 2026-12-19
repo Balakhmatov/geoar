@@ -2,6 +2,7 @@ import UIKit
 import ARKit
 import SceneKit
 import CoreLocation
+import CoreMotion
 import MapKit
 import simd
 
@@ -64,6 +65,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var northSamples: [CLHeading] = []
     var northStatus = "Север: обычный запуск"
     var northStarted = Date.distantPast
+    let motion = CMMotionManager()
     override func viewDidLoad() {
         super.viewDidLoad()
         scene.frame = view.bounds
@@ -75,9 +77,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         location.delegate = self
         location.desiredAccuracy = kCLLocationAccuracyBest
         location.headingFilter = kCLHeadingFilterNone
+        location.headingOrientation = .portrait
         location.requestWhenInUseAuthorization()
         location.startUpdatingLocation()
         if CLLocationManager.headingAvailable() { location.startUpdatingHeading() }
+        startMotionIfAvailable()
         aim.text = "+"
         aim.textColor = .white
         aim.font = .systemFont(ofSize: 24, weight: .light)
@@ -158,6 +162,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         controls.addArrangedSubview(button("GPS-калибровка", #selector(toggleCalibration)))
         panel.addArrangedSubview(button("Север: запуск после проверки", #selector(startNorthCheck)))
         panel.addArrangedSubview(button("Замер азимута по прицелу", #selector(measureAzimuth)))
+        panel.addArrangedSubview(button("Датчики: сравнить азимуты", #selector(compareSensors)))
         panel.addArrangedSubview(button("Калибровать север по прицелу", #selector(calibrateBearing)))
         let diagnosticsRow = UIStackView(arrangedSubviews:[button("Ходьба: старт / стоп",#selector(toggleWalk)),button("Экспорт лога",#selector(exportLog))])
         diagnosticsRow.distribution = .fillEqually
@@ -541,6 +546,97 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         present(map,animated:true)
     }
+    func startMotionIfAvailable() {
+        guard !motion.isDeviceMotionActive, motion.isDeviceMotionAvailable,
+              CMMotionManager.availableAttitudeReferenceFrames().contains(.xTrueNorthZVertical),
+              location.authorizationStatus == .authorizedWhenInUse || location.authorizationStatus == .authorizedAlways else { return }
+        motion.deviceMotionUpdateInterval = 1.0/30.0
+        motion.startDeviceMotionUpdates(using:.xTrueNorthZVertical)
+    }
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        startMotionIfAvailable()
+    }
+    func horizontalBearing(north: Double, east: Double) -> Double? {
+        guard hypot(north,east) >= 0.2 else { return nil }
+        return wrapDegrees(atan2(east,north)*180/Double.pi)
+    }
+    func degreesText(_ x: Double?) -> String {
+        x.map { String(format:"%.1f°",$0) } ?? "—"
+    }
+    func differenceText(_ a: Double?,_ b: Double?) -> String {
+        guard let a = a, let b = b else { return "—" }
+        return String(format:"%+.1f°",signedDegrees(a-b))
+    }
+    func sensorReport(_ frame: ARFrame) -> (String,String) {
+        let t = frame.camera.transform
+        let ar = horizontalBearing(north:Double(t.columns.2.z),east:Double(-t.columns.2.x))
+        let camera = SIMD3<Float>(t.columns.3.x,t.columns.3.y,t.columns.3.z)
+        var expected: Double?
+        if let (start,p) = surveyedCamera, let target = surveyedTarget,
+           hypot(camera.x-p.x,camera.z-p.z) <= 2,
+           let a = number(lat), let b = number(lon),
+           abs(a-target.latitude) < 0.0000001, abs(b-target.longitude) < 0.0000001 {
+            let e = (target.longitude-start.longitude)*111320*cos(start.latitude * .pi/180)
+            let n = (target.latitude-start.latitude)*111132
+            if hypot(e,n) >= 5 { expected = horizontalBearing(north:n,east:e) }
+        }
+        let freshHeading = heading.flatMap { h -> CLHeading? in
+            abs(h.timestamp.timeIntervalSinceNow) <= 2 && h.headingAccuracy >= 0 ? h : nil
+        }
+        let clTrue = freshHeading.flatMap { $0.trueHeading >= 0 ? $0.trueHeading : nil }
+        let clMag = freshHeading?.magneticHeading
+        let declination = clTrue.flatMap { truth in clMag.map { signedDegrees(truth-$0) } }
+        let clAccuracy = freshHeading.map { String(format:"%.1f°",$0.headingAccuracy) } ?? "—"
+        var cmCamera: Double?, cmTop: Double?, magCamera: Double?, magTrue: Double?
+        var fieldText = "CM: нет свежих данных"
+        var raw = "CM unavailable"
+        if let m = motion.deviceMotion, abs(m.timestamp-frame.timestamp) <= 0.5 {
+            let r = m.attitude.rotationMatrix
+            let g = SIMD3<Double>(m.gravity.x,m.gravity.y,m.gravity.z)
+            // CoreMotion maps reference coordinates into device coordinates.
+            // X=north, Y=west, Z=up. Camera faces along device -Z.
+            let gravityError = simd_length(g+SIMD3<Double>(r.m13,r.m23,r.m33))
+            let transposedError = simd_length(g+SIMD3<Double>(r.m31,r.m32,r.m33))
+            if gravityError < 0.12 {
+                cmCamera = horizontalBearing(north:-r.m31,east:r.m32)
+                cmTop = horizontalBearing(north:r.m21,east:-r.m22)
+            }
+            let field = m.magneticField.field
+            let b = SIMD3<Double>(field.x,field.y,field.z)
+            let length = simd_length(b)
+            if simd_length(g) > 0.5 {
+                let up = -simd_normalize(g)
+                let horizontal = b-simd_dot(b,up)*up
+                if simd_length(horizontal) > 5 {
+                    let north = simd_normalize(horizontal)
+                    let east = simd_cross(north,up)
+                    let forward = SIMD3<Double>(0,0,-1)
+                    magCamera = horizontalBearing(north:simd_dot(forward,north),east:simd_dot(forward,east))
+                    magTrue = magCamera.flatMap { mag in declination.map { wrapDegrees(mag+$0) } }
+                }
+            }
+            fieldText = String(format:"Поле %.0f мкТл | CM acc %d",length,Int(m.magneticField.accuracy.rawValue))
+            raw = "CM timestamp=\(m.timestamp) matrix=\(r) gravity=\(g) gravityError=\(gravityError) transposeError=\(transposedError) field=\(b) fieldAccuracy=\(m.magneticField.accuracy.rawValue)"
+        }
+        let line1 = "Карта \(degreesText(expected)) | AR \(degreesText(ar)) | Δ \(differenceText(ar,expected))"
+        let line2 = "CM объектив \(degreesText(cmCamera)) | Δ к AR \(differenceText(cmCamera,ar))"
+        let line3 = "CM верх \(degreesText(cmTop)) | CL истин. \(degreesText(clTrue))"
+        let line4 = "CL магн. \(degreesText(clMag)) ±\(clAccuracy) | D \(degreesText(declination))"
+        let line5 = "Поле → объектив \(degreesText(magCamera)) | +D \(degreesText(magTrue))"
+        let report = [line1,line2,line3,line4,line5,fieldText].joined(separator:"\n")
+        return (report,"\(report.replacingOccurrences(of:"\n",with:"; ")) | \(raw) AR timestamp=\(frame.timestamp) transform=\(t)")
+    }
+    @objc func compareSensors() {
+        startMotionIfAvailable()
+        guard let frame = scene.session.currentFrame, case .normal = frame.camera.trackingState else {
+            diagnostic = "Датчики: дождитесь нормального AR-трекинга"; refresh(); return
+        }
+        let report = sensorReport(frame)
+        diagnostic = report.0
+        controls.isHidden = true
+        logEvent("sensor comparison "+report.1)
+        refresh()
+    }
     func wrapDegrees(_ x: Double) -> Double {
         return (x.truncatingRemainder(dividingBy:360)+360).truncatingRemainder(dividingBy:360)
     }
@@ -731,7 +827,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         let compass = heading.map { "\($0.trueHeading),\($0.magneticHeading) acc=\($0.headingAccuracy)" } ?? "none"
         let arHeading = wrapDegrees(atan2(Double(-t.columns.2.x),Double(t.columns.2.z))*180/Double.pi)
         let nodes = markers.enumerated().map { i,n in "\(i+1):\(n.simdPosition)" }.joined(separator:";")
-        logEvent("frame ar=\(frame.camera.trackingState) camera=\(camera) heading=\(arHeading) gps=\(gps) compass=\(compass) yaw=\(geoYaw) offset=\(geoOffset) origin=\(String(describing:frozenOrigin)) nodes=\(nodes) \(walkStatus)")
+        let sensors = sensorReport(frame).1
+        logEvent("frame ar=\(frame.camera.trackingState) camera=\(camera) heading=\(arHeading) gps=\(gps) compass=\(compass) yaw=\(geoYaw) offset=\(geoOffset) origin=\(String(describing:frozenOrigin)) nodes=\(nodes) \(walkStatus) | \(sensors)")
     }
     @objc func exportLog() {
         logSnapshot()
