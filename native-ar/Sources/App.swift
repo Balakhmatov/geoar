@@ -38,6 +38,12 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var geoNodes: [SCNNode] = []
     var geoOffset = SIMD3<Float>(repeating:0)
     var lastGeoTarget: SCNNode?
+    var geoYaw: Float = 0
+    var frozenOrigin: (Double,Double)?
+    var bases: [ObjectIdentifier: SIMD3<Float>] = [:]
+    var firstControl: (SIMD3<Float>,SIMD3<Float>)?
+    let calibration = UIStackView()
+    let rangeField = UITextField()
     let controls = UIStackView()
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -101,7 +107,22 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         controls.addArrangedSubview(row)
         controls.addArrangedSubview(button("Убрать объекты", #selector(clear)))
         controls.addArrangedSubview(button("Сброс трекинга", #selector(reset)))
-        controls.addArrangedSubview(button("Совместить GPS с прицелом", #selector(alignGeo)))
+        controls.addArrangedSubview(button("GPS-калибровка", #selector(toggleCalibration)))
+        calibration.axis = .vertical
+        calibration.spacing = 3
+        calibration.isHidden = true
+        controls.addArrangedSubview(calibration)
+        rangeField.placeholder = "Точная дистанция до точки (м)"
+        rangeField.borderStyle = .roundedRect
+        rangeField.keyboardType = .numbersAndPunctuation
+        calibration.addArrangedSubview(rangeField)
+        let yawRow = UIStackView(arrangedSubviews:[button("Азимут −1°",#selector(yawMinus)),button("Азимут +1°",#selector(yawPlus))])
+        yawRow.distribution = .fillEqually
+        calibration.addArrangedSubview(yawRow)
+        calibration.addArrangedSubview(button("Совместить GPS с прицелом", #selector(alignGeo)))
+        calibration.addArrangedSubview(button("Запомнить точку 1", #selector(controlOne)))
+        calibration.addArrangedSubview(button("Запомнить точку 2 / рассчитать", #selector(controlTwo)))
+        calibration.addArrangedSubview(button("Сброс геокоррекции", #selector(resetGeo)))
         panel.addArrangedSubview(button("Показать / скрыть настройки", #selector(togglePanel)))
         NSLayoutConstraint.activate([panel.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 8),panel.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -8),panel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -8)])
         reset()
@@ -111,12 +132,16 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         markers.forEach { $0.removeFromParentNode() }
         markers.removeAll()
         geoNodes.removeAll()
+        bases.removeAll()
+        firstControl = nil
         lastGeoTarget = nil
         marker = nil
     }
     @objc func reset() {
         clear()
         samples.removeAll()
+        frozenOrigin = nil
+        geoYaw = 0
         geoOffset = SIMD3<Float>(repeating:0)
         guard ARWorldTrackingConfiguration.isSupported else { status.text = "ARKit unsupported"; return }
         let config = ARWorldTrackingConfiguration()
@@ -317,16 +342,17 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     func number(_ field: UITextField) -> Double? { Double((field.text ?? "").replacingOccurrences(of: ",", with: ".")) }
     @objc func geo() {
-        guard let origin = geoOrigin(),
+        guard let origin = frozenOrigin ?? geoOrigin(),
               let a = number(lat), let b = number(lon), abs(a) <= 90, abs(b) <= 180,
               let t = scene.session.currentFrame?.camera.transform else { status.text = "Need fresh GPS and valid coordinates"; return }
         let east = (b-origin.1)*111320*cos(origin.0 * .pi/180)
         let north = (a-origin.0)*111132
         markerDistance = Float(hypot(east,north))
-        let p = SIMD3<Float>(Float(east),t.columns.3.y+Float((number(height) ?? 18)-(number(cameraHeight) ?? 1.5)),Float(-north)) + geoOffset
-        place(p)
-        if let node = marker { geoNodes.append(node); lastGeoTarget = node }
-        notice = "GPS: усреднённая привязка"
+        frozenOrigin = origin
+        let base = SIMD3<Float>(Float(east),t.columns.3.y+Float((number(height) ?? 18)-(number(cameraHeight) ?? 1.5)),Float(-north))
+        place(rotateGeo(base)+geoOffset)
+        if let node = marker { geoNodes.append(node); bases[ObjectIdentifier(node)] = base; lastGeoTarget = node }
+        notice = "GPS: единая система зафиксирована"
         refresh()
     }
     func geoOrigin() -> (Double,Double)? {
@@ -342,18 +368,75 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         return total > 0 ? (a/total,b/total) : nil
     }
-    @objc func alignGeo() {
-        guard let node = lastGeoTarget, let t = scene.session.currentFrame?.camera.transform else {
-            notice = "Сначала поставьте GPS-якорь"; refresh(); return
+    func rotateGeo(_ p: SIMD3<Float>) -> SIMD3<Float> {
+        let c = cos(geoYaw), s = sin(geoYaw)
+        return SIMD3<Float>(c*p.x-s*p.z,p.y,s*p.x+c*p.z)
+    }
+    func applyGeo() {
+        for n in geoNodes {
+            if let p = bases[ObjectIdentifier(n)] { n.simdPosition = rotateGeo(p)+geoOffset }
         }
+        refresh()
+    }
+    @objc func toggleCalibration() { calibration.isHidden.toggle() }
+    func changeYaw(_ degrees: Float) {
+        guard let t = scene.session.currentFrame?.camera.transform else { return }
+        let pivot = SIMD3<Float>(t.columns.3.x,t.columns.3.y,t.columns.3.z)
+        let old = geoYaw
+        geoYaw += degrees * Float.pi/180
+        let d = geoYaw-old, v = geoOffset-pivot
+        geoOffset = pivot + SIMD3<Float>(cos(d)*v.x-sin(d)*v.z,v.y,sin(d)*v.x+cos(d)*v.z)
+        firstControl = nil
+        applyGeo()
+    }
+    @objc func yawMinus() { changeYaw(-1) }
+    @objc func yawPlus() { changeYaw(1) }
+    @objc func resetGeo() {
+        geoYaw = 0
+        geoOffset = SIMD3<Float>(repeating:0)
+        firstControl = nil
+        notice = "Коррекция сброшена"
+        applyGeo()
+    }
+    func observation() -> (SIMD3<Float>,SIMD3<Float>)? {
+        guard let node = lastGeoTarget, let base = bases[ObjectIdentifier(node)],
+              let frame = scene.session.currentFrame, case .normal = frame.camera.trackingState else {
+            notice = "Нужен GPS-якорь и нормальный трекинг"; refresh(); return nil
+        }
+        let t = frame.camera.transform
         let camera = SIMD3<Float>(t.columns.3.x,t.columns.3.y,t.columns.3.z)
         let forward = -SIMD3<Float>(t.columns.2.x,t.columns.2.y,t.columns.2.z)
-        let range = Float([10,30,50,100,200,300][max(0,distance.selectedSegmentIndex)])
-        let delta = camera + forward*range - node.simdPosition
-        geoOffset += delta
-        for n in geoNodes { n.simdPosition += delta }
-        notice = "Общая GPS-коррекция применена"
+        let range = Float(number(rangeField) ?? Double([10,30,50,100,200,300][max(0,distance.selectedSegmentIndex)]))
+        guard range.isFinite, range >= 1, range <= 1000 else { notice = "Дистанция 1–1000 м"; refresh(); return nil }
+        return (base,camera+forward*range)
+    }
+    @objc func alignGeo() {
+        guard let (base,target) = observation() else { return }
+        geoOffset = target-rotateGeo(base)
+        firstControl = nil
+        notice = "Общее смещение применено"
+        applyGeo()
+    }
+    @objc func controlOne() {
+        guard let obs = observation() else { return }
+        firstControl = obs
+        notice = "Точка 1 сохранена. Поставьте другой GPS-якорь."
         refresh()
+    }
+    @objc func controlTwo() {
+        guard let (a,u) = firstControl, let (b,v) = observation() else { return }
+        let d = b-a, e = v-u
+        let dl = hypot(d.x,d.z), el = hypot(e.x,e.z)
+        guard dl >= 20, el >= 20, abs(dl-el) <= max(5,dl*0.2) else {
+            notice = "Точки слишком близки или неверны дистанции"; refresh(); return
+        }
+        geoYaw = atan2(e.z,e.x)-atan2(d.z,d.x)
+        geoYaw = atan2(sin(geoYaw),cos(geoYaw))
+        geoOffset = (u+v-rotateGeo(a)-rotateGeo(b))/2
+        let residual = simd_length(rotateGeo(a)+geoOffset-u)
+        notice = String(format:"2 точки: невязка %.1f м",residual)
+        firstControl = nil
+        applyGeo()
     }
     @objc func loadTarget() {
         notice = "Загрузка объекта..."
@@ -379,10 +462,15 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         heading = newHeading
         refresh()
     }
-    @objc func left() { marker?.position.x -= 1 }
-    @objc func right() { marker?.position.x += 1 }
-    @objc func up() { marker?.position.y += 1 }
-    @objc func down() { marker?.position.y -= 1 }
+    func nudge(_ delta: SIMD3<Float>) {
+        guard let n = marker else { return }
+        if bases[ObjectIdentifier(n)] != nil { geoOffset += delta; firstControl = nil; applyGeo() }
+        else { n.simdPosition += delta }
+    }
+    @objc func left() { nudge(SIMD3<Float>(-1,0,0)) }
+    @objc func right() { nudge(SIMD3<Float>(1,0,0)) }
+    @objc func up() { nudge(SIMD3<Float>(0,1,0)) }
+    @objc func down() { nudge(SIMD3<Float>(0,-1,0)) }
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         fix = locations.last
         if let f = fix, let frame = scene.session.currentFrame, case .normal = frame.camera.trackingState,
@@ -397,6 +485,6 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         DispatchQueue.main.async { self.tracking = String(describing: camera.trackingState); self.refresh() }
     }
     func refresh() {
-        status.text = String(format:"Камера %.0f FPS | объектов %d\n",fps,markers.count)+"AR: "+tracking+" | "+String(format:"%.0f м",markerDistance)+"\nGPS: "+(fix.map { String(format:"%.6f %.6f ±%.1fm",$0.coordinate.latitude,$0.coordinate.longitude,$0.horizontalAccuracy) } ?? "ожидание")+"\nКомпас: "+(heading.map { String(format:"%.1f° ±%.1f°",$0.trueHeading >= 0 ? $0.trueHeading : $0.magneticHeading,$0.headingAccuracy) } ?? "—")+" "+notice
+        status.text = String(format:"Камера %.0f FPS | объектов %d\nАзимут %+.1f° | GPS-сдвиг %.1f м | замеров %d\n",fps,markers.count,Double(geoYaw)*180/Double.pi,Double(hypot(geoOffset.x,geoOffset.z)),samples.count)+"AR: "+tracking+" | "+String(format:"%.0f м",markerDistance)+"\nGPS: "+(fix.map { String(format:"%.6f %.6f ±%.1fm",$0.coordinate.latitude,$0.coordinate.longitude,$0.horizontalAccuracy) } ?? "ожидание")+"\nКомпас: "+(heading.map { String(format:"%.1f° ±%.1f°",$0.trueHeading >= 0 ? $0.trueHeading : $0.magneticHeading,$0.headingAccuracy) } ?? "—")+" "+notice
     }
 }
