@@ -182,15 +182,52 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             visual.constraints = [SCNBillboardConstraint()]
         case 2:
             let neon = UIColor(red:1,green:0.25,blue:0.08,alpha:1)
-            let points = [SCNVector3(-0.8,0.65,0),SCNVector3(0.8,0.65,0),SCNVector3(0,-0.05,0),SCNVector3(0,-0.75,0),SCNVector3(-0.5,-0.75,0),SCNVector3(0.5,-0.75,0)]
-            for (i,j) in [(0,1),(1,2),(2,0),(2,3),(4,5)] { visual.addChildNode(tube(points[i],points[j],color:neon)) }
-            visual.addChildNode(tube(SCNVector3(0.15,0.1,0),SCNVector3(0.65,1.05,0),color:.systemYellow))
+            let gold = UIColor(red:1,green:0.85,blue:0.18,alpha:1)
+            let cyan = UIColor(red:0.18,green:0.95,blue:1,alpha:1)
+            func line(_ parent: SCNNode,_ points: [SCNVector3],_ color: UIColor) {
+                for i in 1..<points.count { parent.addChildNode(tube(points[i-1],points[i],color:color)) }
+            }
+            func ring(_ parent: SCNNode,_ x: Float,_ y: Float,_ rx: Float,_ ry: Float,_ color: UIColor) {
+                let pts = (0...24).map { i -> SCNVector3 in
+                    let a = Float(i)*2*Float.pi/24
+                    return SCNVector3(x+rx*cos(a),y+ry*sin(a),0)
+                }
+                line(parent,pts,color)
+            }
+            ring(visual,-0.25,0.92,0.37,0.42,gold)
+            line(visual,[SCNVector3(-0.65,1.22,0),SCNVector3(0.13,1.22,0),SCNVector3(0.02,1.43,0),SCNVector3(-0.48,1.43,0),SCNVector3(-0.65,1.22,0)],neon)
+            line(visual,[SCNVector3(-0.46,0.45,0),SCNVector3(-0.83,0.18,0),SCNVector3(-0.68,-0.85,0),SCNVector3(0.25,-0.85,0),SCNVector3(0.4,0.18,0),SCNVector3(-0.03,0.45,0)],cyan)
+            line(visual,[SCNVector3(-0.8,0.12,0),SCNVector3(-1.03,-0.38,0),SCNVector3(-0.55,-0.52,0)],gold)
+            line(visual,[SCNVector3(-0.25,0.35,0),SCNVector3(-0.42,0.12,0),SCNVector3(-0.25,-0.02,0),SCNVector3(-0.08,0.12,0),SCNVector3(-0.25,0.35,0)],neon)
+            let frames = SCNNode()
+            visual.addChildNode(frames)
+            let poses: [(Float,Float,Float,Float)] = [(0.8,-0.42,1.03,-0.12),(0.85,0.05,0.96,0.4),(0.62,0.48,0.26,0.78),(0.62,0.48,0.26,0.78),(0.85,0.05,0.96,0.4)]
+            for (i,p) in poses.enumerated() {
+                let pose = SCNNode()
+                line(pose,[SCNVector3(0.32,0.18,0),SCNVector3(p.0,p.1,0),SCNVector3(p.2,p.3,0)],gold)
+                let glass = SCNNode()
+                glass.position = SCNVector3(p.2,p.3+0.15,0)
+                if i == 2 || i == 3 { glass.eulerAngles.z = 0.65 }
+                line(glass,[SCNVector3(-0.25,0.25,0),SCNVector3(0.25,0.25,0),SCNVector3(0.15,-0.22,0),SCNVector3(-0.15,-0.22,0),SCNVector3(-0.25,0.25,0)],cyan)
+                line(glass,[SCNVector3(-0.18,0.03,0),SCNVector3(0.18,0.03,0)],neon)
+                pose.addChildNode(glass)
+                frames.addChildNode(pose)
+                pose.opacity = i == 0 ? 1 : 0
+            }
+            let durations: [TimeInterval] = [1.1,0.18,0.8,0.35,0.18]
+            var actions: [SCNAction] = []
+            for i in 0..<poses.count {
+                actions.append(.run { node in
+                    for (j,child) in node.childNodes.enumerated() { child.opacity = j == i ? 1 : 0 }
+                })
+                actions.append(.wait(duration:durations[i]))
+            }
+            frames.runAction(.repeatForever(.sequence(actions)))
             let label = plate("Завод-бар",icon:"",color:UIColor.black.withAlphaComponent(0.7))
             label.position.y = -1.5
             label.scale = SCNVector3(0.8,0.6,1)
             visual.addChildNode(label)
             visual.constraints = [SCNBillboardConstraint()]
-            visual.runAction(.repeatForever(.sequence([.fadeOpacity(to:0.72,duration:1),.fadeOpacity(to:1,duration:1)])))
         case 3:
             func layer(_ y: Float,_ radius: CGFloat,_ h: CGFloat,_ color: UIColor) {
                 let g = SCNSphere(radius:radius)
