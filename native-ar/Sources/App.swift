@@ -59,6 +59,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var logLines: [String] = []
     var lastOverlay: TimeInterval = 0
     var lastLog: TimeInterval = 0
+    var northPending = false
+    var northGeneration = 0
+    var northSamples: [CLHeading] = []
+    var northStatus = "Север: обычный запуск"
+    var northStarted = Date.distantPast
     override func viewDidLoad() {
         super.viewDidLoad()
         scene.frame = view.bounds
@@ -69,6 +74,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         scene.automaticallyUpdatesLighting = true
         location.delegate = self
         location.desiredAccuracy = kCLLocationAccuracyBest
+        location.headingFilter = kCLHeadingFilterNone
         location.requestWhenInUseAuthorization()
         location.startUpdatingLocation()
         if CLLocationManager.headingAvailable() { location.startUpdatingHeading() }
@@ -150,6 +156,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         controls.addArrangedSubview(button("Сброс трекинга", #selector(reset)))
         controls.addArrangedSubview(button("Спутник / линейка", #selector(openSurvey)))
         controls.addArrangedSubview(button("GPS-калибровка", #selector(toggleCalibration)))
+        panel.addArrangedSubview(button("Север: запуск после проверки", #selector(startNorthCheck)))
         panel.addArrangedSubview(button("Замер азимута по прицелу", #selector(measureAzimuth)))
         panel.addArrangedSubview(button("Калибровать север по прицелу", #selector(calibrateBearing)))
         let diagnosticsRow = UIStackView(arrangedSubviews:[button("Ходьба: старт / стоп",#selector(toggleWalk)),button("Экспорт лога",#selector(exportLog))])
@@ -189,6 +196,13 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         marker = nil
     }
     @objc func reset() {
+        northPending = false
+        northGeneration += 1
+        northSamples.removeAll()
+        northStatus = "Север: обычный запуск"
+        restartTracking()
+    }
+    func restartTracking() {
         clear()
         samples.removeAll()
         walking = false
@@ -205,7 +219,64 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         let config = ARWorldTrackingConfiguration()
         config.worldAlignment = .gravityAndHeading
         scene.session.run(config, options: [.resetTracking,.removeExistingAnchors])
+        logEvent("AR session start \(northStatus)")
+        refresh()
     }
+    @objc func startNorthCheck() {
+        if northPending {
+            northPending = false
+            northGeneration += 1
+            northSamples.removeAll()
+            northStatus = "Север: проверка отменена"
+            refresh(); return
+        }
+        guard CLLocationManager.headingAvailable() else { northStatus = "Север: компас недоступен"; refresh(); return }
+        northPending = true
+        northGeneration += 1
+        let generation = northGeneration
+        northSamples.removeAll()
+        northStarted = Date()
+        northStatus = "Север: держите телефон неподвижно, экран к себе"
+        logEvent("north preflight start")
+        refresh()
+        DispatchQueue.main.asyncAfter(deadline:.now()+25) { [weak self] in
+            guard let self = self, self.northPending, self.northGeneration == generation else { return }
+            self.northPending = false
+            self.northStatus = "Север: не прошёл проверку за 25 с; AR не перезапущен"
+            self.logEvent("north preflight timeout")
+            self.refresh()
+        }
+    }
+    func collectNorth(_ h: CLHeading) {
+        guard northPending else { return }
+        guard h.timestamp >= northStarted, abs(h.timestamp.timeIntervalSinceNow) <= 2,
+              h.trueHeading >= 0, h.headingAccuracy >= 0, h.headingAccuracy <= 10 else {
+            northSamples.removeAll()
+            northStatus = String(format:"Север: ждём точность ≤10° (сейчас %.1f°)",h.headingAccuracy)
+            return
+        }
+        if let last = northSamples.last, h.timestamp <= last.timestamp { return }
+        northSamples.append(h)
+        northSamples = northSamples.filter { h.timestamp.timeIntervalSince($0.timestamp) <= 4 }
+        let radians = northSamples.map { $0.trueHeading * Double.pi/180 }
+        let mean = wrapDegrees(atan2(radians.reduce(0.0){$0+sin($1)},radians.reduce(0.0){$0+cos($1)})*180/Double.pi)
+        let spread = northSamples.map { abs(signedDegrees($0.trueHeading-mean)) }.max() ?? 180
+        if spread > 3 {
+            northSamples = [h]
+            northStatus = "Север: направление меняется, держите телефон ровно"
+            return
+        }
+        let duration = h.timestamp.timeIntervalSince(northSamples.first?.timestamp ?? h.timestamp)
+        let worst = northSamples.map { $0.headingAccuracy }.max() ?? h.headingAccuracy
+        northStatus = String(format:"Север: %.1f° ±%.1f° · %.1f/2 с · %d зам.",mean,worst,duration,northSamples.count)
+        guard northSamples.count >= 5, duration >= 2 else { return }
+        northPending = false
+        northGeneration += 1
+        northStatus = String(format:"Север: проверка пройдена · ±%.1f° · разброс %.1f°",worst,spread)
+        logEvent("north preflight pass mean=\(mean) accuracy=\(worst) spread=\(spread) n=\(northSamples.count)")
+        restartTracking()
+    }
+    func locationManagerShouldDisplayHeadingCalibration(_ manager: CLLocationManager) -> Bool { northPending }
     func material(_ color: UIColor, glow: Bool = false) -> SCNMaterial {
         let m = SCNMaterial()
         m.diffuse.contents = color
@@ -621,6 +692,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
         heading = newHeading
+        collectNorth(newHeading)
         refresh()
     }
     func nudge(_ delta: SIMD3<Float>) {
@@ -776,7 +848,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         applyGeo()
     }
     func refresh() {
-        status.text = String(format:"Камера %.0f FPS | объектов %d\nАзимут %+.1f° | GPS-сдвиг %.1f м | замеров %d\n",fps,markers.count,Double(geoYaw)*180/Double.pi,Double(hypot(geoOffset.x,geoOffset.z)),samples.count)+"AR: "+tracking+" | "+String(format:"%.0f м",markerDistance)+"\nGPS: "+(fix.map { String(format:"%.6f %.6f ±%.1fm",$0.coordinate.latitude,$0.coordinate.longitude,$0.horizontalAccuracy) } ?? "ожидание")+"\nКомпас: "+(heading.map { String(format:"%.1f° ±%.1f°",$0.trueHeading >= 0 ? $0.trueHeading : $0.magneticHeading,$0.headingAccuracy) } ?? "—")+" "+notice+(diagnostic.isEmpty ? "" : "\n"+diagnostic)
+        status.text = String(format:"Камера %.0f FPS | объектов %d\nАзимут %+.1f° | GPS-сдвиг %.1f м | замеров %d\n",fps,markers.count,Double(geoYaw)*180/Double.pi,Double(hypot(geoOffset.x,geoOffset.z)),samples.count)+"AR: "+tracking+" | "+String(format:"%.0f м",markerDistance)+"\nGPS: "+(fix.map { String(format:"%.6f %.6f ±%.1fm",$0.coordinate.latitude,$0.coordinate.longitude,$0.horizontalAccuracy) } ?? "ожидание")+"\nКомпас: "+(heading.map { String(format:"%.1f° ±%.1f°",$0.trueHeading >= 0 ? $0.trueHeading : $0.magneticHeading,$0.headingAccuracy) } ?? "—")+" "+notice+"\n"+northStatus+(diagnostic.isEmpty ? "" : "\n"+diagnostic)
     }
 }
 
