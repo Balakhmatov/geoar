@@ -46,6 +46,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var firstControl: (SIMD3<Float>,SIMD3<Float>)?
     let calibration = UIStackView()
     let rangeField = UITextField()
+    var diagnostic = ""
+    var surveyedTarget: CLLocationCoordinate2D?
     let controls = UIStackView()
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -111,6 +113,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         controls.addArrangedSubview(button("Сброс трекинга", #selector(reset)))
         controls.addArrangedSubview(button("Спутник / линейка", #selector(openSurvey)))
         controls.addArrangedSubview(button("GPS-калибровка", #selector(toggleCalibration)))
+        panel.addArrangedSubview(button("Замер азимута по прицелу", #selector(measureAzimuth)))
         calibration.axis = .vertical
         calibration.spacing = 3
         calibration.isHidden = true
@@ -145,6 +148,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         samples.removeAll()
         frozenOrigin = nil
         surveyedCamera = nil
+        surveyedTarget = nil
+        diagnostic = ""
         geoYaw = 0
         geoOffset = SIMD3<Float>(repeating:0)
         guard ARWorldTrackingConfiguration.isSupported else { status.text = "ARKit unsupported"; return }
@@ -369,6 +374,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         map.objectHeight = number(height) ?? 18
         map.onDone = { [weak self] start,end,range,useOrigin in
             guard let self = self else { return }
+            self.surveyedTarget = end
+            self.diagnostic = ""
             self.lat.text = String(end.latitude)
             self.lon.text = String(end.longitude)
             self.rangeField.text = String(format:"%.2f",range)
@@ -393,6 +400,40 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             self.refresh()
         }
         present(map,animated:true)
+    }
+    func wrapDegrees(_ x: Double) -> Double {
+        return (x.truncatingRemainder(dividingBy:360)+360).truncatingRemainder(dividingBy:360)
+    }
+    func signedDegrees(_ x: Double) -> Double { wrapDegrees(x+180)-180 }
+    @objc func measureAzimuth() {
+        guard let (start,p) = surveyedCamera, let target = surveyedTarget,
+              let frame = scene.session.currentFrame, case .normal = frame.camera.trackingState,
+              let a = number(lat), let b = number(lon),
+              abs(a-target.latitude) < 0.0000001, abs(b-target.longitude) < 0.0000001 else {
+            diagnostic = "Нужны обе точки карты, ручная позиция камеры и нормальный AR"
+            refresh(); return
+        }
+        let t = frame.camera.transform
+        let camera = SIMD3<Float>(t.columns.3.x,t.columns.3.y,t.columns.3.z)
+        let movement = hypot(camera.x-p.x,camera.z-p.z)
+        guard movement <= 2 else {
+            diagnostic = String(format:"Камера сместилась %.1f м. Повторите выбор позиции.",Double(movement))
+            refresh(); return
+        }
+        let east = (target.longitude-start.longitude)*111320*cos(start.latitude * .pi/180)
+        let north = (target.latitude-start.latitude)*111132
+        guard hypot(east,north) >= 5, hypot(t.columns.2.x,t.columns.2.z) > 0.2 else {
+            diagnostic = "Недостаточная дистанция или камера направлена вертикально"; refresh(); return
+        }
+        let expected = wrapDegrees(atan2(east,north)*180/Double.pi)
+        let actual = wrapDegrees(atan2(Double(-t.columns.2.x),Double(t.columns.2.z))*180/Double.pi)
+        let error = signedDegrees(actual-expected)
+        let predicted = wrapDegrees(expected+Double(geoYaw)*180/Double.pi)
+        let compass = heading.map { h in
+            String(format:"CLHeading: %.1f° истин. / %.1f° магн. ±%.1f°",h.trueHeading,h.magneticHeading,h.headingAccuracy)
+        } ?? "CLHeading: нет данных"
+        diagnostic = String(format:"Карта %.1f° | AR %.1f° | Δ %+.1f°\nПосле yaw %.1f° | остаток %+.1f°\nДистанция %.1f м | ход %.1f м\n",expected,actual,error,predicted,signedDegrees(actual-predicted),hypot(east,north),Double(movement))+compass
+        refresh()
     }
     func geoOrigin() -> (Double,Double)? {
         let recent = samples.filter { abs($0.0.timestamp.timeIntervalSinceNow) < 25 && $0.0.horizontalAccuracy > 0 && $0.0.horizontalAccuracy <= 50 }
@@ -524,7 +565,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         DispatchQueue.main.async { self.tracking = String(describing: camera.trackingState); self.refresh() }
     }
     func refresh() {
-        status.text = String(format:"Камера %.0f FPS | объектов %d\nАзимут %+.1f° | GPS-сдвиг %.1f м | замеров %d\n",fps,markers.count,Double(geoYaw)*180/Double.pi,Double(hypot(geoOffset.x,geoOffset.z)),samples.count)+"AR: "+tracking+" | "+String(format:"%.0f м",markerDistance)+"\nGPS: "+(fix.map { String(format:"%.6f %.6f ±%.1fm",$0.coordinate.latitude,$0.coordinate.longitude,$0.horizontalAccuracy) } ?? "ожидание")+"\nКомпас: "+(heading.map { String(format:"%.1f° ±%.1f°",$0.trueHeading >= 0 ? $0.trueHeading : $0.magneticHeading,$0.headingAccuracy) } ?? "—")+" "+notice
+        status.text = String(format:"Камера %.0f FPS | объектов %d\nАзимут %+.1f° | GPS-сдвиг %.1f м | замеров %d\n",fps,markers.count,Double(geoYaw)*180/Double.pi,Double(hypot(geoOffset.x,geoOffset.z)),samples.count)+"AR: "+tracking+" | "+String(format:"%.0f м",markerDistance)+"\nGPS: "+(fix.map { String(format:"%.6f %.6f ±%.1fm",$0.coordinate.latitude,$0.coordinate.longitude,$0.horizontalAccuracy) } ?? "ожидание")+"\nКомпас: "+(heading.map { String(format:"%.1f° ±%.1f°",$0.trueHeading >= 0 ? $0.trueHeading : $0.magneticHeading,$0.headingAccuracy) } ?? "—")+" "+notice+(diagnostic.isEmpty ? "" : "\n"+diagnostic)
     }
 }
 
