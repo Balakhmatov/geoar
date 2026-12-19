@@ -49,6 +49,16 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var diagnostic = ""
     var surveyedTarget: CLLocationCoordinate2D?
     let controls = UIStackView()
+    let radar = AnchorRadar()
+    let locator = UILabel()
+    let screenCross = UILabel()
+    var crossIDs = Set<ObjectIdentifier>()
+    var walkSamples: [(CLLocation,SIMD3<Float>)] = []
+    var walking = false
+    var walkStatus = "Ходьба: выкл."
+    var logLines: [String] = []
+    var lastOverlay: TimeInterval = 0
+    var lastLog: TimeInterval = 0
     override func viewDidLoad() {
         super.viewDidLoad()
         scene.frame = view.bounds
@@ -68,6 +78,33 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         aim.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(aim)
         NSLayoutConstraint.activate([aim.centerXAnchor.constraint(equalTo: scene.centerXAnchor),aim.centerYAnchor.constraint(equalTo: scene.centerYAnchor)])
+        radar.translatesAutoresizingMaskIntoConstraints = false
+        radar.isUserInteractionEnabled = false
+        view.addSubview(radar)
+        locator.translatesAutoresizingMaskIntoConstraints = false
+        locator.font = .monospacedSystemFont(ofSize: 12,weight:.semibold)
+        locator.textColor = .white
+        locator.backgroundColor = UIColor.black.withAlphaComponent(0.7)
+        locator.numberOfLines = 2
+        locator.isUserInteractionEnabled = false
+        view.addSubview(locator)
+        screenCross.translatesAutoresizingMaskIntoConstraints = true
+        screenCross.frame = CGRect(x:0,y:0,width:40,height:40)
+        screenCross.text = "+"
+        screenCross.font = .systemFont(ofSize:40,weight:.bold)
+        screenCross.textColor = .systemRed
+        screenCross.textAlignment = .center
+        screenCross.isUserInteractionEnabled = false
+        screenCross.isHidden = true
+        view.addSubview(screenCross)
+        NSLayoutConstraint.activate([
+            radar.topAnchor.constraint(equalTo:view.safeAreaLayoutGuide.topAnchor,constant:6),
+            radar.trailingAnchor.constraint(equalTo:view.safeAreaLayoutGuide.trailingAnchor,constant:-8),
+            radar.widthAnchor.constraint(equalToConstant:108),radar.heightAnchor.constraint(equalToConstant:108),
+            locator.topAnchor.constraint(equalTo:radar.bottomAnchor,constant:4),
+            locator.leadingAnchor.constraint(equalTo:view.safeAreaLayoutGuide.leadingAnchor,constant:8),
+            locator.trailingAnchor.constraint(equalTo:view.safeAreaLayoutGuide.trailingAnchor,constant:-8)
+        ])
         let panel = UIStackView()
         panel.axis = .vertical
         panel.spacing = 3
@@ -115,6 +152,9 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         controls.addArrangedSubview(button("GPS-калибровка", #selector(toggleCalibration)))
         panel.addArrangedSubview(button("Замер азимута по прицелу", #selector(measureAzimuth)))
         panel.addArrangedSubview(button("Калибровать север по прицелу", #selector(calibrateBearing)))
+        let diagnosticsRow = UIStackView(arrangedSubviews:[button("Ходьба: старт / стоп",#selector(toggleWalk)),button("Экспорт лога",#selector(exportLog))])
+        diagnosticsRow.distribution = .fillEqually
+        panel.addArrangedSubview(diagnosticsRow)
         calibration.axis = .vertical
         calibration.spacing = 3
         calibration.isHidden = true
@@ -132,12 +172,16 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         calibration.addArrangedSubview(button("Сброс геокоррекции", #selector(resetGeo)))
         panel.addArrangedSubview(button("Показать / скрыть настройки", #selector(togglePanel)))
         NSLayoutConstraint.activate([panel.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 8),panel.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -8),panel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -8)])
+        controls.isHidden = true
         reset()
     }
     @objc func togglePanel() { controls.isHidden.toggle() }
     @objc func clear() {
         markers.forEach { $0.removeFromParentNode() }
         markers.removeAll()
+        crossIDs.removeAll()
+        screenCross.isHidden = true
+        radar.points = []
         geoNodes.removeAll()
         bases.removeAll()
         firstControl = nil
@@ -147,6 +191,10 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     @objc func reset() {
         clear()
         samples.removeAll()
+        walking = false
+        walkSamples.removeAll()
+        walkStatus = "Ходьба: выкл."
+        logEvent("reset")
         frozenOrigin = nil
         surveyedCamera = nil
         surveyedTarget = nil
@@ -329,7 +377,9 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         node.simdPosition = p
         scene.scene.rootNode.addChildNode(node)
         markers.append(node)
+        if kind.selectedSegmentIndex == 0 { crossIDs.insert(ObjectIdentifier(node)) }
         marker = node
+        logEvent("place kind=\(kind.selectedSegmentIndex) xyz=\(p)")
         view.endEditing(true)
         refresh()
     }
@@ -337,11 +387,15 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         frameCount += 1
         if lastFrame == 0 { lastFrame = frame.timestamp }
         let dt = frame.timestamp-lastFrame
+        if frame.timestamp-lastOverlay >= 0.2 {
+            lastOverlay = frame.timestamp
+            DispatchQueue.main.async { self.updateLocator() }
+        }
         if dt >= 1 {
             let measured = Double(frameCount)/dt
             frameCount = 0
             lastFrame = frame.timestamp
-            DispatchQueue.main.async { self.fps = measured; self.refresh() }
+            DispatchQueue.main.async { self.fps = measured; self.refresh(); self.logSnapshot() }
         }
     }
     @objc func manual() {
@@ -354,14 +408,16 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     @objc func geo() {
         guard let origin = frozenOrigin ?? geoOrigin(),
               let a = number(lat), let b = number(lon), abs(a) <= 90, abs(b) <= 180,
-              let t = scene.session.currentFrame?.camera.transform else { status.text = "Need fresh GPS and valid coordinates"; return }
+              let t = scene.session.currentFrame?.camera.transform else { notice = "Нет свежего GPS или координаты неверны"; logEvent("geo rejected"); refresh(); return }
         let east = (b-origin.1)*111320*cos(origin.0 * .pi/180)
         let north = (a-origin.0)*111132
-        markerDistance = Float(hypot(east,north))
+        let targetWorld = rotateGeo(SIMD3<Float>(Float(east),0,Float(-north)))+geoOffset
+        markerDistance = hypot(targetWorld.x-t.columns.3.x,targetWorld.z-t.columns.3.z)
         frozenOrigin = origin
         let base = SIMD3<Float>(Float(east),t.columns.3.y+Float((number(height) ?? 18)-(number(cameraHeight) ?? 1.5)),Float(-north))
         place(rotateGeo(base)+geoOffset)
         if let node = marker { geoNodes.append(node); bases[ObjectIdentifier(node)] = base; lastGeoTarget = node }
+        logEvent("geo target=\(a),\(b) origin=\(origin.0),\(origin.1) source=\(surveyedCamera == nil ? "GPS" : "map") yaw=\(geoYaw) offset=\(geoOffset)")
         notice = "GPS: единая система зафиксирована"
         refresh()
     }
@@ -375,6 +431,10 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         map.objectHeight = number(height) ?? 18
         map.onDone = { [weak self] start,end,range,useOrigin in
             guard let self = self else { return }
+            self.walking = false
+            self.walkSamples.removeAll()
+            self.walkStatus = "Ходьба: выкл."
+            self.logEvent("survey camera=\(start.latitude),\(start.longitude) target=\(end.latitude),\(end.longitude) manual=\(useOrigin)")
             self.surveyedTarget = end
             self.diagnostic = ""
             self.lat.text = String(end.latitude)
@@ -397,6 +457,13 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                 self.applyGeo()
                 self.notice = "Позиция камеры задана по карте"
             } else {
+                if !useOrigin, self.surveyedCamera != nil {
+                    self.clear()
+                    self.surveyedCamera = nil
+                    self.frozenOrigin = nil
+                    self.geoYaw = 0
+                    self.geoOffset = .zero
+                }
                 self.notice = useOrigin ? "Нет нормального AR-трекинга; сохранена дистанция" : "Точка и дистанция сохранены"
             }
             self.refresh()
@@ -572,17 +639,176 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let t = frame.camera.transform.columns.3
             samples.append((f,SIMD3<Float>(t.x,t.y,t.z)))
             samples = Array(samples.suffix(30))
+            if walking { collectWalk(f,SIMD3<Float>(t.x,t.y,t.z)) }
         }
         refresh()
     }
     func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
         DispatchQueue.main.async { self.tracking = String(describing: camera.trackingState); self.refresh() }
     }
+    func logEvent(_ text: String) {
+        logLines.append("\(Date().timeIntervalSince1970) \(text)")
+        if logLines.count > 2400 { logLines.removeFirst(logLines.count-2400) }
+    }
+    func logSnapshot() {
+        guard let frame = scene.session.currentFrame, frame.timestamp-lastLog >= 0.9 else { return }
+        lastLog = frame.timestamp
+        let t = frame.camera.transform
+        let camera = t.columns.3
+        let gps = fix.map { "\($0.coordinate.latitude),\($0.coordinate.longitude) acc=\($0.horizontalAccuracy) age=\(-$0.timestamp.timeIntervalSinceNow)" } ?? "none"
+        let compass = heading.map { "\($0.trueHeading),\($0.magneticHeading) acc=\($0.headingAccuracy)" } ?? "none"
+        let arHeading = wrapDegrees(atan2(Double(-t.columns.2.x),Double(t.columns.2.z))*180/Double.pi)
+        let nodes = markers.enumerated().map { i,n in "\(i+1):\(n.simdPosition)" }.joined(separator:";")
+        logEvent("frame ar=\(frame.camera.trackingState) camera=\(camera) heading=\(arHeading) gps=\(gps) compass=\(compass) yaw=\(geoYaw) offset=\(geoOffset) origin=\(String(describing:frozenOrigin)) nodes=\(nodes) \(walkStatus)")
+    }
+    @objc func exportLog() {
+        logSnapshot()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-\(Int(Date().timeIntervalSince1970)).txt")
+        do {
+            try logLines.joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
+            let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
+            share.popoverPresentationController?.sourceView = view
+            present(share,animated:true)
+        } catch { notice = "Ошибка экспорта: \(error.localizedDescription)"; refresh() }
+    }
+    func updateLocator() {
+        guard let frame = scene.session.currentFrame else { return }
+        let t = frame.camera.transform
+        let camera = SIMD3<Float>(t.columns.3.x,t.columns.3.y,t.columns.3.z)
+        let heading = atan2(-t.columns.2.x,t.columns.2.z)
+        var points: [AnchorRadar.Dot] = []
+        for (i,node) in markers.enumerated() {
+            let d = node.simdPosition-camera
+            let angle = atan2(d.x,-d.z)-heading
+            let range = hypot(d.x,d.z)
+            points.append(.init(angle:CGFloat(angle),range:CGFloat(range),index:i+1,selected:node === marker))
+        }
+        radar.points = points
+        screenCross.isHidden = true
+        guard let node = marker else { locator.text = "Нет якорей | "+walkStatus; return }
+        let d = node.simdPosition-camera
+        let relative = signedDegrees(Double(atan2(d.x,-d.z)-heading)*180/Double.pi)
+        let distance = hypot(d.x,d.z)
+        let elevation = atan2(Double(d.y),Double(distance))*180/Double.pi
+        let projected = scene.projectPoint(node.worldPosition)
+        let point = scene.convert(CGPoint(x:CGFloat(projected.x),y:CGFloat(projected.y)),to:view)
+        let local = simd_inverse(t) * SIMD4<Float>(node.simdPosition.x,node.simdPosition.y,node.simdPosition.z,1)
+        let visible = local.z < 0 && projected.z >= 0 && projected.z <= 1 && scene.bounds.contains(CGPoint(x:CGFloat(projected.x),y:CGFloat(projected.y)))
+        let direction = abs(relative) < 3 ? "↑" : relative > 0 ? "→" : "←"
+        locator.text = String(format:"#%d %@ %@ %.1f° | %.1f м | выс. %+.1f°\n%@",markers.count,visible ? "в кадре" : "вне кадра",direction,abs(relative),Double(distance),elevation,walkStatus)
+        if visible && crossIDs.contains(ObjectIdentifier(node)) {
+            screenCross.center = point
+            screenCross.isHidden = false
+        }
+    }
+    @objc func toggleWalk() {
+        walking.toggle()
+        walkSamples.removeAll()
+        walkStatus = walking ? "Ходьба: идите 60–100 м" : "Ходьба: остановлена"
+        logEvent(walkStatus)
+        refresh()
+    }
+    func collectWalk(_ f: CLLocation,_ p: SIMD3<Float>) {
+        guard f.horizontalAccuracy <= 18 else { walkStatus = "Ходьба: GPS хуже 18 м"; return }
+        if let last = walkSamples.last, f.timestamp.timeIntervalSince(last.0.timestamp) < 0.8 { return }
+        walkSamples.append((f,p))
+        walkSamples = Array(walkSamples.filter { f.timestamp.timeIntervalSince($0.0.timestamp) <= 150 }.suffix(160))
+        guard let start = walkSamples.first else { return }
+        let baseline = hypot(p.x-start.1.x,p.z-start.1.z)
+        let accuracy = walkSamples.map { $0.0.horizontalAccuracy }.sorted()
+        let median = accuracy[accuracy.count/2]
+        let needed = max(50,5*median)
+        walkStatus = String(format:"Ходьба %.0f/%.0f м · %d зам.",Double(baseline),needed,walkSamples.count)
+        guard walkSamples.count >= 12, Double(baseline) >= needed else { return }
+        let origin = frozenOrigin ?? (start.0.coordinate.latitude,start.0.coordinate.longitude)
+        let scale = 111320*cos(origin.0 * .pi/180)
+        // Weighted rigid 2-D fit: GPS east/south -> ARKit x/z.
+        let pairs = walkSamples.map { fix,ar -> (SIMD2<Double>,SIMD2<Double>,Double) in
+            (SIMD2((fix.coordinate.longitude-origin.1)*scale,-(fix.coordinate.latitude-origin.0)*111132),SIMD2(Double(ar.x),Double(ar.z)),1/pow(max(3,fix.horizontalAccuracy),2))
+        }
+        func fit(_ rows: ArraySlice<(SIMD2<Double>,SIMD2<Double>,Double)>) -> (Double,SIMD2<Double>,SIMD2<Double>,Double,Double)? {
+            let sum = rows.reduce(0.0) { $0+$1.2 }
+            guard sum > 0 else { return nil }
+            let g = rows.reduce(SIMD2<Double>.zero) { $0+$1.0*$1.2 }/sum
+            let a = rows.reduce(SIMD2<Double>.zero) { $0+$1.1*$1.2 }/sum
+            var dot = 0.0, cross = 0.0, gv = 0.0, av = 0.0
+            for (x,y,w) in rows {
+                let u = x-g, v = y-a
+                dot += w*(u.x*v.x+u.y*v.y)
+                cross += w*(u.x*v.y-u.y*v.x)
+                gv += w*simd_length_squared(u)
+                av += w*simd_length_squared(v)
+            }
+            guard gv > 0.001, av > 0.001 else { return nil }
+            let angle = atan2(cross,dot)
+            let c = cos(angle), s = sin(angle)
+            var error = 0.0
+            for (x,y,w) in rows {
+                let u = x-g
+                let v = SIMD2(c*u.x-s*u.y,s*u.x+c*u.y)+a-y
+                error += w*simd_length_squared(v)
+            }
+            return (angle,g,a,sqrt(error/sum),sqrt(av/gv))
+        }
+        guard let full = fit(pairs[...]), let first = fit(pairs.prefix(pairs.count/2)), let second = fit(pairs.suffix(pairs.count-pairs.count/2)) else { return }
+        let agreement = abs(signedDegrees((first.0-second.0)*180/Double.pi))
+        let candidate = full.0*180/Double.pi
+        let good = full.3 <= max(5,median*0.7) && (0.8...1.25).contains(full.4) && agreement <= 12
+        logEvent("walk candidate=\(candidate) rms=\(full.3) scale=\(full.4) split=\(agreement) accepted=\(good)")
+        guard good else {
+            walkStatus = String(format:"Ходьба: нет доверия · %.1f м / %.0f°",full.3,agreement)
+            return
+        }
+        frozenOrigin = origin
+        geoYaw = Float(full.0)
+        if let (_,ref) = surveyedCamera {
+            geoOffset = ref-rotateGeo(ref)
+            geoOffset.y = 0
+        } else {
+            let center = SIMD3<Float>(Float(full.1.x),0,Float(full.1.y))
+            let ar = SIMD3<Float>(Float(full.2.x),0,Float(full.2.y))
+            geoOffset = ar-rotateGeo(center)
+        }
+        firstControl = nil
+        walking = false
+        walkStatus = String(format:"Ходьба: готово %+.1f° · RMS %.1f м",candidate,full.3)
+        logEvent(walkStatus)
+        applyGeo()
+    }
     func refresh() {
         status.text = String(format:"Камера %.0f FPS | объектов %d\nАзимут %+.1f° | GPS-сдвиг %.1f м | замеров %d\n",fps,markers.count,Double(geoYaw)*180/Double.pi,Double(hypot(geoOffset.x,geoOffset.z)),samples.count)+"AR: "+tracking+" | "+String(format:"%.0f м",markerDistance)+"\nGPS: "+(fix.map { String(format:"%.6f %.6f ±%.1fm",$0.coordinate.latitude,$0.coordinate.longitude,$0.horizontalAccuracy) } ?? "ожидание")+"\nКомпас: "+(heading.map { String(format:"%.1f° ±%.1f°",$0.trueHeading >= 0 ? $0.trueHeading : $0.magneticHeading,$0.headingAccuracy) } ?? "—")+" "+notice+(diagnostic.isEmpty ? "" : "\n"+diagnostic)
     }
 }
 
+final class AnchorRadar: UIView {
+    struct Dot { let angle: CGFloat; let range: CGFloat; let index: Int; let selected: Bool }
+    var points: [Dot] = [] { didSet { setNeedsDisplay() } }
+    override init(frame: CGRect) { super.init(frame:frame); isOpaque = false; backgroundColor = .clear }
+    required init?(coder: NSCoder) { super.init(coder:coder) }
+    override func draw(_ rect: CGRect) {
+        guard let ctx = UIGraphicsGetCurrentContext() else { return }
+        let center = CGPoint(x:bounds.midX,y:bounds.midY), radius = min(bounds.width,bounds.height)/2-5
+        ctx.setFillColor(UIColor.black.withAlphaComponent(0.75).cgColor)
+        ctx.fillEllipse(in:CGRect(x:center.x-radius,y:center.y-radius,width:radius*2,height:radius*2))
+        ctx.setStrokeColor(UIColor.white.withAlphaComponent(0.45).cgColor)
+        ctx.setLineWidth(1)
+        for f: CGFloat in [0.5,1] {
+            let r = radius*f
+            ctx.strokeEllipse(in:CGRect(x:center.x-r,y:center.y-r,width:r*2,height:r*2))
+        }
+        ctx.move(to:center); ctx.addLine(to:CGPoint(x:center.x,y:center.y-radius)); ctx.strokePath()
+        UIColor.white.setFill()
+        UIBezierPath(ovalIn:CGRect(x:center.x-2,y:center.y-2,width:4,height:4)).fill()
+        let limit = max(30,points.map(\.range).max() ?? 30)
+        for p in points {
+            let r = min(radius-7,max(5,p.range/limit*(radius-7)))
+            let x = center.x+sin(p.angle)*r,y = center.y-cos(p.angle)*r
+            (p.selected ? UIColor.systemRed : UIColor.systemYellow).setFill()
+            UIBezierPath(ovalIn:CGRect(x:x-4,y:y-4,width:8,height:8)).fill()
+            ("\(p.index)" as NSString).draw(at:CGPoint(x:x+4,y:y-7),withAttributes:[.font:UIFont.systemFont(ofSize:9),.foregroundColor:UIColor.white])
+        }
+    }
+}
 final class SurveyController: UIViewController, MKMapViewDelegate {
     let map = MKMapView()
     let info = UILabel()
