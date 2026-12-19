@@ -2,6 +2,7 @@ import UIKit
 import ARKit
 import SceneKit
 import CoreLocation
+import MapKit
 import simd
 
 @main
@@ -40,6 +41,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var lastGeoTarget: SCNNode?
     var geoYaw: Float = 0
     var frozenOrigin: (Double,Double)?
+    var surveyedCamera: (CLLocationCoordinate2D,SIMD3<Float>)?
     var bases: [ObjectIdentifier: SIMD3<Float>] = [:]
     var firstControl: (SIMD3<Float>,SIMD3<Float>)?
     let calibration = UIStackView()
@@ -107,6 +109,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         controls.addArrangedSubview(row)
         controls.addArrangedSubview(button("Убрать объекты", #selector(clear)))
         controls.addArrangedSubview(button("Сброс трекинга", #selector(reset)))
+        controls.addArrangedSubview(button("Спутник / линейка", #selector(openSurvey)))
         controls.addArrangedSubview(button("GPS-калибровка", #selector(toggleCalibration)))
         calibration.axis = .vertical
         calibration.spacing = 3
@@ -141,6 +144,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         clear()
         samples.removeAll()
         frozenOrigin = nil
+        surveyedCamera = nil
         geoYaw = 0
         geoOffset = SIMD3<Float>(repeating:0)
         guard ARWorldTrackingConfiguration.isSupported else { status.text = "ARKit unsupported"; return }
@@ -355,6 +359,41 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         notice = "GPS: единая система зафиксирована"
         refresh()
     }
+    @objc func openSurvey() {
+        let map = SurveyController()
+        map.initial = surveyedCamera?.0 ?? fix?.coordinate
+        if let a = number(lat), let b = number(lon), abs(a) <= 90, abs(b) <= 180 {
+            map.target = CLLocationCoordinate2D(latitude:a,longitude:b)
+        }
+        map.cameraHeight = number(cameraHeight) ?? 1.5
+        map.objectHeight = number(height) ?? 18
+        map.onDone = { [weak self] start,end,range,useOrigin in
+            guard let self = self else { return }
+            self.lat.text = String(end.latitude)
+            self.lon.text = String(end.longitude)
+            self.rangeField.text = String(format:"%.2f",range)
+            if useOrigin, let frame = self.scene.session.currentFrame, case .normal = frame.camera.trackingState {
+                let t = frame.camera.transform.columns.3
+                let p = SIMD3<Float>(t.x,t.y,t.z)
+                self.surveyedCamera = (start,p)
+                let old = self.frozenOrigin
+                let origin = (start.latitude+Double(p.z)/111132,start.longitude-Double(p.x)/(111320*cos(start.latitude * .pi/180)))
+                self.frozenOrigin = origin
+                if let old = old {
+                    let delta = SIMD3<Float>(Float((old.1-origin.1)*111320*cos(origin.0 * .pi/180)),0,Float((origin.0-old.0)*111132))
+                    for key in Array(self.bases.keys) { if let base = self.bases[key] { self.bases[key] = base+delta } }
+                }
+                self.geoOffset = SIMD3<Float>(repeating:0)
+                self.firstControl = nil
+                self.applyGeo()
+                self.notice = "Позиция камеры задана по карте"
+            } else {
+                self.notice = useOrigin ? "Нет нормального AR-трекинга; сохранена дистанция" : "Точка и дистанция сохранены"
+            }
+            self.refresh()
+        }
+        present(map,animated:true)
+    }
     func geoOrigin() -> (Double,Double)? {
         let recent = samples.filter { abs($0.0.timestamp.timeIntervalSinceNow) < 25 && $0.0.horizontalAccuracy > 0 && $0.0.horizontalAccuracy <= 50 }
         guard !recent.isEmpty else { return nil }
@@ -487,4 +526,106 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     func refresh() {
         status.text = String(format:"Камера %.0f FPS | объектов %d\nАзимут %+.1f° | GPS-сдвиг %.1f м | замеров %d\n",fps,markers.count,Double(geoYaw)*180/Double.pi,Double(hypot(geoOffset.x,geoOffset.z)),samples.count)+"AR: "+tracking+" | "+String(format:"%.0f м",markerDistance)+"\nGPS: "+(fix.map { String(format:"%.6f %.6f ±%.1fm",$0.coordinate.latitude,$0.coordinate.longitude,$0.horizontalAccuracy) } ?? "ожидание")+"\nКомпас: "+(heading.map { String(format:"%.1f° ±%.1f°",$0.trueHeading >= 0 ? $0.trueHeading : $0.magneticHeading,$0.headingAccuracy) } ?? "—")+" "+notice
     }
+}
+
+final class SurveyController: UIViewController, MKMapViewDelegate {
+    let map = MKMapView()
+    let info = UILabel()
+    let mode = UISegmentedControl(items:["Камера","Объект"])
+    let useOrigin = UISwitch()
+    var initial: CLLocationCoordinate2D?
+    var target: CLLocationCoordinate2D?
+    var cameraHeight: Double = 1.5
+    var objectHeight: Double = 18
+    var onDone: ((CLLocationCoordinate2D,CLLocationCoordinate2D,Double,Bool)->Void)?
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        map.mapType = .satellite
+        map.delegate = self
+        map.translatesAutoresizingMaskIntoConstraints = false
+        map.isPitchEnabled = false
+        map.isRotateEnabled = false
+        view.addSubview(map)
+        let panel = UIStackView()
+        panel.axis = .vertical
+        panel.spacing = 8
+        panel.translatesAutoresizingMaskIntoConstraints = false
+        panel.isLayoutMarginsRelativeArrangement = true
+        panel.layoutMargins = UIEdgeInsets(top:8,left:12,bottom:8,right:12)
+        view.addSubview(panel)
+        info.numberOfLines = 0
+        info.font = .monospacedSystemFont(ofSize:13,weight:.medium)
+        panel.addArrangedSubview(info)
+        mode.selectedSegmentIndex = 0
+        panel.addArrangedSubview(mode)
+        let label = UILabel()
+        label.text = "Использовать точку камеры вместо GPS"
+        label.font = .systemFont(ofSize:13)
+        label.numberOfLines = 0
+        let row = UIStackView(arrangedSubviews:[label,useOrigin])
+        row.alignment = .center
+        panel.addArrangedSubview(row)
+        let save = UIButton(type:.system)
+        save.setTitle("Применить точки и дистанцию",for:.normal)
+        save.addTarget(self,action:#selector(done),for:.touchUpInside)
+        panel.addArrangedSubview(save)
+        let close = UIButton(type:.system)
+        close.setTitle("Отмена",for:.normal)
+        close.addTarget(self,action:#selector(cancel),for:.touchUpInside)
+        panel.addArrangedSubview(close)
+        NSLayoutConstraint.activate([
+            map.topAnchor.constraint(equalTo:view.safeAreaLayoutGuide.topAnchor),
+            map.leadingAnchor.constraint(equalTo:view.leadingAnchor),
+            map.trailingAnchor.constraint(equalTo:view.trailingAnchor),
+            map.bottomAnchor.constraint(equalTo:panel.topAnchor),
+            panel.leadingAnchor.constraint(equalTo:view.leadingAnchor),
+            panel.trailingAnchor.constraint(equalTo:view.trailingAnchor),
+            panel.bottomAnchor.constraint(equalTo:view.safeAreaLayoutGuide.bottomAnchor)
+        ])
+        let tap = UITapGestureRecognizer(target:self,action:#selector(pick(_:)))
+        map.addGestureRecognizer(tap)
+        if let center = initial ?? target {
+            map.setRegion(MKCoordinateRegion(center:center,latitudinalMeters:250,longitudinalMeters:250),animated:false)
+        }
+        redraw()
+    }
+    @objc func pick(_ tap: UITapGestureRecognizer) {
+        let p = map.convert(tap.location(in:map),toCoordinateFrom:map)
+        if mode.selectedSegmentIndex == 0 { initial = p; mode.selectedSegmentIndex = 1 }
+        else { target = p }
+        redraw()
+    }
+    func distances() -> (Double,Double)? {
+        guard let a = initial, let b = target else { return nil }
+        let d = CLLocation(latitude:a.latitude,longitude:a.longitude).distance(from:CLLocation(latitude:b.latitude,longitude:b.longitude))
+        return (d,hypot(d,objectHeight-cameraHeight))
+    }
+    func redraw() {
+        map.removeAnnotations(map.annotations)
+        map.removeOverlays(map.overlays)
+        for (point,title) in [(initial,"Камера"),(target,"Объект")] {
+            if let p = point {
+                let a = MKPointAnnotation()
+                a.coordinate = p
+                a.title = title
+                map.addAnnotation(a)
+            }
+        }
+        if let a = initial, let b = target, let (d,r) = distances() {
+            map.addOverlay(MKPolyline(coordinates:[a,b],count:2))
+            info.text = String(format:"По земле: %.1f м | До бабла: %.1f м\nКамера %.6f, %.6f\nОбъект %.6f, %.6f",d,r,a.latitude,a.longitude,b.latitude,b.longitude)
+        } else { info.text = "Выберите камеру и объект на спутниковой карте" }
+    }
+    func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
+        let r = MKPolylineRenderer(overlay:overlay)
+        r.strokeColor = .systemYellow
+        r.lineWidth = 3
+        return r
+    }
+    @objc func done() {
+        guard let a = initial, let b = target, let (_,r) = distances(), r >= 1 else { return }
+        dismiss(animated:true) { self.onDone?(a,b,r,self.useOrigin.isOn) }
+    }
+    @objc func cancel() { dismiss(animated:true) }
 }
