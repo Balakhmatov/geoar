@@ -114,6 +114,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         controls.addArrangedSubview(button("Спутник / линейка", #selector(openSurvey)))
         controls.addArrangedSubview(button("GPS-калибровка", #selector(toggleCalibration)))
         panel.addArrangedSubview(button("Замер азимута по прицелу", #selector(measureAzimuth)))
+        panel.addArrangedSubview(button("Калибровать север по прицелу", #selector(calibrateBearing)))
         calibration.axis = .vertical
         calibration.spacing = 3
         calibration.isHidden = true
@@ -390,7 +391,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                     let delta = SIMD3<Float>(Float((old.1-origin.1)*111320*cos(origin.0 * .pi/180)),0,Float((origin.0-old.0)*111132))
                     for key in Array(self.bases.keys) { if let base = self.bases[key] { self.bases[key] = base+delta } }
                 }
-                self.geoOffset = SIMD3<Float>(repeating:0)
+                self.geoOffset = p - self.rotateGeo(p)
+                self.geoOffset.y = 0
                 self.firstControl = nil
                 self.applyGeo()
                 self.notice = "Позиция камеры задана по карте"
@@ -405,7 +407,9 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         return (x.truncatingRemainder(dividingBy:360)+360).truncatingRemainder(dividingBy:360)
     }
     func signedDegrees(_ x: Double) -> Double { wrapDegrees(x+180)-180 }
-    @objc func measureAzimuth() {
+    @objc func measureAzimuth() { measureBearing(apply: false) }
+    @objc func calibrateBearing() { measureBearing(apply: true) }
+    func measureBearing(apply: Bool) {
         guard let (start,p) = surveyedCamera, let target = surveyedTarget,
               let frame = scene.session.currentFrame, case .normal = frame.camera.trackingState,
               let a = number(lat), let b = number(lon),
@@ -428,6 +432,16 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         let expected = wrapDegrees(atan2(east,north)*180/Double.pi)
         let actual = wrapDegrees(atan2(Double(-t.columns.2.x),Double(t.columns.2.z))*180/Double.pi)
         let error = signedDegrees(actual-expected)
+        if apply {
+            let newYaw = Float(error * Double.pi / 180)
+            // Map origin was surveyed at p; preserve that geographic reference.
+            geoYaw = newYaw
+            geoOffset = p - rotateGeo(p)
+            geoOffset.y = 0
+            firstControl = nil
+            applyGeo()
+            notice = String(format:"Север откалиброван: %+.1f°",error)
+        }
         let predicted = wrapDegrees(expected+Double(geoYaw)*180/Double.pi)
         let compass = heading.map { h in
             String(format:"CLHeading: %.1f° истин. / %.1f° магн. ±%.1f°",h.trueHeading,h.magneticHeading,h.headingAccuracy)
