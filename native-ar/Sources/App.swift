@@ -66,6 +66,13 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var northStatus = "Север: обычный запуск"
     var northStarted = Date.distantPast
     let motion = CMMotionManager()
+    var sensorRestarting = false
+    var calibrationAllowed = false
+    var calibrationGeneration = 0
+    var gyroOrientation: simd_quatd?
+    var gyroLastTime: TimeInterval?
+    var gyroBaseTime: TimeInterval?
+    var gyroLastRate = SIMD3<Double>(repeating: 0)
     override func viewDidLoad() {
         super.viewDidLoad()
         scene.frame = view.bounds
@@ -160,6 +167,9 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         controls.addArrangedSubview(button("Сброс трекинга", #selector(reset)))
         controls.addArrangedSubview(button("Спутник / линейка", #selector(openSurvey)))
         controls.addArrangedSubview(button("GPS-калибровка", #selector(toggleCalibration)))
+        controls.addArrangedSubview(button("Датчики: перезапуск CM + CL", #selector(restartSensors)))
+        controls.addArrangedSubview(button("Датчики: разрешить калибровку iOS", #selector(allowCalibration)))
+        controls.addArrangedSubview(button("Датчики: начало отсчёта гироскопа", #selector(resetGyroReference)))
         panel.addArrangedSubview(button("Север: запуск после проверки", #selector(startNorthCheck)))
         panel.addArrangedSubview(button("Замер азимута по прицелу", #selector(measureAzimuth)))
         panel.addArrangedSubview(button("Датчики: сравнить азимуты", #selector(compareSensors)))
@@ -281,7 +291,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         logEvent("north preflight pass mean=\(mean) accuracy=\(worst) spread=\(spread) n=\(northSamples.count)")
         restartTracking()
     }
-    func locationManagerShouldDisplayHeadingCalibration(_ manager: CLLocationManager) -> Bool { northPending }
+    func locationManagerShouldDisplayHeadingCalibration(_ manager: CLLocationManager) -> Bool {
+        let allowed = northPending || calibrationAllowed
+        logEvent("iOS heading calibration requested allowed=\(allowed)")
+        return allowed
+    }
     func material(_ color: UIColor, glow: Bool = false) -> SCNMaterial {
         let m = SCNMaterial()
         m.diffuse.contents = color
@@ -547,11 +561,102 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         present(map,animated:true)
     }
     func startMotionIfAvailable() {
-        guard !motion.isDeviceMotionActive, motion.isDeviceMotionAvailable,
-              CMMotionManager.availableAttitudeReferenceFrames().contains(.xTrueNorthZVertical),
-              location.authorizationStatus == .authorizedWhenInUse || location.authorizationStatus == .authorizedAlways else { return }
+        guard location.authorizationStatus == .authorizedWhenInUse || location.authorizationStatus == .authorizedAlways else { return }
+        if motion.isMagnetometerAvailable && !motion.isMagnetometerActive {
+            motion.magnetometerUpdateInterval = 0.02
+            motion.startMagnetometerUpdates()
+            logEvent("raw magnetometer start")
+        }
+        if motion.isGyroAvailable && !motion.isGyroActive {
+            motion.gyroUpdateInterval = 0.02
+            motion.startGyroUpdates(to: .main) { [weak self] data, error in
+                guard let self = self else { return }
+                if let data = data { self.collectGyro(data) }
+                else if let error = error { self.logEvent("gyro error \(error.localizedDescription)") }
+            }
+            logEvent("raw gyro start")
+        }
+        guard !sensorRestarting, !motion.isDeviceMotionActive, motion.isDeviceMotionAvailable,
+              CMMotionManager.availableAttitudeReferenceFrames().contains(.xTrueNorthZVertical) else { return }
         motion.deviceMotionUpdateInterval = 1.0/30.0
         motion.startDeviceMotionUpdates(using:.xTrueNorthZVertical)
+    }
+    // Initial orientation comes from CM; later rotations use raw gyro only.
+    func collectGyro(_ data: CMGyroData) {
+        let t = data.timestamp
+        let w = SIMD3<Double>(data.rotationRate.x,data.rotationRate.y,data.rotationRate.z)
+        if let q = gyroOrientation, let last = gyroLastTime {
+            let dt = t-last
+            guard dt > 0 else { return }
+            if dt <= 0.2 {
+                let average = (w+gyroLastRate)*0.5
+                let speed = simd_length(average)
+                if speed > 1e-8 {
+                    gyroOrientation = simd_normalize(q * simd_quatd(angle:speed*dt,axis:average/speed))
+                }
+                gyroLastTime = t
+                gyroLastRate = w
+                return
+            }
+            logEvent("gyro gap dt=\(dt); relative reference invalidated")
+            gyroOrientation = nil
+            gyroBaseTime = nil
+        }
+        guard let m = motion.deviceMotion, abs(t-m.timestamp) < 0.1 else { gyroLastTime = nil; return }
+        let r = m.attitude.rotationMatrix
+        let deviceToReference = simd_double3x3(columns:(
+            SIMD3<Double>(r.m11,r.m12,r.m13),
+            SIMD3<Double>(r.m21,r.m22,r.m23),
+            SIMD3<Double>(r.m31,r.m32,r.m33)))
+        gyroOrientation = simd_quatd(deviceToReference)
+        gyroLastTime = t
+        gyroBaseTime = t
+        gyroLastRate = w
+        logEvent("gyro relative reference start timestamp=\(t)")
+    }
+    @objc func resetGyroReference() {
+        gyroOrientation = nil
+        gyroLastTime = nil
+        gyroBaseTime = nil
+        logEvent("gyro reference reset by user")
+        notice = "Гироскоп: новый относительный отсчёт"
+        refresh()
+    }
+    @objc func restartSensors() {
+        guard !sensorRestarting else { return }
+        sensorRestarting = true
+        logSnapshot()
+        logEvent("sensor restart begin: CM device motion + CL heading; AR and raw streams unchanged")
+        location.stopUpdatingHeading()
+        heading = nil
+        motion.stopDeviceMotionUpdates()
+        notice = "Перезапуск CM и CL; AR не сброшен"
+        refresh()
+        DispatchQueue.main.asyncAfter(deadline:.now()+1) { [weak self] in
+            guard let self = self else { return }
+            self.sensorRestarting = false
+            self.startMotionIfAvailable()
+            if CLLocationManager.headingAvailable() { self.location.startUpdatingHeading() }
+            self.logEvent("sensor restart end")
+            self.notice = "Датчики запущены; сделайте замер через 5 с"
+            self.refresh()
+        }
+    }
+    @objc func allowCalibration() {
+        calibrationAllowed = true
+        calibrationGeneration += 1
+        let generation = calibrationGeneration
+        logEvent("iOS calibration allowed for 45s; CL heading restart")
+        location.stopUpdatingHeading()
+        heading = nil
+        if CLLocationManager.headingAvailable() { location.startUpdatingHeading() }
+        notice = "Калибровка разрешена; iOS решает, показывать ли окно"
+        refresh()
+        DispatchQueue.main.asyncAfter(deadline:.now()+45) { [weak self] in
+            guard let self = self, self.calibrationGeneration == generation else { return }
+            self.calibrationAllowed = false
+            self.logEvent("iOS calibration permission window ended")
+        }
     }
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         startMotionIfAvailable()
@@ -590,6 +695,20 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         var cmCamera: Double?, cmTop: Double?, magCamera: Double?, magTrue: Double?
         var fieldText = "CM: нет свежих данных"
         var raw = "CM unavailable"
+        var rawMagText = "RAW mag unavailable"
+        var rawMagTrue: Double?
+        var rawMagTop: Double?
+        var gyroCamera: Double?
+        var gyroTop: Double?
+        var gyroText = "gyro reference unavailable"
+        if let q = gyroOrientation, let t = gyroLastTime, let base = gyroBaseTime,
+           abs(t-frame.timestamp) < 0.2 {
+            let f = q.act(SIMD3<Double>(0,0,-1))
+            let top = q.act(SIMD3<Double>(0,1,0))
+            gyroCamera = horizontalBearing(north:f.x,east:-f.y)
+            gyroTop = horizontalBearing(north:top.x,east:-top.y)
+            gyroText = "gyro timestamp=\(t) base=\(base) rate=\(gyroLastRate) camera=\(degreesText(gyroCamera)) top=\(degreesText(gyroTop))"
+        }
         if let m = motion.deviceMotion, abs(m.timestamp-frame.timestamp) <= 0.5 {
             let r = m.attitude.rotationMatrix
             let g = SIMD3<Double>(m.gravity.x,m.gravity.y,m.gravity.z)
@@ -615,6 +734,23 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                     magTrue = magCamera.flatMap { mag in declination.map { wrapDegrees(mag+$0) } }
                 }
             }
+            if let sample = motion.magnetometerData, abs(sample.timestamp-m.timestamp) < 0.15 {
+                let field = sample.magneticField
+                let b0 = SIMD3<Double>(field.x,field.y,field.z)
+                if simd_length(g) > 0.5 {
+                    let up = -simd_normalize(g)
+                    let h = b0-simd_dot(b0,up)*up
+                    if simd_length(h) > 5 {
+                        let north = simd_normalize(h)
+                        let east = simd_cross(north,up)
+                        let f = SIMD3<Double>(0,0,-1)
+                        let top = SIMD3<Double>(0,1,0)
+                        rawMagTrue = horizontalBearing(north:simd_dot(f,north),east:simd_dot(f,east)).flatMap { x in declination.map { wrapDegrees(x+$0) } }
+                        rawMagTop = horizontalBearing(north:simd_dot(top,north),east:simd_dot(top,east)).flatMap { x in declination.map { wrapDegrees(x+$0) } }
+                    }
+                }
+                rawMagText = "RAW mag timestamp=\(sample.timestamp) vector=\(b0) norm=\(simd_length(b0)) raw-minus-CM=\(b0-b) camera+D=\(degreesText(rawMagTrue)) top+D=\(degreesText(rawMagTop))"
+            }
             fieldText = String(format:"Поле %.0f мкТл | CM acc %d",length,Int(m.magneticField.accuracy.rawValue))
             raw = "CM timestamp=\(m.timestamp) matrix=\(r) gravity=\(g) gravityError=\(gravityError) transposeError=\(transposedError) field=\(b) fieldAccuracy=\(m.magneticField.accuracy.rawValue)"
         }
@@ -623,8 +759,9 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         let line3 = "CM верх \(degreesText(cmTop)) | CL истин. \(degreesText(clTrue))"
         let line4 = "CL магн. \(degreesText(clMag)) ±\(clAccuracy) | D \(degreesText(declination))"
         let line5 = "Поле → объектив \(degreesText(magCamera)) | +D \(degreesText(magTrue))"
-        let report = [line1,line2,line3,line4,line5,fieldText].joined(separator:"\n")
-        return (report,"\(report.replacingOccurrences(of:"\n",with:"; ")) | \(raw) AR timestamp=\(frame.timestamp) transform=\(t)")
+        let extra = "RAW+D \(degreesText(rawMagTrue)) | Gyro \(degreesText(gyroCamera)) | Δ CM \(differenceText(cmCamera,gyroCamera))"
+        let report = [line1,line2,line3,line4,line5,fieldText,extra].joined(separator:"\n")
+        return (report,"\(report.replacingOccurrences(of:"\n",with:"; ")) | \(raw) | \(rawMagText) | \(gyroText) | gyro top Δ CM=\(differenceText(cmTop,gyroTop)) AR timestamp=\(frame.timestamp) transform=\(t)")
     }
     @objc func compareSensors() {
         startMotionIfAvailable()
