@@ -116,7 +116,12 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var orientationStatus = "Ориентация: ожидание"
     var lastMotionError: String?
     var motionNeedsMovement = false
-    let northMode = UISegmentedControl(items:["ARKit север","Gravity"])
+    let northMode = UISegmentedControl(items:["ARKit север","Gravity","Game World"])
+    var gameWorldMode: Bool { northMode.selectedSegmentIndex == 2 }
+    var gameWorldLocked = false
+    var gameWorldReference = "не задана"
+    var gameDisabledControls: [UIView] = []
+    var gameSyncButton: UIButton?
     var localGravityMode = false
     var wmmHealthy = false
     var wmmKey = ""
@@ -138,7 +143,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build north-audit-repeat-v6")
+        logEvent("build game-world-v1")
         auditHealthy = NorthAudit.selfTest()
         logEvent("North audit self-test passed=\(auditHealthy)")
         rawFitHealthy = RawNorthFit.selfTest()
@@ -242,6 +247,14 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             b.backgroundColor = .darkGray
             b.heightAnchor.constraint(greaterThanOrEqualToConstant:34).isActive = true
             b.addTarget(self, action: action, for: .touchUpInside)
+            let legacyControls: [Selector] = [
+                #selector(toggleRawCalibration), #selector(useRawNorth), #selector(lockNorthCandidates),
+                #selector(useCMNorth), #selector(useFieldNorth), #selector(toggleCalibration),
+                #selector(restartSensors), #selector(resetGyroReference), #selector(startNorthCheck),
+                #selector(measureAzimuth), #selector(calibrateBearing), #selector(toggleWalk),
+                #selector(compareSensors), #selector(startNorthAudit)
+            ]
+            if legacyControls.contains(action) { gameDisabledControls.append(b) }
             return b
         }
         controls.addArrangedSubview(button("Зафиксировать по прицелу (м)", #selector(manual)))
@@ -263,7 +276,13 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         let sources = UIStackView(arrangedSubviews:[button("Применить CM",#selector(useCMNorth)),button("Применить WMM",#selector(useFieldNorth))])
         sources.distribution = .fillEqually
         controls.addArrangedSubview(sources)
+        gameDisabledControls.append(sources)
         controls.addArrangedSubview(button("Спутник / линейка", #selector(openSurvey)))
+        let sync = button("Game World: совместить по прицелу", #selector(syncGameWorld))
+        sync.backgroundColor = .systemGreen
+        sync.isHidden = true
+        gameSyncButton = sync
+        controls.addArrangedSubview(sync)
         controls.addArrangedSubview(button("GPS-калибровка", #selector(toggleCalibration)))
         controls.addArrangedSubview(button("Датчики: перезапуск CM + CL", #selector(restartSensors)))
         // Calibration is always allowed since north-lifecycle-v1.
@@ -334,7 +353,28 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     @objc func changeNorthMode() {
         localGravityMode = northMode.selectedSegmentIndex == 1
-        logEvent("north mode selected \(localGravityMode ? "gravity" : "gravityAndHeading")")
+        gameDisabledControls.forEach { $0.isHidden = gameWorldMode }
+        gameSyncButton?.isHidden = !gameWorldMode
+        auditBanner.isHidden = gameWorldMode
+        calibration.isHidden = true
+        if gameWorldMode {
+            location.stopUpdatingHeading()
+            heading = nil
+            motion.stopDeviceMotionUpdates()
+            motion.stopMagnetometerUpdates()
+            motion.stopGyroUpdates()
+            sensorRestarting = false
+            motionNeedsMovement = false
+            calibrationGeneration += 1
+            calibrationAllowed = false
+            gyroOrientation = nil
+            gyroLastTime = nil
+            gyroBaseTime = nil
+        } else {
+            if CLLocationManager.headingAvailable() { location.startUpdatingHeading() }
+            startMotionIfAvailable()
+        }
+        logEvent("north mode selected \(gameWorldMode ? "gameWorld" : (localGravityMode ? "gravity" : "gravityAndHeading"))")
         reset()
     }
     @objc func reset() {
@@ -352,6 +392,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         walkStatus = "Ходьба: выкл."
         logEvent("reset")
         frozenOrigin = nil
+        gameWorldLocked = false
+        gameWorldReference = "не задана"
         surveyedCamera = nil
         surveyedTarget = nil
         diagnostic = ""
@@ -400,7 +442,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                 abs(ProcessInfo.processInfo.systemUptime-$0.timestamp) <= 0.3
             } ?? false
             arReadyStreak = hReady && mReady && !motionNeedsMovement && !sensorRestarting ? arReadyStreak+1 : 0
-            if (elapsed >= 1 && arReadyStreak >= 3) || elapsed >= 8 {
+            if gameWorldMode || (elapsed >= 1 && arReadyStreak >= 3) || elapsed >= 8 {
                 let ready = arReadyStreak >= 3
                 arStartPending = false
                 arRunAt = ProcessInfo.processInfo.systemUptime
@@ -409,12 +451,12 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                 lastOverlay = 0
                 lastLog = 0
                 tracking = "Инициализация"
-                orientationStatus = ready ? "Ориентация: свежие данные; точность не подтверждена" : "Ориентация: запуск без подтверждения датчиков"
+                orientationStatus = gameWorldMode ? "Game World: локальный трекинг, без магнитометра" : (ready ? "Ориентация: свежие данные; точность не подтверждена" : "Ориентация: запуск без подтверждения датчиков")
                 let config = ARWorldTrackingConfiguration()
-                config.worldAlignment = localGravityMode ? .gravity : .gravityAndHeading
+                config.worldAlignment = (localGravityMode || gameWorldMode) ? .gravity : .gravityAndHeading
                 logEvent("AR startup gate result ready=\(ready) CL=\(hReady) CM=\(mReady) movement=\(motionNeedsMovement) elapsed=\(elapsed)")
                 scene.session.run(config, options: [.resetTracking,.removeExistingAnchors])
-                logEvent("AR session start \(northStatus) mode=\(localGravityMode ? "gravity" : "gravityAndHeading")")
+                logEvent("AR session start \(northStatus) mode=\(gameWorldMode ? "gameWorld" : (localGravityMode ? "gravity" : "gravityAndHeading"))")
                 refresh()
                 return
             }
@@ -429,6 +471,15 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         return frame
     }
     func checkAROrientation(_ frame: ARFrame) {
+        if gameWorldMode {
+            if !arChecked, case .normal = frame.camera.trackingState {
+                arChecked = true
+                orientationStatus = "Game World: готов к ручной синхронизации"
+                logEvent("GAME local tracking ready; no magnetic reference")
+                refresh()
+            }
+            return
+        }
         guard !arChecked, !arStartPending, !arInterrupted,
               frame.timestamp >= arRunAt, case .normal = frame.camera.trackingState,
               let m = motion.deviceMotion, abs(m.timestamp-frame.timestamp) <= 0.1 else { return }
@@ -451,6 +502,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         refresh()
     }
     @objc func startNorthCheck() {
+        guard !gameWorldMode else { return }
         if northPending {
             northPending = false
             northGeneration += 1
@@ -505,6 +557,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         restartTracking()
     }
     func locationManagerShouldDisplayHeadingCalibration(_ manager: CLLocationManager) -> Bool {
+        guard !gameWorldMode else { return false }
         logEvent("iOS heading calibration requested allowed=true")
         return true
     }
@@ -688,9 +741,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         guard !arStartPending, !arInterrupted, frame.timestamp >= arRunAt else { return }
         checkAROrientation(frame)
-        collectNorthCandidates(frame)
-        collectRawCalibration(frame)
-        collectAuditPose(frame)
+        if !gameWorldMode {
+            collectNorthCandidates(frame)
+            collectRawCalibration(frame)
+            collectAuditPose(frame)
+        }
         frameCount += 1
         if lastFrame == 0 { lastFrame = frame.timestamp }
         let dt = frame.timestamp-lastFrame
@@ -712,7 +767,81 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         place(SIMD3<Float>(p.x,p.y,p.z))
     }
     func number(_ field: UITextField) -> Double? { Double((field.text ?? "").replacingOccurrences(of: ",", with: ".")) }
+    // Game World uses a fixed geographic frame. Only ARKit moves the view.
+    // Ground elevation is assumed common to the test area, not re-read per object.
+    func gameBase(lat: Double, lon: Double, height: Double, origin: (Double,Double)) -> SIMD3<Float> {
+        let east = (lon-origin.1)*111320*cos(origin.0 * .pi/180)
+        let north = (lat-origin.0)*111132
+        return SIMD3<Float>(Float(east),Float(height),Float(-north))
+    }
+    @objc func syncGameWorld() {
+        guard gameWorldMode, !gameWorldLocked else {
+            notice = "Game World: для новой синхронизации сбросьте трекинг"; refresh(); return
+        }
+        guard let frame = validARFrame(),
+              let a = number(lat), let b = number(lon), abs(a) <= 90, abs(b) <= 180,
+              let h = number(cameraHeight), h.isFinite, h >= 0, h <= 100,
+              let local = localCameraBearing(frame) else {
+            notice = "Game World: укажите видимый ориентир и высоту камеры, дождитесь AR"; refresh(); return
+        }
+        let t = frame.camera.transform.columns.3
+        let now = SIMD3<Float>(t.x,t.y,t.z)
+        let start: CLLocationCoordinate2D
+        let p: SIMD3<Float>
+        let source: String
+        if let (survey,point) = surveyedCamera {
+            guard hypot(now.x-point.x,now.z-point.z) <= 0.75, abs(now.y-point.y) <= 0.75 else {
+                notice = "Game World: камера сместилась; заново отметьте свою позицию на карте"; refresh(); return
+            }
+            start = survey
+            p = point
+            source = "карта"
+        } else {
+            guard let f = fix, abs(f.timestamp.timeIntervalSinceNow) <= 3,
+                  f.horizontalAccuracy > 0, f.horizontalAccuracy <= 15 else {
+                notice = "Game World: нужен свежий GPS до 15 м или точная позиция камеры на карте"; refresh(); return
+            }
+            start = f.coordinate
+            p = now
+            source = String(format:"GPS ±%.1f м",f.horizontalAccuracy)
+        }
+        let origin = (start.latitude,start.longitude)
+        let reference = gameBase(lat:a,lon:b,height:0,origin:origin)
+        let range = hypot(reference.x,reference.z)
+        guard range >= 10, range <= 5000 else {
+            notice = "Game World: выберите видимый ориентир на расстоянии 10–5000 м"; refresh(); return
+        }
+        let expected = wrapDegrees(atan2(Double(reference.x),Double(-reference.z))*180/Double.pi)
+        let yaw = signedDegrees(local-expected)
+        frozenOrigin = origin
+        geoYaw = Float(yaw * Double.pi/180)
+        geoOffset = SIMD3<Float>(p.x,p.y-Float(h),p.z)
+        gameWorldLocked = true
+        gameWorldReference = source
+        selectedNorthSource = "GAME"
+        orientationStatus = "Game World: мир зафиксирован; только ARKit"
+        notice = "Направление зафиксировано. Теперь ставьте GPS-якоря."
+        logEvent("GAME lock source=\(source) origin=\(origin) local=\(local) expected=\(expected) yaw=\(yaw) groundY=\(geoOffset.y) range=\(range)")
+        refresh()
+    }
+    func placeGameGeo() {
+        guard gameWorldLocked, let origin = frozenOrigin, let frame = validARFrame(),
+              let a = number(lat), let b = number(lon), abs(a) <= 90, abs(b) <= 180,
+              let h = number(height), h.isFinite, abs(h) <= 1000 else {
+            notice = "Game World: сначала синхронизируйте мир и введите координаты объекта"; refresh(); return
+        }
+        let base = gameBase(lat:a,lon:b,height:h,origin:origin)
+        let world = rotateGeo(base)+geoOffset
+        let t = frame.camera.transform.columns.3
+        markerDistance = hypot(world.x-t.x,world.z-t.z)
+        place(world)
+        if let node = marker { geoNodes.append(node); bases[ObjectIdentifier(node)] = base; lastGeoTarget = node }
+        logEvent("GAME anchor target=\(a),\(b) height=\(h) base=\(base) world=\(world)")
+        notice = "Game World: объект закреплён в общей системе"
+        refresh()
+    }
     @objc func geo() {
+        if gameWorldMode { placeGameGeo(); return }
         if localGravityMode && (selectedNorthSource == nil || surveyedCamera == nil) {
             notice = "Gravity: сначала ручная камера на карте и применение CM/WMM"; refresh(); return
         }
@@ -737,6 +866,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         if let a = number(lat), let b = number(lon), abs(a) <= 90, abs(b) <= 180 {
             map.target = CLLocationCoordinate2D(latitude:a,longitude:b)
         }
+        map.useOrigin.isOn = gameWorldMode && !gameWorldLocked
         map.cameraHeight = number(cameraHeight) ?? 1.5
         map.objectHeight = number(height) ?? 18
         map.onDone = { [weak self] start,end,range,useOrigin in
@@ -750,6 +880,22 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             self.lat.text = String(end.latitude)
             self.lon.text = String(end.longitude)
             self.rangeField.text = String(format:"%.2f",range)
+            if self.gameWorldMode {
+                if self.gameWorldLocked {
+                    self.notice = "Game World: мир уже зафиксирован; координаты нового объекта сохранены"
+                } else if useOrigin, let frame = self.validARFrame() {
+                    let t = frame.camera.transform.columns.3
+                    self.surveyedCamera = (start,SIMD3<Float>(t.x,t.y,t.z))
+                    self.notice = "Game World: позиция камеры задана. Наведите прицел на ориентир и совместите мир."
+                } else if useOrigin {
+                    self.notice = "Game World: нет нормального AR-трекинга; повторите выбор позиции"
+                } else {
+                    self.surveyedCamera = nil
+                    self.notice = "Game World: ориентир сохранён; позиция будет взята из GPS"
+                }
+                self.refresh()
+                return
+            }
             if useOrigin, let frame = self.validARFrame() {
                 let t = frame.camera.transform.columns.3
                 let p = SIMD3<Float>(t.x,t.y,t.z)
@@ -781,6 +927,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         present(map,animated:true)
     }
     func startMotionIfAvailable() {
+        guard !gameWorldMode else { return }
         guard location.authorizationStatus == .authorizedWhenInUse || location.authorizationStatus == .authorizedAlways else { return }
         if motion.isMagnetometerAvailable && !motion.isMagnetometerActive {
             motion.magnetometerUpdateInterval = 0.02
@@ -870,6 +1017,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         refresh()
     }
     @objc func restartSensors() {
+        guard !gameWorldMode else { return }
         cancelNorthAudit("CM restart")
         cancelRawCalibration("CM restart")
         guard !sensorRestarting else { return }
@@ -884,6 +1032,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         DispatchQueue.main.asyncAfter(deadline:.now()+1) { [weak self] in
             guard let self = self else { return }
             self.sensorRestarting = false
+            guard !self.gameWorldMode else { return }
             self.startMotionIfAvailable()
             if CLLocationManager.headingAvailable() { self.location.startUpdatingHeading() }
             self.logEvent("sensor restart end")
@@ -892,6 +1041,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
     }
     @objc func allowCalibration() {
+        guard !gameWorldMode else { return }
         calibrationAllowed = true
         calibrationGeneration += 1
         let generation = calibrationGeneration
@@ -1316,6 +1466,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         return (report,"\(report.replacingOccurrences(of:"\n",with:"; ")) | \(raw) | \(rawMagText) | \(gyroText) | gyro top Δ CM=\(differenceText(cmTop,gyroTop)) AR timestamp=\(frame.timestamp) transform=\(t)")
     }
     @objc func compareSensors() {
+        guard !gameWorldMode else { return }
         startMotionIfAvailable()
         guard let frame = validARFrame() else {
             diagnostic = "Датчики: дождитесь нормального AR-трекинга"; refresh(); return
@@ -1333,6 +1484,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     @objc func measureAzimuth() { measureBearing(apply: false) }
     @objc func calibrateBearing() { measureBearing(apply: true) }
     func measureBearing(apply: Bool) {
+        guard !gameWorldMode else { return }
         if localGravityMode {
             notice = "Gravity: используйте сравнение датчиков; ручной азимут выключен"; refresh(); return
         }
@@ -1398,8 +1550,9 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         refresh()
     }
-    @objc func toggleCalibration() { calibration.isHidden.toggle() }
+    @objc func toggleCalibration() { guard !gameWorldMode else { return }; calibration.isHidden.toggle() }
     func changeYaw(_ degrees: Float) {
+        guard !gameWorldMode else { return }
         guard let t = scene.session.currentFrame?.camera.transform else { return }
         let pivot = SIMD3<Float>(t.columns.3.x,t.columns.3.y,t.columns.3.z)
         let old = geoYaw
@@ -1412,6 +1565,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     @objc func yawMinus() { changeYaw(-1) }
     @objc func yawPlus() { changeYaw(1) }
     @objc func resetGeo() {
+        guard !gameWorldMode else { return }
         selectedNorthSource = nil
         geoYaw = 0
         geoOffset = SIMD3<Float>(repeating:0)
@@ -1420,6 +1574,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         applyGeo()
     }
     func observation() -> (SIMD3<Float>,SIMD3<Float>)? {
+        guard !gameWorldMode else { return nil }
         guard let node = lastGeoTarget, let base = bases[ObjectIdentifier(node)],
               let frame = scene.session.currentFrame, case .normal = frame.camera.trackingState else {
             notice = "Нужен GPS-якорь и нормальный трекинг"; refresh(); return nil
@@ -1480,12 +1635,14 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }.resume()
     }
     func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
+        guard !gameWorldMode else { return }
         heading = newHeading
         collectNorth(newHeading)
         refresh()
     }
     func nudge(_ delta: SIMD3<Float>) {
         guard let n = marker else { return }
+        if gameWorldMode && bases[ObjectIdentifier(n)] != nil { notice = "Game World: GPS-якорь зафиксирован"; refresh(); return }
         if bases[ObjectIdentifier(n)] != nil { geoOffset += delta; firstControl = nil; applyGeo() }
         else { n.simdPosition += delta }
     }
@@ -1557,6 +1714,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         let compass = heading.map { "\($0.trueHeading),\($0.magneticHeading) acc=\($0.headingAccuracy)" } ?? "none"
         let arHeading = wrapDegrees(atan2(Double(-t.columns.2.x),Double(t.columns.2.z))*180/Double.pi)
         let nodes = markers.enumerated().map { i,n in "\(i+1):\(n.simdPosition)" }.joined(separator:";")
+        if gameWorldMode {
+            let global = gameWorldLocked ? wrapDegrees(arHeading-Double(geoYaw)*180/Double.pi) : nil
+            logEvent("GAME frame tracking=\(frame.camera.trackingState) camera=\(camera) local=\(arHeading) global=\(degreesText(global)) gps=\(gps) locked=\(gameWorldLocked) yaw=\(geoYaw) offset=\(geoOffset) origin=\(String(describing:frozenOrigin)) nodes=\(nodes)")
+            return
+        }
         let sensors = sensorReport(frame).1
         logEvent("frame ar=\(frame.camera.trackingState) camera=\(camera) heading=\(arHeading) gps=\(gps) compass=\(compass) yaw=\(geoYaw) offset=\(geoOffset) origin=\(String(describing:frozenOrigin)) nodes=\(nodes) \(walkStatus) | \(sensors)")
     }
@@ -1605,6 +1767,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
     }
     @objc func toggleWalk() {
+        guard !gameWorldMode else { return }
         walking.toggle()
         walkSamples.removeAll()
         walkStatus = walking ? "Ходьба: идите 60–100 м" : "Ходьба: остановлена"
@@ -1679,6 +1842,19 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         applyGeo()
     }
     func refresh() {
+        if gameWorldMode {
+            let gps = fix.map { String(format:"%.6f %.6f ±%.1f м",$0.coordinate.latitude,$0.coordinate.longitude,$0.horizontalAccuracy) } ?? "ожидание"
+            let bearing = validARFrame().flatMap { localCameraBearing($0) }
+            let global = gameWorldLocked ? bearing.map { wrapDegrees($0-Double(geoYaw)*180/Double.pi) } : nil
+            status.text = String(format:"GAME WORLD | %.0f FPS | объектов %d\n",fps,markers.count)
+                + "AR: \(tracking)\nМир: \(gameWorldLocked ? "ЗАФИКСИРОВАН" : "ожидает синхронизации")\n"
+                + "Камера: \(degreesText(global)) | локально \(degreesText(bearing))\n"
+                + "GPS: \(gps)\nОпора: \(gameWorldReference)\nМагнитометр: выключен\n"
+                + notice + "\n" + orientationStatus
+            gameSyncButton?.isEnabled = !gameWorldLocked
+            gameSyncButton?.alpha = gameWorldLocked ? 0.5 : 1
+            return
+        }
         auditBanner.text = auditStatus
         auditButton?.setTitle(auditActive ? "Идёт сбор данных" : (auditProcessing ? "Обработка данных" : "Запустить аудит №\(auditNumber+1) (18 с)"),for:.normal)
         status.text = String(format:"Камера %.0f FPS | объектов %d\nАзимут %+.1f° | GPS-сдвиг %.1f м | замеров %d\n",fps,markers.count,Double(geoYaw)*180/Double.pi,Double(hypot(geoOffset.x,geoOffset.z)),samples.count)+"AR: "+tracking+" | "+String(format:"%.0f м",markerDistance)+"\nGPS: "+(fix.map { String(format:"%.6f %.6f ±%.1fm",$0.coordinate.latitude,$0.coordinate.longitude,$0.horizontalAccuracy) } ?? "ожидание")+"\nКомпас: "+(heading.map { String(format:"%.1f° ±%.1f°",$0.trueHeading >= 0 ? $0.trueHeading : $0.magneticHeading,$0.headingAccuracy) } ?? "—")+" "+notice+"\n"+northStatus+"\n"+orientationStatus+"\n"+rawFitStatus+"\n"+auditStatus+(diagnostic.isEmpty ? "" : "\n"+diagnostic)
