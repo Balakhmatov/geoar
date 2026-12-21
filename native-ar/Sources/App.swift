@@ -83,6 +83,21 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var orientationStatus = "Ориентация: ожидание"
     var lastMotionError: String?
     var motionNeedsMovement = false
+    let northMode = UISegmentedControl(items:["ARKit север","Gravity"])
+    var localGravityMode = false
+    var wmmHealthy = false
+    var wmmKey = ""
+    var wmmField: WorldMagneticModel.Field?
+    struct NorthSample {
+        let time: TimeInterval
+        let cmYaw: Double?
+        let fieldYaw: Double?
+    }
+    var northWindow: [NorthSample] = []
+    var lastNorthSample: TimeInterval = 0
+    var lockedCMYaw: Double?
+    var lockedFieldYaw: Double?
+    var selectedNorthSource: String?
     override func viewDidLoad() {
         super.viewDidLoad()
         scene.frame = view.bounds
@@ -90,7 +105,9 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build north-lifecycle-v1")
+        logEvent("build north-experiment-v2")
+        wmmHealthy = WorldMagneticModel.selfTest()
+        logEvent("WMM2025 Swift self-test passed=\(wmmHealthy)")
         scene.preferredFramesPerSecond = 60
         scene.automaticallyUpdatesLighting = true
         location.delegate = self
@@ -178,10 +195,17 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         controls.addArrangedSubview(row)
         controls.addArrangedSubview(button("Убрать объекты", #selector(clear)))
         controls.addArrangedSubview(button("Сброс трекинга", #selector(reset)))
+        northMode.selectedSegmentIndex = 0
+        northMode.addTarget(self,action:#selector(changeNorthMode),for:.valueChanged)
+        controls.addArrangedSubview(northMode)
+        controls.addArrangedSubview(button("Север: зафиксировать CM + WMM", #selector(lockNorthCandidates)))
+        let sources = UIStackView(arrangedSubviews:[button("Применить CM",#selector(useCMNorth)),button("Применить WMM",#selector(useFieldNorth))])
+        sources.distribution = .fillEqually
+        controls.addArrangedSubview(sources)
         controls.addArrangedSubview(button("Спутник / линейка", #selector(openSurvey)))
         controls.addArrangedSubview(button("GPS-калибровка", #selector(toggleCalibration)))
         controls.addArrangedSubview(button("Датчики: перезапуск CM + CL", #selector(restartSensors)))
-        controls.addArrangedSubview(button("Датчики: разрешить калибровку iOS", #selector(allowCalibration)))
+        // Calibration is always allowed since north-lifecycle-v1.
         controls.addArrangedSubview(button("Датчики: начало отсчёта гироскопа", #selector(resetGyroReference)))
         panel.addArrangedSubview(button("Север: запуск после проверки", #selector(startNorthCheck)))
         panel.addArrangedSubview(button("Замер азимута по прицелу", #selector(measureAzimuth)))
@@ -223,6 +247,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         lastGeoTarget = nil
         marker = nil
     }
+    @objc func changeNorthMode() {
+        localGravityMode = northMode.selectedSegmentIndex == 1
+        logEvent("north mode selected \(localGravityMode ? "gravity" : "gravityAndHeading")")
+        reset()
+    }
     @objc func reset() {
         northPending = false
         northGeneration += 1
@@ -243,6 +272,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         diagnostic = ""
         geoYaw = 0
         geoOffset = SIMD3<Float>(repeating:0)
+        northWindow.removeAll()
+        lastNorthSample = 0
+        lockedCMYaw = nil
+        lockedFieldYaw = nil
+        selectedNorthSource = nil
         guard ARWorldTrackingConfiguration.isSupported else { status.text = "ARKit unsupported"; return }
         arStartGeneration += 1
         arStartPending = true
@@ -286,10 +320,10 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                 tracking = "Инициализация"
                 orientationStatus = ready ? "Ориентация: свежие данные; точность не подтверждена" : "Ориентация: запуск без подтверждения датчиков"
                 let config = ARWorldTrackingConfiguration()
-                config.worldAlignment = .gravityAndHeading
+                config.worldAlignment = localGravityMode ? .gravity : .gravityAndHeading
                 logEvent("AR startup gate result ready=\(ready) CL=\(hReady) CM=\(mReady) movement=\(motionNeedsMovement) elapsed=\(elapsed)")
                 scene.session.run(config, options: [.resetTracking,.removeExistingAnchors])
-                logEvent("AR session start \(northStatus)")
+                logEvent("AR session start \(northStatus) mode=\(localGravityMode ? "gravity" : "gravityAndHeading")")
                 refresh()
                 return
             }
@@ -315,6 +349,12 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
               let b = horizontalBearing(north:-r.m31,east:r.m32) else { return }
         let delta = abs(signedDegrees(a-b))
         arChecked = true
+        if localGravityMode {
+            orientationStatus = "Gravity: локальные оси; север ещё не зафиксирован"
+            logEvent("gravity initial local=\(a) CM=\(b) candidateYaw=\(signedDegrees(a-b))")
+            refresh()
+            return
+        }
         orientationStatus = String(format:delta > 10 ? "Ориентация: AR/CM расходятся %.1f°" : "Ориентация: AR/CM согласованы %.1f° (не эталон)",delta)
         logEvent("AR startup alignment check AR=\(a) CM=\(b) delta=\(delta) noCorrection=true")
         refresh()
@@ -557,6 +597,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         guard !arStartPending, !arInterrupted, frame.timestamp >= arRunAt else { return }
         checkAROrientation(frame)
+        collectNorthCandidates(frame)
         frameCount += 1
         if lastFrame == 0 { lastFrame = frame.timestamp }
         let dt = frame.timestamp-lastFrame
@@ -579,6 +620,9 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     func number(_ field: UITextField) -> Double? { Double((field.text ?? "").replacingOccurrences(of: ",", with: ".")) }
     @objc func geo() {
+        if localGravityMode && (selectedNorthSource == nil || surveyedCamera == nil) {
+            notice = "Gravity: сначала ручная камера на карте и применение CM/WMM"; refresh(); return
+        }
         guard let origin = frozenOrigin ?? geoOrigin(),
               let a = number(lat), let b = number(lon), abs(a) <= 90, abs(b) <= 180,
               let t = validARFrame()?.camera.transform else { notice = "Нет свежего GPS, нового AR-трекинга или координаты неверны"; logEvent("geo rejected"); refresh(); return }
@@ -777,6 +821,100 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         guard let a = a, let b = b else { return "—" }
         return String(format:"%+.1f°",signedDegrees(a-b))
     }
+    func magneticModel() -> WorldMagneticModel.Field? {
+        guard wmmHealthy, let coordinate = surveyedCamera?.0 ?? fix?.coordinate else { return nil }
+        let year = WorldMagneticModel.decimalYear(Date())
+        let key = String(format:"%.2f/%.2f/%.3f",coordinate.latitude,coordinate.longitude,year)
+        if key != wmmKey {
+            wmmKey = key
+            // Sea-level approximation for street-level diagnostic measurements.
+            wmmField = WorldMagneticModel.field(latitude:coordinate.latitude,longitude:coordinate.longitude,year:year)
+            if let f = wmmField { logEvent("WMM2025 year=\(year) D=\(f.declination) H_uT=\(f.horizontal/1000) F_uT=\(f.total/1000) I=\(f.inclination)") }
+        }
+        return wmmField
+    }
+    func localCameraBearing(_ frame: ARFrame) -> Double? {
+        let t = frame.camera.transform.columns.2
+        guard hypot(t.x,t.z) >= 0.5 else { return nil }
+        return horizontalBearing(north:Double(t.z),east:Double(-t.x))
+    }
+    func northEstimates(_ frame: ARFrame) -> (Double?,Double?) {
+        guard let m = motion.deviceMotion, abs(m.timestamp-frame.timestamp) <= 0.1 else { return (nil,nil) }
+        let r = m.attitude.rotationMatrix
+        let g = SIMD3<Double>(m.gravity.x,m.gravity.y,m.gravity.z)
+        var cm: Double?, field: Double?
+        if simd_length(g+SIMD3<Double>(r.m13,r.m23,r.m33)) < 0.12,
+           hypot(r.m31,r.m32) >= 0.5 {
+            cm = horizontalBearing(north:-r.m31,east:r.m32)
+        }
+        if simd_length(g)>0.5, m.magneticField.accuracy.rawValue >= 0,
+           let model = magneticModel(), model.horizontal >= 5000 {
+            let b0 = m.magneticField.field
+            let b = SIMD3<Double>(b0.x,b0.y,b0.z)
+            let up = -simd_normalize(g)
+            let h = b-simd_dot(b,up)*up
+            if simd_length(h)>5 {
+                let n = simd_normalize(h)
+                let e = simd_cross(n,up)
+                let f = SIMD3<Double>(0,0,-1)
+                let nn = simd_dot(f,n), ee = simd_dot(f,e)
+                if hypot(nn,ee)>=0.5, let magnetic = horizontalBearing(north:nn,east:ee) {
+                    field = wrapDegrees(magnetic+model.declination)
+                }
+            }
+        }
+        return (cm,field)
+    }
+    func collectNorthCandidates(_ frame: ARFrame) {
+        guard localGravityMode, case .normal = frame.camera.trackingState,
+              frame.timestamp-lastNorthSample >= 0.1 else { return }
+        lastNorthSample = frame.timestamp
+        northWindow = northWindow.filter { frame.timestamp-$0.time <= 2.5 }
+        guard let local = localCameraBearing(frame) else { return }
+        let e = northEstimates(frame)
+        northWindow.append(NorthSample(time:frame.timestamp,
+            cmYaw:e.0.map { signedDegrees(local-$0) },
+            fieldYaw:e.1.map { signedDegrees(local-$0) }))
+    }
+    func stableNorthYaw(_ samples: [(TimeInterval,Double)]) -> Double? {
+        guard samples.count>=8, let first=samples.first, let last=samples.last,
+              last.0-first.0>=1.5, abs(ProcessInfo.processInfo.systemUptime-last.0)<=0.5 else { return nil }
+        let angles = samples.map { $0.1*Double.pi/180 }
+        let mean = signedDegrees(atan2(angles.reduce(0.0){$0+sin($1)},angles.reduce(0.0){$0+cos($1)})*180/Double.pi)
+        let spread = samples.map { abs(signedDegrees($0.1-mean)) }.max() ?? 180
+        return spread<=3 ? mean : nil
+    }
+    @objc func lockNorthCandidates() {
+        guard localGravityMode, validARFrame() != nil else { notice = "Выберите Gravity и дождитесь нормального AR"; refresh(); return }
+        let cm = stableNorthYaw(northWindow.compactMap { sample in sample.cmYaw.map { (sample.time,$0) } })
+        let field = stableNorthYaw(northWindow.compactMap { sample in sample.fieldYaw.map { (sample.time,$0) } })
+        // Re-locking must not silently change a transform already applied to objects.
+        if selectedNorthSource != nil {
+            notice = "Сначала сбросьте трекинг для нового независимого отсчёта"; refresh(); return
+        }
+        lockedCMYaw = cm
+        lockedFieldYaw = field
+        logEvent("north lock CM_yaw=\(degreesText(cm)) WMM_yaw=\(degreesText(field)) samples=\(northWindow.count) noMapBearing=true")
+        orientationStatus = "Gravity: CM \(degreesText(cm)) / WMM \(degreesText(field))"
+        notice = cm == nil || field == nil ? "Неполная фиксация: направьте камеру горизонтально и повторите" : "Два направления зафиксированы; карту не использовали"
+        refresh()
+    }
+    @objc func useCMNorth() { applyNorthCandidate(lockedCMYaw,source:"CM") }
+    @objc func useFieldNorth() { applyNorthCandidate(lockedFieldYaw,source:"WMM") }
+    func applyNorthCandidate(_ yaw: Double?, source: String) {
+        guard localGravityMode, let yaw = yaw, let (_,p) = surveyedCamera, validARFrame() != nil else {
+            notice = "Gravity: нужны фиксация севера и ручная камера на карте"; refresh(); return
+        }
+        geoYaw = Float(yaw*Double.pi/180)
+        geoOffset = p-rotateGeo(p)
+        geoOffset.y = 0
+        selectedNorthSource = source
+        firstControl = nil
+        applyGeo()
+        logEvent("north apply source=\(source) yaw=\(yaw)")
+        notice = "Gravity: применён \(source); AR не перезапускался"
+        refresh()
+    }
     func sensorReport(_ frame: ARFrame) -> (String,String) {
         let t = frame.camera.transform
         let ar = horizontalBearing(north:Double(t.columns.2.z),east:Double(-t.columns.2.x))
@@ -859,13 +997,24 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             fieldText = String(format:"Поле %.0f мкТл | CM acc %d",length,Int(m.magneticField.accuracy.rawValue))
             raw = "CM timestamp=\(m.timestamp) matrix=\(r) gravity=\(g) gravityError=\(gravityError) transposeError=\(transposedError) field=\(b) fieldAccuracy=\(m.magneticField.accuracy.rawValue)"
         }
-        let line1 = "Карта \(degreesText(expected)) | AR \(degreesText(ar)) | Δ \(differenceText(ar,expected))"
+        let line1 = localGravityMode ? "Карта \(degreesText(expected)) | Локальный AR \(degreesText(ar))" : "Карта \(degreesText(expected)) | AR \(degreesText(ar)) | Δ \(differenceText(ar,expected))"
         let line2 = "CM объектив \(degreesText(cmCamera)) | Δ к AR \(differenceText(cmCamera,ar))"
         let line3 = "CM верх \(degreesText(cmTop)) | CL истин. \(degreesText(clTrue))"
         let line4 = "CL магн. \(degreesText(clMag)) ±\(clAccuracy) | D \(degreesText(declination))"
         let line5 = "Поле → объектив \(degreesText(magCamera)) | +D \(degreesText(magTrue))"
         let extra = "RAW+D \(degreesText(rawMagTrue)) | Gyro \(degreesText(gyroCamera)) | Δ CM \(differenceText(cmCamera,gyroCamera))"
-        let report = [line1,line2,line3,line4,line5,fieldText,extra].joined(separator:"\n")
+        let model = magneticModel()
+        let wmmLive = magCamera.flatMap { m in model.map { wrapDegrees(m+$0.declination) } }
+        let modelLine = "WMM D \(degreesText(model?.declination)) | поле+WMM \(degreesText(wmmLive)) | Δ к карте \(differenceText(wmmLive,expected))"
+        var lines = [line1,line2,line3,line4,line5,fieldText,extra,modelLine]
+        if localGravityMode {
+            let local = localCameraBearing(frame)
+            let cm = local.flatMap { l in lockedCMYaw.map { wrapDegrees(l-$0) } }
+            let field = local.flatMap { l in lockedFieldYaw.map { wrapDegrees(l-$0) } }
+            lines.append("CM фикс. \(degreesText(cm)) Δ \(differenceText(cm,expected)) | WMM фикс. \(degreesText(field)) Δ \(differenceText(field,expected))")
+            lines.append("Источник: \(selectedNorthSource ?? "не применён") | yaw \(degreesText(Double(geoYaw)*180/Double.pi))")
+        }
+        let report = lines.joined(separator:"\n")
         return (report,"\(report.replacingOccurrences(of:"\n",with:"; ")) | \(raw) | \(rawMagText) | \(gyroText) | gyro top Δ CM=\(differenceText(cmTop,gyroTop)) AR timestamp=\(frame.timestamp) transform=\(t)")
     }
     @objc func compareSensors() {
@@ -886,6 +1035,9 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     @objc func measureAzimuth() { measureBearing(apply: false) }
     @objc func calibrateBearing() { measureBearing(apply: true) }
     func measureBearing(apply: Bool) {
+        if localGravityMode {
+            notice = "Gravity: используйте сравнение датчиков; ручной азимут выключен"; refresh(); return
+        }
         guard let (start,p) = surveyedCamera, let target = surveyedTarget,
               let frame = validARFrame(),
               let a = number(lat), let b = number(lon),
@@ -962,6 +1114,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     @objc func yawMinus() { changeYaw(-1) }
     @objc func yawPlus() { changeYaw(1) }
     @objc func resetGeo() {
+        selectedNorthSource = nil
         geoYaw = 0
         geoOffset = SIMD3<Float>(repeating:0)
         firstControl = nil
