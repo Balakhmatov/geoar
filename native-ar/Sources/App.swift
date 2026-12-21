@@ -50,6 +50,20 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var diagnostic = ""
     var surveyedTarget: CLLocationCoordinate2D?
     let controls = UIStackView()
+    let settingsScroll = UIScrollView()
+    var expandedPanelTop: NSLayoutConstraint?
+    var collapsedScrollHeight: NSLayoutConstraint?
+    var rawFitHealthy = false
+    var rawCollecting = false
+    var rawStarted: TimeInterval = 0
+    var rawGeneration = 0
+    var rawLastTimestamp: TimeInterval = 0
+    var rawSamples: [RawNorthFit.Sample] = []
+    var rawArchive: [String] = []
+    var rawResult: RawNorthFit.Result?
+    var rawNorthYaw: Double?
+    var rawFitStatus = "RAW: нет калибровки"
+    var rawButton: UIButton?
     let radar = AnchorRadar()
     let locator = UILabel()
     let screenCross = UILabel()
@@ -105,7 +119,9 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build north-experiment-v2")
+        logEvent("build raw-north-v3")
+        rawFitHealthy = RawNorthFit.selfTest()
+        logEvent("RAW fit self-test passed=\(rawFitHealthy)")
         wmmHealthy = WorldMagneticModel.selfTest()
         logEvent("WMM2025 Swift self-test passed=\(wmmHealthy)")
         scene.preferredFramesPerSecond = 60
@@ -163,10 +179,29 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         status.textColor = .white
         status.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
         status.numberOfLines = 0
-        panel.addArrangedSubview(status)
+        settingsScroll.translatesAutoresizingMaskIntoConstraints = false
+        settingsScroll.alwaysBounceVertical = true
+        settingsScroll.showsVerticalScrollIndicator = true
+        settingsScroll.keyboardDismissMode = .onDrag
+        panel.addArrangedSubview(settingsScroll)
+        let scrollContent = UIStackView()
+        scrollContent.axis = .vertical
+        scrollContent.spacing = 5
+        scrollContent.translatesAutoresizingMaskIntoConstraints = false
+        settingsScroll.addSubview(scrollContent)
+        NSLayoutConstraint.activate([
+            scrollContent.topAnchor.constraint(equalTo:settingsScroll.contentLayoutGuide.topAnchor),
+            scrollContent.bottomAnchor.constraint(equalTo:settingsScroll.contentLayoutGuide.bottomAnchor),
+            scrollContent.leadingAnchor.constraint(equalTo:settingsScroll.contentLayoutGuide.leadingAnchor),
+            scrollContent.trailingAnchor.constraint(equalTo:settingsScroll.contentLayoutGuide.trailingAnchor),
+            scrollContent.widthAnchor.constraint(equalTo:settingsScroll.frameLayoutGuide.widthAnchor)
+        ])
+        scrollContent.addArrangedSubview(status)
         controls.axis = .vertical
         controls.spacing = 3
-        panel.addArrangedSubview(controls)
+        scrollContent.insertArrangedSubview(controls,at:0)
+        controls.setContentCompressionResistancePriority(.required,for:.vertical)
+        status.setContentCompressionResistancePriority(.required,for:.vertical)
         for (field, hint) in [(lat,"Широта"),(lon,"Долгота"),(height,"Высота объекта (м)"),(cameraHeight,"Высота камеры (м)")] {
             field.placeholder = hint
             field.borderStyle = .roundedRect
@@ -184,6 +219,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             b.setTitle(title, for: .normal)
             b.tintColor = .white
             b.backgroundColor = .darkGray
+            b.heightAnchor.constraint(greaterThanOrEqualToConstant:34).isActive = true
             b.addTarget(self, action: action, for: .touchUpInside)
             return b
         }
@@ -197,7 +233,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         controls.addArrangedSubview(button("Сброс трекинга", #selector(reset)))
         northMode.selectedSegmentIndex = 0
         northMode.addTarget(self,action:#selector(changeNorthMode),for:.valueChanged)
-        controls.addArrangedSubview(northMode)
+        controls.insertArrangedSubview(northMode,at:0)
+        let rawControl = button("RAW: начать калибровку (25 с)", #selector(toggleRawCalibration))
+        rawButton = rawControl
+        controls.insertArrangedSubview(rawControl,at:1)
+        controls.insertArrangedSubview(button("Применить RAW + WMM", #selector(useRawNorth)),at:2)
         controls.addArrangedSubview(button("Север: зафиксировать CM + WMM", #selector(lockNorthCandidates)))
         let sources = UIStackView(arrangedSubviews:[button("Применить CM",#selector(useCMNorth)),button("Применить WMM",#selector(useFieldNorth))])
         sources.distribution = .fillEqually
@@ -207,11 +247,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         controls.addArrangedSubview(button("Датчики: перезапуск CM + CL", #selector(restartSensors)))
         // Calibration is always allowed since north-lifecycle-v1.
         controls.addArrangedSubview(button("Датчики: начало отсчёта гироскопа", #selector(resetGyroReference)))
-        panel.addArrangedSubview(button("Север: запуск после проверки", #selector(startNorthCheck)))
-        panel.addArrangedSubview(button("Замер азимута по прицелу", #selector(measureAzimuth)))
-        panel.addArrangedSubview(button("Датчики: сравнить азимуты", #selector(compareSensors)))
-        panel.addArrangedSubview(button("Калибровать север по прицелу", #selector(calibrateBearing)))
-        let diagnosticsRow = UIStackView(arrangedSubviews:[button("Ходьба: старт / стоп",#selector(toggleWalk)),button("Экспорт лога",#selector(exportLog))])
+        controls.addArrangedSubview(button("Север: запуск после проверки", #selector(startNorthCheck)))
+        controls.addArrangedSubview(button("Замер азимута по прицелу", #selector(measureAzimuth)))
+        controls.addArrangedSubview(button("Калибровать север по прицелу", #selector(calibrateBearing)))
+        controls.addArrangedSubview(button("Ходьба: старт / стоп",#selector(toggleWalk)))
+        let diagnosticsRow = UIStackView(arrangedSubviews:[button("Сравнить азимуты",#selector(compareSensors)),button("Экспорт лога",#selector(exportLog))])
         diagnosticsRow.distribution = .fillEqually
         panel.addArrangedSubview(diagnosticsRow)
         calibration.axis = .vertical
@@ -231,10 +271,22 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         calibration.addArrangedSubview(button("Сброс геокоррекции", #selector(resetGeo)))
         panel.addArrangedSubview(button("Показать / скрыть настройки", #selector(togglePanel)))
         NSLayoutConstraint.activate([panel.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 8),panel.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -8),panel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -8)])
-        controls.isHidden = true
+        let ceiling = panel.topAnchor.constraint(greaterThanOrEqualTo:aim.bottomAnchor,constant:8)
+        ceiling.isActive = true
+        expandedPanelTop = panel.topAnchor.constraint(equalTo:aim.bottomAnchor,constant:8)
+        collapsedScrollHeight = settingsScroll.heightAnchor.constraint(equalToConstant:112)
+        collapsedScrollHeight?.priority = .defaultHigh
+        setSettingsVisible(false)
         reset()
     }
-    @objc func togglePanel() { controls.isHidden.toggle() }
+    func setSettingsVisible(_ visible: Bool) {
+        controls.isHidden = !visible
+        collapsedScrollHeight?.isActive = !visible
+        expandedPanelTop?.isActive = visible
+        settingsScroll.setContentOffset(.zero,animated:false)
+        if !visible { view.endEditing(true) }
+    }
+    @objc func togglePanel() { setSettingsVisible(controls.isHidden) }
     @objc func clear() {
         markers.forEach { $0.removeFromParentNode() }
         markers.removeAll()
@@ -272,6 +324,10 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         diagnostic = ""
         geoYaw = 0
         geoOffset = SIMD3<Float>(repeating:0)
+        cancelRawCalibration("AR reset")
+        rawResult = nil
+        rawNorthYaw = nil
+        rawFitStatus = "RAW: нет калибровки"
         northWindow.removeAll()
         lastNorthSample = 0
         lockedCMYaw = nil
@@ -598,6 +654,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         guard !arStartPending, !arInterrupted, frame.timestamp >= arRunAt else { return }
         checkAROrientation(frame)
         collectNorthCandidates(frame)
+        collectRawCalibration(frame)
         frameCount += 1
         if lastFrame == 0 { lastFrame = frame.timestamp }
         let dt = frame.timestamp-lastFrame
@@ -821,6 +878,85 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         guard let a = a, let b = b else { return "—" }
         return String(format:"%+.1f°",signedDegrees(a-b))
     }
+    @objc func toggleRawCalibration() {
+        if rawCollecting { finishRawCalibration(); return }
+        guard rawFitHealthy, localGravityMode, validARFrame() != nil, motion.isMagnetometerActive,
+              magneticModel() != nil else {
+            notice = "RAW: нужны Gravity, нормальный AR, магнитометр и координаты для WMM"; refresh(); return
+        }
+        guard selectedNorthSource == nil else {
+            notice = "RAW: сначала сбросьте трекинг, не применяйте другие поправки"; refresh(); return
+        }
+        rawGeneration += 1
+        let generation=rawGeneration
+        rawCollecting = true
+        rawSamples.removeAll()
+        rawArchive.removeAll()
+        rawResult = nil
+        rawNorthYaw = nil
+        rawStarted = ProcessInfo.processInfo.systemUptime
+        rawLastTimestamp = 0
+        rawFitStatus = "RAW: медленно вращайте телефон по всем осям"
+        rawButton?.setTitle("RAW: закончить сбор",for:.normal)
+        logEvent("RAW calibration start generation=\(generation)")
+        setSettingsVisible(false)
+        refresh()
+        DispatchQueue.main.asyncAfter(deadline:.now()+25) { [weak self] in
+            guard let self=self,self.rawCollecting,self.rawGeneration==generation else { return }
+            self.finishRawCalibration()
+        }
+    }
+    func cancelRawCalibration(_ reason: String) {
+        guard rawCollecting else { return }
+        rawCollecting = false
+        rawGeneration += 1
+        rawButton?.setTitle("RAW: начать калибровку (25 с)",for:.normal)
+        logEvent("RAW calibration cancelled \(reason) samples=\(rawSamples.count)")
+    }
+    func collectRawCalibration(_ frame: ARFrame) {
+        guard rawCollecting, localGravityMode, case .normal=frame.camera.trackingState,
+              rawSamples.count<1500,let raw=motion.magnetometerData,let m=motion.deviceMotion,
+              raw.timestamp>rawLastTimestamp,abs(raw.timestamp-frame.timestamp)<=0.045,
+              abs(m.timestamp-frame.timestamp)<=0.075 else { return }
+        let g=SIMD3<Double>(m.gravity.x,m.gravity.y,m.gravity.z)
+        let v=raw.magneticField
+        let b=SIMD3<Double>(v.x,v.y,v.z)
+        guard simd_length(g)>0.8,simd_length(b).isFinite,simd_length(b)<2000 else { return }
+        let t=frame.camera.transform
+        let r=simd_double3x3(columns:(
+            SIMD3<Double>(Double(t.columns.0.x),Double(t.columns.0.y),Double(t.columns.0.z)),
+            SIMD3<Double>(Double(t.columns.1.x),Double(t.columns.1.y),Double(t.columns.1.z)),
+            SIMD3<Double>(Double(t.columns.2.x),Double(t.columns.2.y),Double(t.columns.2.z))))
+        rawLastTimestamp=raw.timestamp
+        let sample=RawNorthFit.Sample(t:frame.timestamp,raw:b,camera:r,gravity:g)
+        rawSamples.append(sample)
+        rawArchive.append("RAW_SAMPLE time=\(frame.timestamp) magTime=\(raw.timestamp) cmTime=\(m.timestamp) raw=\(b) gravity=\(g) camera=\(r)")
+        let remaining=max(0,Int(ceil(25-(ProcessInfo.processInfo.systemUptime-rawStarted))))
+        rawFitStatus="RAW: \(remaining) с | \(rawSamples.count) замеров — вращайте по всем осям"
+    }
+    func finishRawCalibration() {
+        guard rawCollecting else { return }
+        rawCollecting=false
+        rawButton?.setTitle("RAW: начать калибровку (25 с)",for:.normal)
+        guard let model=magneticModel(),let fit=RawNorthFit.fit(rawSamples) else {
+            rawFitStatus="RAW: недостаточное покрытие осей / трекинг; повторите"
+            logEvent("RAW fit rejected coverage samples=\(rawSamples.count)")
+            refresh(); return
+        }
+        rawResult=fit
+        let f=fit.field
+        let h=hypot(f.x,f.z), total=simd_length(f), inclination=atan2(-f.y,h)*180/Double.pi
+        let magnetic=wrapDegrees(atan2(f.x,-f.z)*180/Double.pi)
+        let yaw=signedDegrees(magnetic-model.declination)
+        let accepted=fit.trainRMS<=3 && fit.holdoutRMS<=3 && h>=5 && total>=15 && total<=100
+        // Model agreement is reported separately; a stable distorted field can still point the wrong way.
+        rawNorthYaw=accepted ? yaw : nil
+        rawFitStatus=String(format:"RAW %@ | RMS %.2f/%.2f мкТл | F %.1f (WMM %.1f)",accepted ? "готов" : "отклонён",fit.trainRMS,fit.holdoutRMS,total,model.total/1000)
+        logEvent("RAW fit accepted=\(accepted) samples=\(rawSamples.count) axis=\(fit.axis) gravityRMS=\(fit.gravityRMS) pivot=\(fit.pivot) bias=\(fit.bias) localField=\(f) trainRMS=\(fit.trainRMS) holdoutRMS=\(fit.holdoutRMS) H=\(h) F=\(total) I=\(inclination) WMM_H=\(model.horizontal/1000) WMM_F=\(model.total/1000) WMM_I=\(model.inclination) yaw=\(yaw)")
+        notice=accepted ? "RAW: расчёт готов, проверяйте по карте" : "RAW: большая невязка, повторите вдали от металла"
+        refresh()
+    }
+    @objc func useRawNorth() { applyNorthCandidate(rawNorthYaw,source:"RAW+WMM") }
     func magneticModel() -> WorldMagneticModel.Field? {
         guard wmmHealthy, let coordinate = surveyedCamera?.0 ?? fix?.coordinate else { return nil }
         let year = WorldMagneticModel.decimalYear(Date())
@@ -902,7 +1038,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     @objc func useCMNorth() { applyNorthCandidate(lockedCMYaw,source:"CM") }
     @objc func useFieldNorth() { applyNorthCandidate(lockedFieldYaw,source:"WMM") }
     func applyNorthCandidate(_ yaw: Double?, source: String) {
-        guard localGravityMode, let yaw = yaw, let (_,p) = surveyedCamera, validARFrame() != nil else {
+        guard !rawCollecting, localGravityMode, let yaw = yaw, let (_,p) = surveyedCamera, validARFrame() != nil else {
             notice = "Gravity: нужны фиксация севера и ручная камера на карте"; refresh(); return
         }
         geoYaw = Float(yaw*Double.pi/180)
@@ -1012,6 +1148,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let cm = local.flatMap { l in lockedCMYaw.map { wrapDegrees(l-$0) } }
             let field = local.flatMap { l in lockedFieldYaw.map { wrapDegrees(l-$0) } }
             lines.append("CM фикс. \(degreesText(cm)) Δ \(differenceText(cm,expected)) | WMM фикс. \(degreesText(field)) Δ \(differenceText(field,expected))")
+            let rawFixed=local.flatMap { l in rawNorthYaw.map { wrapDegrees(l-$0) } }
+            lines.append("RAW фикс. \(degreesText(rawFixed)) Δ \(differenceText(rawFixed,expected))")
             lines.append("Источник: \(selectedNorthSource ?? "не применён") | yaw \(degreesText(Double(geoYaw)*180/Double.pi))")
         }
         let report = lines.joined(separator:"\n")
@@ -1024,7 +1162,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         let report = sensorReport(frame)
         diagnostic = report.0
-        controls.isHidden = true
+        setSettingsVisible(false)
         logEvent("sensor comparison "+report.1)
         refresh()
     }
@@ -1213,6 +1351,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         refresh()
     }
     func sessionWasInterrupted(_ session: ARSession) {
+        cancelRawCalibration("AR interrupted")
+        rawNorthYaw=nil
         arInterrupted = true
         arChecked = false
         tracking = "Прервано"
@@ -1228,6 +1368,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         reset()
     }
     func session(_ session: ARSession, didFailWithError error: Error) {
+        cancelRawCalibration("AR failure")
+        rawNorthYaw=nil
         arStartGeneration += 1
         arStartPending = false
         arInterrupted = true
@@ -1258,7 +1400,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         logSnapshot()
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-\(Int(Date().timeIntervalSince1970)).txt")
         do {
-            try logLines.joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
+            try (logLines+["--- RAW calibration samples ---"]+rawArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
             share.popoverPresentationController?.sourceView = view
             present(share,animated:true)
@@ -1369,7 +1511,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         applyGeo()
     }
     func refresh() {
-        status.text = String(format:"Камера %.0f FPS | объектов %d\nАзимут %+.1f° | GPS-сдвиг %.1f м | замеров %d\n",fps,markers.count,Double(geoYaw)*180/Double.pi,Double(hypot(geoOffset.x,geoOffset.z)),samples.count)+"AR: "+tracking+" | "+String(format:"%.0f м",markerDistance)+"\nGPS: "+(fix.map { String(format:"%.6f %.6f ±%.1fm",$0.coordinate.latitude,$0.coordinate.longitude,$0.horizontalAccuracy) } ?? "ожидание")+"\nКомпас: "+(heading.map { String(format:"%.1f° ±%.1f°",$0.trueHeading >= 0 ? $0.trueHeading : $0.magneticHeading,$0.headingAccuracy) } ?? "—")+" "+notice+"\n"+northStatus+"\n"+orientationStatus+(diagnostic.isEmpty ? "" : "\n"+diagnostic)
+        status.text = String(format:"Камера %.0f FPS | объектов %d\nАзимут %+.1f° | GPS-сдвиг %.1f м | замеров %d\n",fps,markers.count,Double(geoYaw)*180/Double.pi,Double(hypot(geoOffset.x,geoOffset.z)),samples.count)+"AR: "+tracking+" | "+String(format:"%.0f м",markerDistance)+"\nGPS: "+(fix.map { String(format:"%.6f %.6f ±%.1fm",$0.coordinate.latitude,$0.coordinate.longitude,$0.horizontalAccuracy) } ?? "ожидание")+"\nКомпас: "+(heading.map { String(format:"%.1f° ±%.1f°",$0.trueHeading >= 0 ? $0.trueHeading : $0.magneticHeading,$0.headingAccuracy) } ?? "—")+" "+notice+"\n"+northStatus+"\n"+orientationStatus+"\n"+rawFitStatus+(diagnostic.isEmpty ? "" : "\n"+diagnostic)
     }
 }
 
