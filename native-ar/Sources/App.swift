@@ -64,6 +64,10 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var rawNorthYaw: Double?
     var rawFitStatus = "RAW: нет калибровки"
     var rawButton: UIButton?
+    var rawPoses: [NorthAudit.Pose] = []
+    var rawMags: [NorthAudit.Mag] = []
+    var rawGravities: [NorthAudit.Mag] = []
+    var rawCandidateYaw: Double?
     var auditHealthy = false
     var auditActive = false
     var auditGeneration = 0
@@ -128,7 +132,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build north-audit-v4")
+        logEvent("build north-sync-v5")
         auditHealthy = NorthAudit.selfTest()
         logEvent("North audit self-test passed=\(auditHealthy)")
         rawFitHealthy = RawNorthFit.selfTest()
@@ -340,6 +344,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         cancelRawCalibration("AR reset")
         rawResult = nil
         rawNorthYaw = nil
+        rawCandidateYaw = nil
         rawFitStatus = "RAW: нет калибровки"
         northWindow.removeAll()
         lastNorthSample = 0
@@ -781,7 +786,10 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         lastMotionError = nil
         motion.startDeviceMotionUpdates(using:.xTrueNorthZVertical, to:.main) { [weak self] data,error in
             guard let self = self else { return }
-            if let data = data { self.collectAuditMotion(data) }
+            if let data = data {
+                self.collectAuditMotion(data)
+                self.collectRawGravity(data)
+            }
             if let error = error {
                 self.cancelNorthAudit("CM error")
                 let e = error as NSError
@@ -846,6 +854,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     @objc func restartSensors() {
         cancelNorthAudit("CM restart")
+        cancelRawCalibration("CM restart")
         guard !sensorRestarting else { return }
         sensorRestarting = true
         logSnapshot()
@@ -910,8 +919,12 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         rawCollecting = true
         rawSamples.removeAll()
         rawArchive.removeAll()
+        rawPoses.removeAll()
+        rawMags.removeAll()
+        rawGravities.removeAll()
         rawResult = nil
         rawNorthYaw = nil
+        rawCandidateYaw = nil
         rawStarted = ProcessInfo.processInfo.systemUptime
         rawLastTimestamp = 0
         rawFitStatus = "RAW: медленно вращайте телефон по всем осям"
@@ -931,31 +944,47 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         rawButton?.setTitle("RAW: начать калибровку (25 с)",for:.normal)
         logEvent("RAW calibration cancelled \(reason) samples=\(rawSamples.count)")
     }
+    func collectRawGravity(_ m: CMDeviceMotion) {
+        guard rawCollecting, m.timestamp>(rawGravities.last?.t ?? 0),
+              rawGravities.count<1800 else{return}
+        let g=m.gravity
+        let v=SIMD3<Double>(g.x,g.y,g.z)
+        if simd_length(v)>0.8 { rawGravities.append(.init(t:m.timestamp,v:v)) }
+    }
     func collectRawCalibration(_ frame: ARFrame) {
-        guard rawCollecting, localGravityMode, case .normal=frame.camera.trackingState,
-              rawSamples.count<1500,let raw=motion.magnetometerData,let m=motion.deviceMotion,
-              raw.timestamp>rawLastTimestamp,abs(raw.timestamp-frame.timestamp)<=0.045,
-              abs(m.timestamp-frame.timestamp)<=0.075 else { return }
-        let g=SIMD3<Double>(m.gravity.x,m.gravity.y,m.gravity.z)
-        let v=raw.magneticField
-        let b=SIMD3<Double>(v.x,v.y,v.z)
-        guard simd_length(g)>0.8,simd_length(b).isFinite,simd_length(b)<2000 else { return }
-        let t=frame.camera.transform
-        let r=simd_double3x3(columns:(
-            SIMD3<Double>(Double(t.columns.0.x),Double(t.columns.0.y),Double(t.columns.0.z)),
-            SIMD3<Double>(Double(t.columns.1.x),Double(t.columns.1.y),Double(t.columns.1.z)),
-            SIMD3<Double>(Double(t.columns.2.x),Double(t.columns.2.y),Double(t.columns.2.z))))
-        rawLastTimestamp=raw.timestamp
-        let sample=RawNorthFit.Sample(t:frame.timestamp,raw:b,camera:r,gravity:g)
-        rawSamples.append(sample)
-        rawArchive.append("RAW_SAMPLE time=\(frame.timestamp) magTime=\(raw.timestamp) cmTime=\(m.timestamp) raw=\(b) gravity=\(g) camera=\(r)")
+        guard rawCollecting,localGravityMode else{return}
+        if case .normal=frame.camera.trackingState,
+           frame.timestamp>(rawPoses.last?.t ?? 0),rawPoses.count<2200 {
+            let t=frame.camera.transform
+            let r=simd_double3x3(columns:(
+                SIMD3<Double>(Double(t.columns.0.x),Double(t.columns.0.y),Double(t.columns.0.z)),
+                SIMD3<Double>(Double(t.columns.1.x),Double(t.columns.1.y),Double(t.columns.1.z)),
+                SIMD3<Double>(Double(t.columns.2.x),Double(t.columns.2.y),Double(t.columns.2.z))))
+            rawPoses.append(.init(t:frame.timestamp,r:r))
+        }
+        if let m=motion.magnetometerData,m.timestamp>(rawMags.last?.t ?? 0),rawMags.count<1800 {
+            let b=SIMD3<Double>(m.magneticField.x,m.magneticField.y,m.magneticField.z)
+            if simd_length(b).isFinite,simd_length(b)<2000 {rawMags.append(.init(t:m.timestamp,v:b))}
+        }
         let remaining=max(0,Int(ceil(25-(ProcessInfo.processInfo.systemUptime-rawStarted))))
-        rawFitStatus="RAW: \(remaining) с | \(rawSamples.count) замеров — вращайте по всем осям"
+        rawFitStatus="RAW: \(remaining) с | \(rawMags.count) замеров — плавно вращайте"
     }
     func finishRawCalibration() {
         guard rawCollecting else { return }
         rawCollecting=false
         rawButton?.setTitle("RAW: начать калибровку (25 с)",for:.normal)
+        // Interpolate both camera rotation and gravity at the magnetometer timestamp.
+        // Never extrapolate or bridge a tracking gap larger than 65 ms.
+        rawSamples=rawMags.compactMap { m in
+            guard let r=NorthAudit.pose(rawPoses,m.t),
+                  let g=NorthAudit.mag(rawGravities,m.t),simd_length(g)>0.8 else{return nil}
+            return RawNorthFit.Sample(t:m.t,raw:m.v,camera:r,gravity:simd_normalize(g))
+        }
+        rawArchive=rawSamples.map{"RAW_SAMPLE time=\($0.t) magTime=\($0.t) cmTime=\($0.t) synchronized=true raw=\($0.raw) gravity=\($0.gravity) camera=\($0.camera)"}
+        rawArchive += rawPoses.map{"SYNC_AR t=\($0.t) r=\($0.r)"}
+        rawArchive += rawMags.map{"SYNC_RAW t=\($0.t) b=\($0.v)"}
+        rawArchive += rawGravities.map{"SYNC_GRAVITY t=\($0.t) g=\($0.v)"}
+        logEvent("RAW sync AR=\(rawPoses.count) mag=\(rawMags.count) gravity=\(rawGravities.count) paired=\(rawSamples.count)")
         guard let model=magneticModel(),let fit=RawNorthFit.fit(rawSamples) else {
             rawFitStatus="RAW: недостаточное покрытие осей / трекинг; повторите"
             logEvent("RAW fit rejected coverage samples=\(rawSamples.count)")
@@ -968,17 +997,18 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         let yaw=signedDegrees(magnetic-model.declination)
         let accepted=fit.trainRMS<=3 && fit.holdoutRMS<=3 && h>=5 && total>=15 && total<=100
         // Model agreement is reported separately; a stable distorted field can still point the wrong way.
+        rawCandidateYaw=yaw
         rawNorthYaw=accepted ? yaw : nil
         rawFitStatus=String(format:"RAW %@ | RMS %.2f/%.2f мкТл | F %.1f (WMM %.1f)",accepted ? "готов" : "отклонён",fit.trainRMS,fit.holdoutRMS,total,model.total/1000)
         logEvent("RAW fit accepted=\(accepted) samples=\(rawSamples.count) axis=\(fit.axis) gravityRMS=\(fit.gravityRMS) pivot=\(fit.pivot) bias=\(fit.bias) localField=\(f) trainRMS=\(fit.trainRMS) holdoutRMS=\(fit.holdoutRMS) H=\(h) F=\(total) I=\(inclination) WMM_H=\(model.horizontal/1000) WMM_F=\(model.total/1000) WMM_I=\(model.inclination) yaw=\(yaw)")
-        notice=accepted ? "RAW: расчёт готов, проверяйте по карте" : "RAW: большая невязка, повторите вдали от металла"
+        notice=accepted ? "RAW: расчёт готов, проверяйте по карте" : "RAW: невязка выше допуска; аудит доступен, применение запрещено"
         refresh()
     }
     @objc func useRawNorth() { applyNorthCandidate(rawNorthYaw,source:"RAW+WMM") }
     @objc func startNorthAudit() {
         guard !auditActive,!rawCollecting,auditHealthy,localGravityMode,validARFrame() != nil,
-              rawNorthYaw != nil,rawResult != nil,magneticModel() != nil else {
-            notice = "Аудит: сначала успешная RAW-калибровка в Gravity"; refresh(); return
+              rawCandidateYaw != nil,rawResult != nil,magneticModel() != nil else {
+            notice = "Аудит: сначала выполните RAW-расчёт в Gravity"; refresh(); return
         }
         auditGeneration += 1
         let generation=auditGeneration
@@ -1032,14 +1062,15 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     func finishNorthAudit() {
         guard auditActive else{return}
         auditActive=false
-        guard let result=rawResult,let yaw=rawNorthYaw,let model=magneticModel() else{
+        guard let result=rawResult,let yaw=rawCandidateYaw,let model=magneticModel() else{
             auditStatus="Аудит: потеряна RAW-калибровка";refresh();return
         }
         let p=auditPoses,b=auditMags,m=auditMotions,generation=auditGeneration
+        let accepted=rawNorthYaw != nil
         auditStatus="Аудит: обработка измерений";refresh()
         DispatchQueue.global(qos:.userInitiated).async { [weak self] in
             let report=NorthAudit.run(poses:p,mags:b,motions:m,bias:result.bias,declination:model.declination,yaw:yaw)
-            let archive=report+p.map{"AUDIT_AR t=\($0.t) r=\($0.r)"}+b.map{"AUDIT_RAW t=\($0.t) b=\($0.v)"}+m.map{"AUDIT_CM t=\($0.t) r=\($0.r) g=\($0.g) b=\($0.b) rate=\($0.rate) acc=\($0.accuracy)"}
+            let archive=["AUDIT calibrationAccepted=\(accepted)"]+report+p.map{"AUDIT_AR t=\($0.t) r=\($0.r)"}+b.map{"AUDIT_RAW t=\($0.t) b=\($0.v)"}+m.map{"AUDIT_CM t=\($0.t) r=\($0.r) g=\($0.g) b=\($0.b) rate=\($0.rate) acc=\($0.accuracy)"}
             DispatchQueue.main.async {
                 guard let self=self,self.auditGeneration==generation else{return}
                 self.auditArchive=archive
@@ -1447,6 +1478,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         cancelNorthAudit("AR interrupted")
         cancelRawCalibration("AR interrupted")
         rawNorthYaw=nil
+        rawCandidateYaw=nil
         arInterrupted = true
         arChecked = false
         tracking = "Прервано"
@@ -1465,6 +1497,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         cancelNorthAudit("AR failure")
         cancelRawCalibration("AR failure")
         rawNorthYaw=nil
+        rawCandidateYaw=nil
         arStartGeneration += 1
         arStartPending = false
         arInterrupted = true
