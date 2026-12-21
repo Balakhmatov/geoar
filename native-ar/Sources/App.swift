@@ -64,6 +64,15 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var rawNorthYaw: Double?
     var rawFitStatus = "RAW: нет калибровки"
     var rawButton: UIButton?
+    var auditHealthy = false
+    var auditActive = false
+    var auditGeneration = 0
+    var auditStart: Double = 0
+    var auditPoses: [NorthAudit.Pose] = []
+    var auditMags: [NorthAudit.Mag] = []
+    var auditMotions: [NorthAudit.Motion] = []
+    var auditArchive: [String] = []
+    var auditStatus = "Аудит: не запускался"
     let radar = AnchorRadar()
     let locator = UILabel()
     let screenCross = UILabel()
@@ -119,7 +128,9 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build raw-north-v3")
+        logEvent("build north-audit-v4")
+        auditHealthy = NorthAudit.selfTest()
+        logEvent("North audit self-test passed=\(auditHealthy)")
         rawFitHealthy = RawNorthFit.selfTest()
         logEvent("RAW fit self-test passed=\(rawFitHealthy)")
         wmmHealthy = WorldMagneticModel.selfTest()
@@ -238,6 +249,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         rawButton = rawControl
         controls.insertArrangedSubview(rawControl,at:1)
         controls.insertArrangedSubview(button("Применить RAW + WMM", #selector(useRawNorth)),at:2)
+        controls.insertArrangedSubview(button("Аудит осей и датчиков (18 с)", #selector(startNorthAudit)),at:3)
         controls.addArrangedSubview(button("Север: зафиксировать CM + WMM", #selector(lockNorthCandidates)))
         let sources = UIStackView(arrangedSubviews:[button("Применить CM",#selector(useCMNorth)),button("Применить WMM",#selector(useFieldNorth))])
         sources.distribution = .fillEqually
@@ -324,6 +336,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         diagnostic = ""
         geoYaw = 0
         geoOffset = SIMD3<Float>(repeating:0)
+        cancelNorthAudit("AR reset")
         cancelRawCalibration("AR reset")
         rawResult = nil
         rawNorthYaw = nil
@@ -655,6 +668,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         checkAROrientation(frame)
         collectNorthCandidates(frame)
         collectRawCalibration(frame)
+        collectAuditPose(frame)
         frameCount += 1
         if lastFrame == 0 { lastFrame = frame.timestamp }
         let dt = frame.timestamp-lastFrame
@@ -767,7 +781,9 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         lastMotionError = nil
         motion.startDeviceMotionUpdates(using:.xTrueNorthZVertical, to:.main) { [weak self] data,error in
             guard let self = self else { return }
+            if let data = data { self.collectAuditMotion(data) }
             if let error = error {
+                self.cancelNorthAudit("CM error")
                 let e = error as NSError
                 let key = "\(e.domain):\(e.code)"
                 self.motionNeedsMovement = true
@@ -829,6 +845,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         refresh()
     }
     @objc func restartSensors() {
+        cancelNorthAudit("CM restart")
         guard !sensorRestarting else { return }
         sensorRestarting = true
         logSnapshot()
@@ -880,6 +897,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     @objc func toggleRawCalibration() {
         if rawCollecting { finishRawCalibration(); return }
+        guard !auditActive else { notice = "Дождитесь окончания аудита"; refresh(); return }
         guard rawFitHealthy, localGravityMode, validARFrame() != nil, motion.isMagnetometerActive,
               magneticModel() != nil else {
             notice = "RAW: нужны Gravity, нормальный AR, магнитометр и координаты для WMM"; refresh(); return
@@ -957,6 +975,81 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         refresh()
     }
     @objc func useRawNorth() { applyNorthCandidate(rawNorthYaw,source:"RAW+WMM") }
+    @objc func startNorthAudit() {
+        guard !auditActive,!rawCollecting,auditHealthy,localGravityMode,validARFrame() != nil,
+              rawNorthYaw != nil,rawResult != nil,magneticModel() != nil else {
+            notice = "Аудит: сначала успешная RAW-калибровка в Gravity"; refresh(); return
+        }
+        auditGeneration += 1
+        let generation=auditGeneration
+        auditActive=true
+        auditStart=ProcessInfo.processInfo.systemUptime
+        auditPoses.removeAll()
+        auditMags.removeAll()
+        auditMotions.removeAll()
+        auditArchive.removeAll()
+        auditStatus="Аудит: 18 с — держите 5 с, затем плавно поворачивайте"
+        setSettingsVisible(false)
+        logEvent("AUDIT capture start")
+        refresh()
+        DispatchQueue.main.asyncAfter(deadline:.now()+18) { [weak self] in
+            guard let self=self,self.auditActive,self.auditGeneration==generation else{return}
+            self.finishNorthAudit()
+        }
+    }
+    func cancelNorthAudit(_ reason:String) {
+        guard auditActive else{return}
+        auditActive=false
+        auditGeneration += 1
+        auditStatus="Аудит: прерван"
+        logEvent("AUDIT cancelled \(reason)")
+    }
+    func collectAuditPose(_ frame: ARFrame) {
+        guard auditActive else{return}
+        let elapsed=ProcessInfo.processInfo.systemUptime-auditStart
+        let phase=elapsed<5 ? "держите неподвижно" : (elapsed<13 ? "плавно поворачивайте и наклоняйте" : "снова наведите и держите")
+        auditStatus="Аудит: \(max(0,Int(ceil(18-elapsed)))) с — \(phase)"
+        if case .normal=frame.camera.trackingState,
+           frame.timestamp>(auditPoses.last?.t ?? 0),auditPoses.count<1500 {
+            let t=frame.camera.transform
+            let r=simd_double3x3(columns:(
+                SIMD3<Double>(Double(t.columns.0.x),Double(t.columns.0.y),Double(t.columns.0.z)),
+                SIMD3<Double>(Double(t.columns.1.x),Double(t.columns.1.y),Double(t.columns.1.z)),
+                SIMD3<Double>(Double(t.columns.2.x),Double(t.columns.2.y),Double(t.columns.2.z))))
+            auditPoses.append(.init(t:frame.timestamp,r:r))
+        }
+        if let m=motion.magnetometerData,m.timestamp>(auditMags.last?.t ?? 0),auditMags.count<1500 {
+            auditMags.append(.init(t:m.timestamp,v:SIMD3<Double>(m.magneticField.x,m.magneticField.y,m.magneticField.z)))
+        }
+    }
+    func collectAuditMotion(_ m: CMDeviceMotion) {
+        guard auditActive,m.timestamp>(auditMotions.last?.t ?? 0),auditMotions.count<1000 else{return}
+        let r=m.attitude.rotationMatrix
+        let matrix=simd_double3x3(columns:(SIMD3<Double>(r.m11,r.m21,r.m31),SIMD3<Double>(r.m12,r.m22,r.m32),SIMD3<Double>(r.m13,r.m23,r.m33)))
+        let g=m.gravity,b=m.magneticField.field,w=m.rotationRate
+        auditMotions.append(.init(t:m.timestamp,r:matrix,g:SIMD3<Double>(g.x,g.y,g.z),b:SIMD3<Double>(b.x,b.y,b.z),rate:SIMD3<Double>(w.x,w.y,w.z),accuracy:Int(m.magneticField.accuracy.rawValue)))
+    }
+    func finishNorthAudit() {
+        guard auditActive else{return}
+        auditActive=false
+        guard let result=rawResult,let yaw=rawNorthYaw,let model=magneticModel() else{
+            auditStatus="Аудит: потеряна RAW-калибровка";refresh();return
+        }
+        let p=auditPoses,b=auditMags,m=auditMotions,generation=auditGeneration
+        auditStatus="Аудит: обработка измерений";refresh()
+        DispatchQueue.global(qos:.userInitiated).async { [weak self] in
+            let report=NorthAudit.run(poses:p,mags:b,motions:m,bias:result.bias,declination:model.declination,yaw:yaw)
+            let archive=report+p.map{"AUDIT_AR t=\($0.t) r=\($0.r)"}+b.map{"AUDIT_RAW t=\($0.t) b=\($0.v)"}+m.map{"AUDIT_CM t=\($0.t) r=\($0.r) g=\($0.g) b=\($0.b) rate=\($0.rate) acc=\($0.accuracy)"}
+            DispatchQueue.main.async {
+                guard let self=self,self.auditGeneration==generation else{return}
+                self.auditArchive=archive
+                let done=report.last?.hasPrefix("AUDIT_SUMMARY") == true
+                self.auditStatus=done ? "Аудит готов — экспортируйте лог" : "Аудит отклонён — повторите с наклонами"
+                self.logEvent("AUDIT finished success=\(done) AR=\(p.count) RAW=\(b.count) CM=\(m.count)")
+                self.refresh()
+            }
+        }
+    }
     func magneticModel() -> WorldMagneticModel.Field? {
         guard wmmHealthy, let coordinate = surveyedCamera?.0 ?? fix?.coordinate else { return nil }
         let year = WorldMagneticModel.decimalYear(Date())
@@ -1351,6 +1444,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         refresh()
     }
     func sessionWasInterrupted(_ session: ARSession) {
+        cancelNorthAudit("AR interrupted")
         cancelRawCalibration("AR interrupted")
         rawNorthYaw=nil
         arInterrupted = true
@@ -1368,6 +1462,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         reset()
     }
     func session(_ session: ARSession, didFailWithError error: Error) {
+        cancelNorthAudit("AR failure")
         cancelRawCalibration("AR failure")
         rawNorthYaw=nil
         arStartGeneration += 1
@@ -1400,7 +1495,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         logSnapshot()
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-\(Int(Date().timeIntervalSince1970)).txt")
         do {
-            try (logLines+["--- RAW calibration samples ---"]+rawArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
+            try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
             share.popoverPresentationController?.sourceView = view
             present(share,animated:true)
@@ -1511,7 +1606,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         applyGeo()
     }
     func refresh() {
-        status.text = String(format:"Камера %.0f FPS | объектов %d\nАзимут %+.1f° | GPS-сдвиг %.1f м | замеров %d\n",fps,markers.count,Double(geoYaw)*180/Double.pi,Double(hypot(geoOffset.x,geoOffset.z)),samples.count)+"AR: "+tracking+" | "+String(format:"%.0f м",markerDistance)+"\nGPS: "+(fix.map { String(format:"%.6f %.6f ±%.1fm",$0.coordinate.latitude,$0.coordinate.longitude,$0.horizontalAccuracy) } ?? "ожидание")+"\nКомпас: "+(heading.map { String(format:"%.1f° ±%.1f°",$0.trueHeading >= 0 ? $0.trueHeading : $0.magneticHeading,$0.headingAccuracy) } ?? "—")+" "+notice+"\n"+northStatus+"\n"+orientationStatus+"\n"+rawFitStatus+(diagnostic.isEmpty ? "" : "\n"+diagnostic)
+        status.text = String(format:"Камера %.0f FPS | объектов %d\nАзимут %+.1f° | GPS-сдвиг %.1f м | замеров %d\n",fps,markers.count,Double(geoYaw)*180/Double.pi,Double(hypot(geoOffset.x,geoOffset.z)),samples.count)+"AR: "+tracking+" | "+String(format:"%.0f м",markerDistance)+"\nGPS: "+(fix.map { String(format:"%.6f %.6f ±%.1fm",$0.coordinate.latitude,$0.coordinate.longitude,$0.horizontalAccuracy) } ?? "ожидание")+"\nКомпас: "+(heading.map { String(format:"%.1f° ±%.1f°",$0.trueHeading >= 0 ? $0.trueHeading : $0.magneticHeading,$0.headingAccuracy) } ?? "—")+" "+notice+"\n"+northStatus+"\n"+orientationStatus+"\n"+rawFitStatus+"\n"+auditStatus+(diagnostic.isEmpty ? "" : "\n"+diagnostic)
     }
 }
 
