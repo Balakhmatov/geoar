@@ -73,18 +73,31 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var gyroLastTime: TimeInterval?
     var gyroBaseTime: TimeInterval?
     var gyroLastRate = SIMD3<Double>(repeating: 0)
+    var arStartGeneration = 0
+    var arStartPending = false
+    var arInterrupted = false
+    var arRunAt: TimeInterval = .infinity
+    var arStartRequested = Date.distantPast
+    var arReadyStreak = 0
+    var arChecked = false
+    var orientationStatus = "Ориентация: ожидание"
+    var lastMotionError: String?
+    var motionNeedsMovement = false
     override func viewDidLoad() {
         super.viewDidLoad()
         scene.frame = view.bounds
         scene.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(scene)
         scene.session.delegate = self
+        scene.session.delegateQueue = .main
+        logEvent("build north-lifecycle-v1")
         scene.preferredFramesPerSecond = 60
         scene.automaticallyUpdatesLighting = true
         location.delegate = self
         location.desiredAccuracy = kCLLocationAccuracyBest
         location.headingFilter = kCLHeadingFilterNone
         location.headingOrientation = .portrait
+        motion.showsDeviceMovementDisplay = true
         location.requestWhenInUseAuthorization()
         location.startUpdatingLocation()
         if CLLocationManager.headingAvailable() { location.startUpdatingHeading() }
@@ -231,10 +244,79 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         geoYaw = 0
         geoOffset = SIMD3<Float>(repeating:0)
         guard ARWorldTrackingConfiguration.isSupported else { status.text = "ARKit unsupported"; return }
-        let config = ARWorldTrackingConfiguration()
-        config.worldAlignment = .gravityAndHeading
-        scene.session.run(config, options: [.resetTracking,.removeExistingAnchors])
-        logEvent("AR session start \(northStatus)")
+        arStartGeneration += 1
+        arStartPending = true
+        arInterrupted = false
+        arRunAt = .infinity
+        arChecked = false
+        arStartRequested = Date()
+        arReadyStreak = 0
+        tracking = "Ожидание свежих датчиков"
+        orientationStatus = "Ориентация: проверка запуска"
+        scene.session.pause()
+        startMotionIfAvailable()
+        logEvent("AR startup gate begin generation=\(arStartGeneration)")
+        refresh()
+        pollARStartup(arStartGeneration)
+    }
+    func pollARStartup(_ generation: Int) {
+        guard arStartPending, generation == arStartGeneration else { return }
+        if UIApplication.shared.applicationState != .active {
+            arStartRequested = Date()
+            arReadyStreak = 0
+        } else {
+            startMotionIfAvailable()
+            let elapsed = Date().timeIntervalSince(arStartRequested)
+            let hReady = heading.map {
+                $0.timestamp >= arStartRequested && abs($0.timestamp.timeIntervalSinceNow) <= 2 &&
+                $0.trueHeading >= 0 && $0.headingAccuracy >= 0
+            } ?? false
+            let mReady = motion.deviceMotion.map {
+                abs(ProcessInfo.processInfo.systemUptime-$0.timestamp) <= 0.3
+            } ?? false
+            arReadyStreak = hReady && mReady && !motionNeedsMovement && !sensorRestarting ? arReadyStreak+1 : 0
+            if (elapsed >= 1 && arReadyStreak >= 3) || elapsed >= 8 {
+                let ready = arReadyStreak >= 3
+                arStartPending = false
+                arRunAt = ProcessInfo.processInfo.systemUptime
+                lastFrame = 0
+                frameCount = 0
+                lastOverlay = 0
+                lastLog = 0
+                tracking = "Инициализация"
+                orientationStatus = ready ? "Ориентация: свежие данные; точность не подтверждена" : "Ориентация: запуск без подтверждения датчиков"
+                let config = ARWorldTrackingConfiguration()
+                config.worldAlignment = .gravityAndHeading
+                logEvent("AR startup gate result ready=\(ready) CL=\(hReady) CM=\(mReady) movement=\(motionNeedsMovement) elapsed=\(elapsed)")
+                scene.session.run(config, options: [.resetTracking,.removeExistingAnchors])
+                logEvent("AR session start \(northStatus)")
+                refresh()
+                return
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now()+0.25) { [weak self] in self?.pollARStartup(generation) }
+    }
+    func validARFrame() -> ARFrame? {
+        guard !arStartPending, !arInterrupted,
+              let frame = scene.session.currentFrame,
+              frame.timestamp >= arRunAt,
+              case .normal = frame.camera.trackingState else { return nil }
+        return frame
+    }
+    func checkAROrientation(_ frame: ARFrame) {
+        guard !arChecked, !arStartPending, !arInterrupted,
+              frame.timestamp >= arRunAt, case .normal = frame.camera.trackingState,
+              let m = motion.deviceMotion, abs(m.timestamp-frame.timestamp) <= 0.1 else { return }
+        let r = m.attitude.rotationMatrix
+        let g = SIMD3<Double>(m.gravity.x,m.gravity.y,m.gravity.z)
+        guard simd_length(g+SIMD3<Double>(r.m13,r.m23,r.m33)) < 0.12 else { return }
+        let t = frame.camera.transform
+        guard let a = horizontalBearing(north:Double(t.columns.2.z),east:Double(-t.columns.2.x)),
+              let b = horizontalBearing(north:-r.m31,east:r.m32) else { return }
+        let delta = abs(signedDegrees(a-b))
+        arChecked = true
+        orientationStatus = String(format:delta > 10 ? "Ориентация: AR/CM расходятся %.1f°" : "Ориентация: AR/CM согласованы %.1f° (не эталон)",delta)
+        logEvent("AR startup alignment check AR=\(a) CM=\(b) delta=\(delta) noCorrection=true")
         refresh()
     }
     @objc func startNorthCheck() {
@@ -292,9 +374,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         restartTracking()
     }
     func locationManagerShouldDisplayHeadingCalibration(_ manager: CLLocationManager) -> Bool {
-        let allowed = northPending || calibrationAllowed
-        logEvent("iOS heading calibration requested allowed=\(allowed)")
-        return allowed
+        logEvent("iOS heading calibration requested allowed=true")
+        return true
     }
     func material(_ color: UIColor, glow: Bool = false) -> SCNMaterial {
         let m = SCNMaterial()
@@ -474,6 +555,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         refresh()
     }
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
+        guard !arStartPending, !arInterrupted, frame.timestamp >= arRunAt else { return }
+        checkAROrientation(frame)
         frameCount += 1
         if lastFrame == 0 { lastFrame = frame.timestamp }
         let dt = frame.timestamp-lastFrame
@@ -489,7 +572,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
     }
     @objc func manual() {
-        guard let t = scene.session.currentFrame?.camera.transform else { return }
+        guard let t = validARFrame()?.camera.transform else { notice = "Дождитесь нового AR-трекинга"; refresh(); return }
         markerDistance = Float([10,30,50,100,200,300][max(0,distance.selectedSegmentIndex)])
         let p = t.columns.3 - markerDistance * t.columns.2
         place(SIMD3<Float>(p.x,p.y,p.z))
@@ -498,7 +581,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     @objc func geo() {
         guard let origin = frozenOrigin ?? geoOrigin(),
               let a = number(lat), let b = number(lon), abs(a) <= 90, abs(b) <= 180,
-              let t = scene.session.currentFrame?.camera.transform else { notice = "Нет свежего GPS или координаты неверны"; logEvent("geo rejected"); refresh(); return }
+              let t = validARFrame()?.camera.transform else { notice = "Нет свежего GPS, нового AR-трекинга или координаты неверны"; logEvent("geo rejected"); refresh(); return }
         let east = (b-origin.1)*111320*cos(origin.0 * .pi/180)
         let north = (a-origin.0)*111132
         let targetWorld = rotateGeo(SIMD3<Float>(Float(east),0,Float(-north)))+geoOffset
@@ -530,7 +613,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             self.lat.text = String(end.latitude)
             self.lon.text = String(end.longitude)
             self.rangeField.text = String(format:"%.2f",range)
-            if useOrigin, let frame = self.scene.session.currentFrame, case .normal = frame.camera.trackingState {
+            if useOrigin, let frame = self.validARFrame() {
                 let t = frame.camera.transform.columns.3
                 let p = SIMD3<Float>(t.x,t.y,t.z)
                 self.surveyedCamera = (start,p)
@@ -579,7 +662,29 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         guard !sensorRestarting, !motion.isDeviceMotionActive, motion.isDeviceMotionAvailable,
               CMMotionManager.availableAttitudeReferenceFrames().contains(.xTrueNorthZVertical) else { return }
         motion.deviceMotionUpdateInterval = 1.0/30.0
-        motion.startDeviceMotionUpdates(using:.xTrueNorthZVertical)
+        motionNeedsMovement = false
+        lastMotionError = nil
+        motion.startDeviceMotionUpdates(using:.xTrueNorthZVertical, to:.main) { [weak self] data,error in
+            guard let self = self else { return }
+            if let error = error {
+                let e = error as NSError
+                let key = "\(e.domain):\(e.code)"
+                self.motionNeedsMovement = true
+                if self.lastMotionError != key {
+                    self.lastMotionError = key
+                    self.logEvent("CM error \(key) \(e.localizedDescription)")
+                    self.notice = "CoreMotion: \(e.localizedDescription)"
+                    self.refresh()
+                }
+            } else if data != nil, self.motionNeedsMovement {
+                self.motionNeedsMovement = false
+                self.lastMotionError = nil
+                self.logEvent("CM valid sample after error")
+                self.notice = "CoreMotion: данные восстановлены"
+                self.refresh()
+            }
+        }
+        logEvent("CM true north start movementDisplay=true")
     }
     // Initial orientation comes from CM; later rotations use raw gyro only.
     func collectGyro(_ data: CMGyroData) {
@@ -765,7 +870,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     @objc func compareSensors() {
         startMotionIfAvailable()
-        guard let frame = scene.session.currentFrame, case .normal = frame.camera.trackingState else {
+        guard let frame = validARFrame() else {
             diagnostic = "Датчики: дождитесь нормального AR-трекинга"; refresh(); return
         }
         let report = sensorReport(frame)
@@ -782,7 +887,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     @objc func calibrateBearing() { measureBearing(apply: true) }
     func measureBearing(apply: Bool) {
         guard let (start,p) = surveyedCamera, let target = surveyedTarget,
-              let frame = scene.session.currentFrame, case .normal = frame.camera.trackingState,
+              let frame = validARFrame(),
               let a = number(lat), let b = number(lon),
               abs(a-target.latitude) < 0.0000001, abs(b-target.longitude) < 0.0000001 else {
             diagnostic = "Нужны обе точки карты, ручная позиция камеры и нормальный AR"
@@ -939,7 +1044,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     @objc func down() { nudge(SIMD3<Float>(0,-1,0)) }
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         fix = locations.last
-        if let f = fix, let frame = scene.session.currentFrame, case .normal = frame.camera.trackingState,
+        if let f = fix, let frame = validARFrame(),
            abs(f.timestamp.timeIntervalSinceNow) < 3, f.horizontalAccuracy > 0 {
             let t = frame.camera.transform.columns.3
             samples.append((f,SIMD3<Float>(t.x,t.y,t.z)))
@@ -949,14 +1054,43 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         refresh()
     }
     func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
-        DispatchQueue.main.async { self.tracking = String(describing: camera.trackingState); self.refresh() }
+        guard !arStartPending, !arInterrupted else { return }
+        tracking = String(describing: camera.trackingState)
+        logEvent("AR tracking state \(tracking)")
+        refresh()
+    }
+    func sessionWasInterrupted(_ session: ARSession) {
+        arInterrupted = true
+        arChecked = false
+        tracking = "Прервано"
+        orientationStatus = "Ориентация: недействительна после прерывания"
+        logEvent("AR interrupted")
+        refresh()
+    }
+    func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool { false }
+    func sessionInterruptionEnded(_ session: ARSession) {
+        logEvent("AR interruption ended; discard previous coordinate frame")
+        arInterrupted = false
+        if arStartPending { return }
+        reset()
+    }
+    func session(_ session: ARSession, didFailWithError error: Error) {
+        arStartGeneration += 1
+        arStartPending = false
+        arInterrupted = true
+        arRunAt = .infinity
+        tracking = "Ошибка AR"
+        orientationStatus = "Ориентация: недействительна"
+        notice = error.localizedDescription
+        logEvent("AR failure \(error)")
+        refresh()
     }
     func logEvent(_ text: String) {
         logLines.append("\(Date().timeIntervalSince1970) \(text)")
         if logLines.count > 2400 { logLines.removeFirst(logLines.count-2400) }
     }
     func logSnapshot() {
-        guard let frame = scene.session.currentFrame, frame.timestamp-lastLog >= 0.9 else { return }
+        guard !arStartPending, !arInterrupted, let frame = scene.session.currentFrame, frame.timestamp >= arRunAt, frame.timestamp-lastLog >= 0.9 else { return }
         lastLog = frame.timestamp
         let t = frame.camera.transform
         let camera = t.columns.3
@@ -1082,7 +1216,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         applyGeo()
     }
     func refresh() {
-        status.text = String(format:"Камера %.0f FPS | объектов %d\nАзимут %+.1f° | GPS-сдвиг %.1f м | замеров %d\n",fps,markers.count,Double(geoYaw)*180/Double.pi,Double(hypot(geoOffset.x,geoOffset.z)),samples.count)+"AR: "+tracking+" | "+String(format:"%.0f м",markerDistance)+"\nGPS: "+(fix.map { String(format:"%.6f %.6f ±%.1fm",$0.coordinate.latitude,$0.coordinate.longitude,$0.horizontalAccuracy) } ?? "ожидание")+"\nКомпас: "+(heading.map { String(format:"%.1f° ±%.1f°",$0.trueHeading >= 0 ? $0.trueHeading : $0.magneticHeading,$0.headingAccuracy) } ?? "—")+" "+notice+"\n"+northStatus+(diagnostic.isEmpty ? "" : "\n"+diagnostic)
+        status.text = String(format:"Камера %.0f FPS | объектов %d\nАзимут %+.1f° | GPS-сдвиг %.1f м | замеров %d\n",fps,markers.count,Double(geoYaw)*180/Double.pi,Double(hypot(geoOffset.x,geoOffset.z)),samples.count)+"AR: "+tracking+" | "+String(format:"%.0f м",markerDistance)+"\nGPS: "+(fix.map { String(format:"%.6f %.6f ±%.1fm",$0.coordinate.latitude,$0.coordinate.longitude,$0.horizontalAccuracy) } ?? "ожидание")+"\nКомпас: "+(heading.map { String(format:"%.1f° ±%.1f°",$0.trueHeading >= 0 ? $0.trueHeading : $0.magneticHeading,$0.headingAccuracy) } ?? "—")+" "+notice+"\n"+northStatus+"\n"+orientationStatus+(diagnostic.isEmpty ? "" : "\n"+diagnostic)
     }
 }
 
