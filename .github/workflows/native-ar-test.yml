@@ -6,14 +6,14 @@ on:
   workflow_dispatch:
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen
       - run: |
           cd native-ar
           xcodegen generate
-          xcodebuild -project PullUpAR.xcodeproj -scheme PullUpAR -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          xcodebuild -project PullUpAR.xcodeproj -scheme PullUpAR -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/PullUpAR.app Payload/
           zip -qr PullUpAR.ipa Payload
