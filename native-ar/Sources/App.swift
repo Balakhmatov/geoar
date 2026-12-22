@@ -43,7 +43,23 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var photoMode: Bool { northMode.selectedSegmentIndex == 3 }
     var fieldTest: Bool { northMode.selectedSegmentIndex >= 4 }
     var hybridTest: Bool { northMode.selectedSegmentIndex == 5 }
-    var fusionTest: Bool { northMode.selectedSegmentIndex == 6 }
+    var fusionTest: Bool { northMode.selectedSegmentIndex == 6 || stableTest }
+    var stableTest: Bool { northMode.selectedSegmentIndex == 7 }
+    // Continuous Fusion coordinate frame. A raw ARKit position discontinuity
+    // translates the display frame, not the geographic fit or the virtual city.
+    var stableShift = SIMD3<Double>(repeating:0)
+    var stableRawPrevious: SIMD3<Double>?
+    var stableRawTime: TimeInterval = 0
+    var stableRotationPrevious: simd_quatf?
+    var stableResumeAt: TimeInterval = 0
+    var stableMinFixTime: TimeInterval = 0
+    var stablePaused = false
+    var stableStationary = false
+    var stableTurnRate: Double = 0
+    var stableJumpCount = 0
+    var stablePauseCount = 0
+    var stableLastJumpLog: TimeInterval = 0
+    var stablePauseReason = ""
     struct FusionPair {
         let time: TimeInterval
         let geo: SIMD2<Double>
@@ -251,7 +267,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var orientationStatus = "Ориентация: ожидание"
     var lastMotionError: String?
     var motionNeedsMovement = false
-    let northMode = UISegmentedControl(items:["Север","Gravity","Game","Фото","Гео","Микс","Fusion"])
+    let northMode = UISegmentedControl(items:["Север","Gravity","Game","Фото","Гео","Микс","Fusion","Stable"])
     var gameWorldMode: Bool { northMode.selectedSegmentIndex == 2 }
     var gameWorldLocked = false
     var gameWorldReference = "не задана"
@@ -279,7 +295,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         scene.session.delegate = self
         scene.session.delegateQueue = .main
         restorePhotoPack()
-        logEvent("build geo-fusion-v1")
+        logEvent("build geo-fusion-stable-v2")
         auditHealthy = NorthAudit.selfTest()
         logEvent("North audit self-test passed=\(auditHealthy)")
         rawFitHealthy = RawNorthFit.selfTest()
@@ -557,7 +573,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             if CLLocationManager.headingAvailable() { location.startUpdatingHeading() }
             startMotionIfAvailable()
         }
-        logEvent("north mode selected \(fusionTest ? "geoFusion" : (hybridTest ? "hybrid" : (fieldTest ? "geoBaseline" : (photoMode ? "photoSign" : (gameWorldMode ? "gameWorld" : (localGravityMode ? "gravity" : "gravityAndHeading"))))))")
+        logEvent("north mode selected \(stableTest ? "fusionStable" : fusionTest ? "geoFusion" : (hybridTest ? "hybrid" : (fieldTest ? "geoBaseline" : (photoMode ? "photoSign" : (gameWorldMode ? "gameWorld" : (localGravityMode ? "gravity" : "gravityAndHeading"))))))")
         if photoMode {
             photoReferences.removeAll()
             photoOffsets.removeAll()
@@ -1927,7 +1943,12 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         let arHeading = wrapDegrees(atan2(Double(-t.columns.2.x),Double(t.columns.2.z))*180/Double.pi)
         let nodes = markers.enumerated().map { i,n in "\(i+1):\(n.simdPosition)" }.joined(separator:";")
         if fusionTest {
-            let estimated = fusionOrigin == nil ? "none" : String(describing:fusionRotate(SIMD2<Double>(Double(camera.x),Double(camera.z))-fusionOffset,-fusionYaw))
+            let raw = SIMD3<Double>(Double(camera.x),Double(camera.y),Double(camera.z))
+            let corrected = stableTest ? raw-stableShift : raw
+            let estimated = fusionOrigin == nil ? "none" : String(describing:fusionRotate(SIMD2<Double>(corrected.x,corrected.z)-fusionOffset,-fusionYaw))
+            if stableTest {
+                logEvent("STABLE frame raw=\(raw) continuous=\(corrected) shift=\(stableShift) turnDegS=\(stableTurnRate) paused=\(stablePaused) stationary=\(stableStationary) jumps=\(stableJumpCount) pauses=\(stablePauseCount) cutoff=\(stableMinFixTime)")
+            }
             logEvent("FUSION frame tracking=\(frame.camera.trackingState) gps=\(gps) compass=\(compass) ARheading=\(arHeading) camera=\(camera) geoCamera=\(estimated) yawDeg=\(fusionYaw*180/Double.pi) yawGoalDeg=\(fusionYawGoal*180/Double.pi) offset=\(fusionOffset) offsetGoal=\(fusionOffsetGoal) innovation=\(fusionResidual) pairs=\(fusionPairs.count) fitScale=\(String(describing:fusionScaleDiagnostic)) fitRMS=\(String(describing:fusionFitRMS)) fitSpan=\(fusionFitSpan) state=\(fusionState) nodes=\(nodes)")
             return
         }
@@ -2488,6 +2509,10 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         fusionScaleDiagnostic = nil; fusionFitRMS = nil; fusionFitSpan = 0; fusionYawFitTime = 0
         fusionResidual = 0; fusionAccepted = 0; fusionState = "Ожидание GPS"
         fusionWasLimited = false; fusionLastPose = nil; fusionLastPoseTime = 0
+        stableShift = .zero; stableRawPrevious = nil; stableRawTime = 0
+        stableRotationPrevious = nil; stableResumeAt = 0; stableMinFixTime = 0
+        stablePaused = false; stableStationary = false; stableTurnRate = 0
+        stableJumpCount = 0; stablePauseCount = 0; stableLastJumpLog = 0; stablePauseReason = ""
     }
     func fusionRotate(_ p: SIMD2<Double>,_ angle:Double) -> SIMD2<Double> {
         let c = cos(angle), s = sin(angle)
@@ -2528,6 +2553,12 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             return
         }
         let fixTime = ProcessInfo.processInfo.systemUptime-age
+        if stableTest && fixTime < stableMinFixTime {
+            // Consume stale fixes exactly once. Never pair a pre-pause GPS fix
+            // with a camera pose from after a tracking discontinuity.
+            fusionLastFix = f.timestamp
+            return
+        }
         guard let (p,lag) = fusionPose(at:fixTime) else { return }
         fusionLastFix = f.timestamp
         if fusionOrigin == nil {
@@ -2604,7 +2635,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     func fusionTranslationTarget(_ frame:ARFrame) {
         // Recent matched observations, not the live GPS coordinate vs. a newer AR pose.
-        let a = fusionPairs.filter { frame.timestamp-$0.time <= 9 && $0.accuracy <= 25 }
+        let a = fusionPairs.filter { frame.timestamp-$0.time <= 9 && $0.accuracy <= 25 && (!stableTest || $0.time >= stableMinFixTime) }
         guard a.count >= 3,let last = a.last,frame.timestamp-last.time <= 4 else {
             fusionOffsetGoal = fusionOffset
             fusionState = "ARKit · ожидание стабильного GPS"
@@ -2628,10 +2659,176 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         // GPS jitter near a stationary user should not make signs oscillate.
         let movement = fusionLength(last.ar-b[0].ar)
         let deadband = max(movement < 1.5 ? 3.0 : 1.3, min(5,best*0.25))
+        if stableTest && stableStationary {
+            // Only sustained, large location refinements may move the scene
+            // while standing. Suppress small jitter and slow oscillations.
+            let spread = fusionMedian(offsets.map{fusionLength($0-median)})
+            let substantial = error > max(7,best*0.8) && used >= 5 &&
+                last.time-b[0].time >= 4 && spread <= max(2.5,best*0.35)
+            fusionOffsetGoal = substantial ? candidate : fusionOffset
+            fusionState = substantial ? String(format:"Стоим · уточнение %.1f м",error) : "Стоим · фиксация сцены"
+            return
+        }
         fusionOffsetGoal = error > deadband ? candidate : fusionOffset
         fusionState = String(format:"GPS ±%.0f м · сдвиг %.1f м",best,error)
     }
+    func stablePause(_ frame:ARFrame,reason:String) {
+        stableResumeAt = max(stableResumeAt,frame.timestamp+1.25)
+        stableMinFixTime = frame.timestamp
+        stablePauseReason = reason
+        if !stablePaused {
+            stablePaused = true
+            stablePauseCount += 1
+            fusionPoses.removeAll();fusionVotes.removeAll()
+            logEvent("STABLE pause reason=\(reason) turnDegS=\(stableTurnRate) count=\(stablePauseCount)")
+        }
+        fusionOffsetGoal = fusionOffset
+        fusionYawGoal = fusionYaw
+        fusionYawFitTime = 0
+        fusionState = reason+" · фиксация"
+    }
+    func stablePrepare(_ frame:ARFrame,raw:SIMD3<Double>) -> SIMD3<Double> {
+        let t = frame.camera.transform
+        let rotation = simd_quatf(simd_float3x3(columns:(
+            SIMD3<Float>(t.columns.0.x,t.columns.0.y,t.columns.0.z),
+            SIMD3<Float>(t.columns.1.x,t.columns.1.y,t.columns.1.z),
+            SIMD3<Float>(t.columns.2.x,t.columns.2.y,t.columns.2.z))))
+        let elapsed = frame.timestamp-stableRawTime
+        var arRate = 0.0
+        if let prior = stableRotationPrevious,elapsed > 0.005,elapsed <= 0.5 {
+            let cosine = min(1.0,Double(abs(simd_dot(rotation.vector,prior.vector))))
+            arRate = 2*acos(cosine)/elapsed
+        }
+        var gyroRate = 0.0
+        if let m = motion.deviceMotion,abs(m.timestamp-frame.timestamp)<0.25 {
+            let w = m.rotationRate
+            gyroRate = sqrt(w.x*w.x+w.y*w.y+w.z*w.z)
+        }
+        if let g = motion.gyroData,abs(g.timestamp-frame.timestamp)<0.25 {
+            let w = g.rotationRate
+            gyroRate = max(gyroRate,sqrt(w.x*w.x+w.y*w.y+w.z*w.z))
+        }
+        stableTurnRate = max(arRate,gyroRate)*180/Double.pi
+        let turning = stableTurnRate > 110
+        var normal = false
+        if case .normal = frame.camera.trackingState { normal = true }
+        if let previous = stableRawPrevious,elapsed > 0,elapsed <= 2 {
+            let delta = raw-previous
+            let horizontal = hypot(delta.x,delta.z)
+            let vertical = abs(delta.y)
+            // Walking/running and arm motion must remain possible. Detect only
+            // physically implausible steps; longer gaps are left for GPS recovery.
+            let hLimit = max(turning ? 0.85 : 1.0,5.5*elapsed+0.25)
+            let vLimit = max(0.65,3.0*elapsed+0.2)
+            if horizontal>hLimit || vertical>vLimit {
+                stableShift += delta
+                stableJumpCount += 1
+                fusionPairs.removeAll();fusionPoses.removeAll();fusionVotes.removeAll()
+                fusionFitSpan = 0;fusionFitRMS = nil;fusionScaleDiagnostic = nil
+                stablePause(frame,reason:"Скачок ARKit")
+                // Preserve fusionLastFix: a fix timestamp can never be reused.
+                logEvent("STABLE jump n=\(stableJumpCount) rawDelta=\(delta) dt=\(elapsed) hLimit=\(hLimit) vLimit=\(vLimit) turnDegS=\(stableTurnRate) shift=\(stableShift) raw=\(raw) tracking=\(frame.camera.trackingState)")
+                stableLastJumpLog = frame.timestamp
+            }
+        } else if stableRawPrevious != nil,elapsed > 2 {
+            fusionPairs.removeAll();fusionPoses.removeAll();fusionVotes.removeAll()
+            stablePause(frame,reason:"Перерыв трекинга")
+            logEvent("STABLE frame gap=\(elapsed); GPS recovery without assuming zero physical movement")
+        }
+        stableRawPrevious = raw;stableRawTime = frame.timestamp;stableRotationPrevious = rotation
+        if !normal { stablePause(frame,reason:"ARKit ограничен") }
+        else if turning { stablePause(frame,reason:"Резкий поворот") }
+        else if stablePaused && frame.timestamp >= stableResumeAt {
+            stablePaused = false
+            fusionPoses.removeAll()
+            fusionLastFrame = 0
+            fusionLastTarget = 0
+            fusionState = "GPS · восстановление"
+            logEvent("STABLE resume shift=\(stableShift) jumps=\(stableJumpCount)")
+        }
+        return raw-stableShift
+    }
+    func renderStableFusion(_ frame:ARFrame,camera:SIMD3<Double>) {
+        guard fusionOrigin != nil else { return }
+        // Position both signs in one SceneKit transaction. Rotation of the
+        // actual AR camera stays untouched. Render even while GPS is paused.
+        SCNTransaction.begin()
+        SCNTransaction.disableActions = true
+        for place in fieldPlaces {
+            let horizontal = fusionRotate(fusionGeo(CLLocationCoordinate2D(latitude:place.lat,longitude:place.lon)),fusionYaw)+fusionOffset
+            let h = Float(max(3.0,min(12.0,place.height ?? 4.5)))-1.5
+            if fieldNodes[place._id] == nil {
+                // fieldBases stores the uncompensated, continuous height.
+                fieldNode(place,position:SIMD3<Float>(Float(horizontal.x),Float(camera.y)+h,Float(horizontal.y)))
+            }
+            guard let node = fieldNodes[place._id],let base = fieldBases[place._id] else { continue }
+            node.simdPosition = SIMD3<Float>(Float(horizontal.x+stableShift.x),base.y+Float(stableShift.y),Float(horizontal.y+stableShift.z))
+            let d = hypot(Float(horizontal.x-camera.x),Float(horizontal.y-camera.z))
+            let factor = max(0.8,min(20,d*0.10))/2.4
+            node.simdScale = SIMD3<Float>(repeating:factor)
+            node.isHidden = d > 200
+        }
+        SCNTransaction.commit()
+    }
+    func updateStableFusion(_ frame:ARFrame) {
+        let t = frame.camera.transform.columns.3
+        let raw = SIMD3<Double>(Double(t.x),Double(t.y),Double(t.z))
+        guard raw.x.isFinite,raw.y.isFinite,raw.z.isFinite else { return }
+        let continuous = stablePrepare(frame,raw:raw)
+        // Do not feed a rotation, limited tracking, or pre-jump sample into
+        // GPS/AR fitting. The scene still follows legitimate camera rotations.
+        guard case .normal = frame.camera.trackingState,!stablePaused else {
+            fusionLastFrame = 0
+            renderStableFusion(frame,camera:continuous)
+            return
+        }
+        let camera = SIMD2<Double>(continuous.x,continuous.z)
+        let dt = fusionLastFrame > 0 ? max(0,min(0.1,frame.timestamp-fusionLastFrame)) : 0
+        fusionLastFrame = frame.timestamp
+        fusionPoses.append(FusionPose(time:frame.timestamp,ar:camera))
+        while let first = fusionPoses.first,frame.timestamp-first.time>6 { fusionPoses.removeFirst() }
+        // Use compensated VIO, not GPS jitter, to decide that a person stopped.
+        let recent = fusionPoses.filter{frame.timestamp-$0.time<=1.6}
+        let wasStationary = stableStationary
+        if let first = recent.first,frame.timestamp-first.time>=1.1 {
+            let maxExcursion = recent.map{fusionLength($0.ar-camera)}.max() ?? 0
+            stableStationary = maxExcursion < (wasStationary ? 0.85 : 0.5)
+        }
+        if wasStationary != stableStationary {
+            fusionLastTarget = 0
+            logEvent("STABLE stationary=\(stableStationary)")
+        }
+        fusionAcceptFix(frame)
+        guard fusionOrigin != nil else { return }
+        if !stableStationary { fusionFitYaw(frame) }
+        let fresh = fusionPairs.last.map{frame.timestamp-$0.time<=5 && $0.time>=stableMinFixTime} ?? false
+        if !fresh { fusionOffsetGoal = fusionOffset;fusionYawGoal = fusionYaw;fusionVotes.removeAll() }
+        if fresh,!stableStationary,dt>0,frame.timestamp-fusionYawFitTime<=12 {
+            let step = max(-0.7 * .pi/180*dt,min(0.7 * .pi/180*dt,(fusionYawGoal-fusionYaw)*dt/3))
+            if abs(step)>0.000001 {
+                let pivot = fusionRotate(camera-fusionOffset,-fusionYaw)
+                fusionYaw += step
+                fusionOffset = camera-fusionRotate(pivot,fusionYaw)
+                fusionLastTarget = 0
+            }
+        }
+        if frame.timestamp-fusionLastTarget>=0.25 {
+            fusionLastTarget = frame.timestamp
+            fusionTranslationTarget(frame)
+        }
+        if fresh,dt>0 {
+            let delta = fusionOffsetGoal-fusionOffset
+            let length = fusionLength(delta)
+            if length>0.001 {
+                let speed = stableStationary ? 0.45 : 3.0
+                let amount = min(length,min(speed*dt,length*(1-exp(-dt/2.5))))
+                fusionOffset += delta*(amount/length)
+            }
+        }
+        renderStableFusion(frame,camera:continuous)
+    }
     func updateFusion(_ frame:ARFrame) {
+        if stableTest { updateStableFusion(frame);return }
         guard case .normal = frame.camera.trackingState else {
             fusionState = "ARKit ограничен · коррекция пауза"
             fusionWasLimited = true
@@ -2886,7 +3083,9 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let gps = fix.map { String(format:"±%.1f м",$0.horizontalAccuracy) } ?? "ожидание"
             let yaw = String(format:"%+.1f°",fusionYaw*180/Double.pi)
             let scale = fusionScaleDiagnostic.map{String(format:"%.2f",$0)} ?? "—"
-            status.text = "GEO FUSION | \(fieldNodes.count)/\(fieldPlaces.count) | GPS \(gps)\n\(fusionState)\nСевер Δ \(yaw) · масштаб AR/GPS \(scale)\nAR: \(tracking) · замеров \(fusionAccepted)"
+            let name = stableTest ? "FUSION STABLE" : "GEO FUSION"
+            let detail = stableTest ? "\nСкачки \(stableJumpCount) · поворот \(Int(stableTurnRate.rounded()))°/с" : ""
+            status.text = "\(name) | \(fieldNodes.count)/\(fieldPlaces.count) | GPS \(gps)\n\(fusionState)\nСевер Δ \(yaw) · масштаб AR/GPS \(scale)\nAR: \(tracking) · замеров \(fusionAccepted)"+detail
             return
         }
         if fieldTest {
