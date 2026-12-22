@@ -2034,7 +2034,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
               !pack.references.isEmpty, pack.references.count <= 12 else { return nil }
         var result = Set<ARReferenceImage>()
         var names = Set<String>()
-        for item in pack.references {
+        for item in pack.references where !item.name.hasPrefix("wide-") && !item.name.hasPrefix("scene-") {
             guard !item.name.isEmpty, names.insert(item.name).inserted,
                   item.physicalWidth.isFinite, (0.1...20).contains(item.physicalWidth),
                   item.offsetX.map({ $0.isFinite && abs($0) <= 30 }) ?? true,
@@ -2045,6 +2045,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             ref.name = item.name
             result.insert(ref)
         }
+        guard !result.isEmpty else { return nil }
         return (pack,result)
     }
     func restorePhotoPack() {
@@ -2333,10 +2334,10 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                       let places = try? JSONDecoder().decode([FieldPlace].self,from:data) else {
                     self.fieldMessage = "Ошибка загрузки объектов"; self.refresh(); return
                 }
+                // Exact object IDs recorded in the previous field-test logs.
+                let ids = Set(["6b2a5fc73a133954defb76e2","6b2a5e0c3a133954defb76e1"])
                 let targets = places.filter {
-                    let t = $0.title.lowercased()
-                    return (t.contains("rostic") || t.contains("ростик") || (t.contains("красное") && t.contains("белое")))
-                        && $0.lat.isFinite && $0.lon.isFinite && abs($0.lat) <= 90 && abs($0.lon) <= 180
+                    ids.contains($0._id) && $0.lat.isFinite && $0.lon.isFinite && abs($0.lat) <= 90 && abs($0.lon) <= 180
                 }
                 // When duplicate titles exist, take the nearest two distinct brands.
                 let sorted = targets.sorted { a,b in
@@ -2345,7 +2346,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                 }
                 var seen = Set<String>()
                 self.fieldPlaces = sorted.filter { p in
-                    let key = p.title.lowercased().contains("красное") ? "kb" : "rostics"
+                    let key = p._id
                     return seen.insert(key).inserted
                 }
                 self.fieldMessage = "Заведений: \(self.fieldPlaces.count)"
@@ -2412,6 +2413,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             self.logEvent("FIELD refs ready images=\(images.count) scenes=\(prints.count)")
             if !self.arStartPending,!self.arInterrupted,!self.fieldMapPending,
                let config = self.scene.session.configuration as? ARWorldTrackingConfiguration {
+                config.initialWorldMap = nil
                 config.detectionImages = images
                 config.maximumNumberOfTrackedImages = min(3,images.count)
                 config.automaticImageScaleEstimationEnabled = false
@@ -2423,7 +2425,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     func fieldNode(_ place:FieldPlace,position:SIMD3<Float>) {
         guard fieldNodes[place._id] == nil else { return }
         let root = SCNNode()
-        let kb = place.title.lowercased().contains("красное")
+        let kb = place._id == "6b2a5fc73a133954defb76e2"
         let sign = plate(kb ? "КБ" : "ROSTIC’S",icon:kb ? "КБ" : "🍗",color:UIColor(red:0.88,green:0.10,blue:0.13,alpha:1))
         sign.constraints = [SCNBillboardConstraint()]
         root.addChildNode(sign)
@@ -2618,7 +2620,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         if fieldTest {
             let gps = fix.map { String(format:"±%.1f м",$0.horizontalAccuracy) } ?? "ожидание"
             let mapping = scene.session.currentFrame.map { String(describing:$0.worldMappingStatus) } ?? "—"
-            status.text = "\(hybridTest ? "МИКС" : "ГЕО") | \(fieldNodes.count)/\(fieldPlaces.count) | GPS \(gps)\n\(fieldMessage)\nAR: \(tracking) | Map: \(mapping)\n\(fieldMapMessage) | опоры \(fieldImages.count)"
+            status.text = "\(hybridTest ? "МИКС" : "ГЕО") | \(fieldNodes.count)/\(fieldPlaces.count) | GPS \(gps)\n\(fieldMessage) · уточнено \(fieldEvidence.count)\nAR: \(tracking) | Map: \(mapping)\n\(fieldMapMessage) | опоры \(fieldImages.count)"
             return
         }
         if photoMode {
