@@ -43,6 +43,41 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var photoMode: Bool { northMode.selectedSegmentIndex == 3 }
     var fieldTest: Bool { northMode.selectedSegmentIndex >= 4 }
     var hybridTest: Bool { northMode.selectedSegmentIndex == 5 }
+    var fusionTest: Bool { northMode.selectedSegmentIndex == 6 }
+    struct FusionPair {
+        let time: TimeInterval
+        let geo: SIMD2<Double>
+        let ar: SIMD2<Double>
+        let accuracy: Double
+        let poseLag: Double
+    }
+    struct FusionPose {
+        let time: TimeInterval
+        let ar: SIMD2<Double>
+    }
+    var fusionOrigin: CLLocationCoordinate2D?
+    var fusionPairs: [FusionPair] = []
+    var fusionPoses: [FusionPose] = []
+    var fusionLastFix = Date.distantPast
+    var fusionLastFrame: TimeInterval = 0
+    var fusionLastFit: TimeInterval = 0
+    var fusionLastTarget: TimeInterval = 0
+    // Geo east/south -> ARKit x/z. Never scale the city or individual signs.
+    var fusionYaw: Double = 0
+    var fusionYawGoal: Double = 0
+    var fusionOffset = SIMD2<Double>(repeating:0)
+    var fusionOffsetGoal = SIMD2<Double>(repeating:0)
+    var fusionVotes: [Double] = []
+    var fusionScaleDiagnostic: Double?
+    var fusionFitRMS: Double?
+    var fusionFitSpan: Double = 0
+    var fusionYawFitTime: TimeInterval = 0
+    var fusionResidual: Double = 0
+    var fusionAccepted: Int = 0
+    var fusionState = "Ожидание GPS"
+    var fusionWasLimited = false
+    var fusionLastPose: SIMD2<Double>?
+    var fusionLastPoseTime: TimeInterval = 0
     struct FieldPlace: Decodable {
         let _id: String
         let title: String
@@ -216,7 +251,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var orientationStatus = "Ориентация: ожидание"
     var lastMotionError: String?
     var motionNeedsMovement = false
-    let northMode = UISegmentedControl(items:["Север","Gravity","Game","Фото","Гео","Микс"])
+    let northMode = UISegmentedControl(items:["Север","Gravity","Game","Фото","Гео","Микс","Fusion"])
     var gameWorldMode: Bool { northMode.selectedSegmentIndex == 2 }
     var gameWorldLocked = false
     var gameWorldReference = "не задана"
@@ -244,7 +279,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         scene.session.delegate = self
         scene.session.delegateQueue = .main
         restorePhotoPack()
-        logEvent("build field-hybrid-map-v1")
+        logEvent("build geo-fusion-v1")
         auditHealthy = NorthAudit.selfTest()
         logEvent("North audit self-test passed=\(auditHealthy)")
         rawFitHealthy = RawNorthFit.selfTest()
@@ -479,12 +514,16 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         photoLastObservation = 0
         fieldNodes.removeAll(); fieldBases.removeAll(); fieldObservations.removeAll(); fieldEvidence.removeAll()
         fieldCorrection = .zero; fieldLastUpdate = 0; fieldSceneLast = 0
+        resetFusionState()
     }
     @objc func changeNorthMode() {
         localGravityMode = northMode.selectedSegmentIndex == 1
         photoOtherControls.forEach { $0.isHidden = photoMode || fieldTest }
         gameDisabledControls.forEach { $0.isHidden = nonMagneticMode || fieldTest }
-        fieldMapControls.forEach { $0.isHidden = !fieldTest }
+        fieldMapControls.forEach { v in
+            let mapControl = (v as? UIButton)?.currentTitle?.hasPrefix("WorldMap:") == true
+            v.isHidden = !fieldTest || (fusionTest && mapControl)
+        }
         gameSyncButton?.isHidden = !gameWorldMode
         photoImportButton?.isHidden = !photoMode
         photoServerButton?.isHidden = !photoMode
@@ -518,7 +557,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             if CLLocationManager.headingAvailable() { location.startUpdatingHeading() }
             startMotionIfAvailable()
         }
-        logEvent("north mode selected \(photoMode ? "photoSign" : (gameWorldMode ? "gameWorld" : (localGravityMode ? "gravity" : "gravityAndHeading")))")
+        logEvent("north mode selected \(fusionTest ? "geoFusion" : (hybridTest ? "hybrid" : (fieldTest ? "geoBaseline" : (photoMode ? "photoSign" : (gameWorldMode ? "gameWorld" : (localGravityMode ? "gravity" : "gravityAndHeading"))))))")
         if photoMode {
             photoReferences.removeAll()
             photoOffsets.removeAll()
@@ -639,7 +678,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         return frame
     }
     func checkAROrientation(_ frame: ARFrame) {
-        if photoMode || fieldTest { return }
+        if photoMode || (fieldTest && !fusionTest) { return }
         if gameWorldMode {
             if !arChecked, case .normal = frame.camera.trackingState {
                 arChecked = true
@@ -910,7 +949,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         guard !arStartPending, !arInterrupted, frame.timestamp >= arRunAt else { return }
         if photoMode { updatePhotoSign(frame) }
-        if fieldTest { updateFieldTest(frame) }
+        if fusionTest { updateFusion(frame) }
+        else if fieldTest { updateFieldTest(frame) }
         checkAROrientation(frame)
         if !nonMagneticMode {
             collectNorthCandidates(frame)
@@ -1886,6 +1926,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         let compass = heading.map { "\($0.trueHeading),\($0.magneticHeading) acc=\($0.headingAccuracy)" } ?? "none"
         let arHeading = wrapDegrees(atan2(Double(-t.columns.2.x),Double(t.columns.2.z))*180/Double.pi)
         let nodes = markers.enumerated().map { i,n in "\(i+1):\(n.simdPosition)" }.joined(separator:";")
+        if fusionTest {
+            let estimated = fusionOrigin == nil ? "none" : String(describing:fusionRotate(SIMD2<Double>(Double(camera.x),Double(camera.z))-fusionOffset,-fusionYaw))
+            logEvent("FUSION frame tracking=\(frame.camera.trackingState) gps=\(gps) compass=\(compass) ARheading=\(arHeading) camera=\(camera) geoCamera=\(estimated) yawDeg=\(fusionYaw*180/Double.pi) yawGoalDeg=\(fusionYawGoal*180/Double.pi) offset=\(fusionOffset) offsetGoal=\(fusionOffsetGoal) innovation=\(fusionResidual) pairs=\(fusionPairs.count) fitScale=\(String(describing:fusionScaleDiagnostic)) fitRMS=\(String(describing:fusionFitRMS)) fitSpan=\(fusionFitSpan) state=\(fusionState) nodes=\(nodes)")
+            return
+        }
         if fieldTest {
             let images = frame.anchors.compactMap { $0 as? ARImageAnchor }.map { "\($0.referenceImage.name ?? "?"):tracked=\($0.isTracked)" }.joined(separator:";")
             logEvent("FIELD frame hybrid=\(hybridTest) tracking=\(frame.camera.trackingState) mapping=\(frame.worldMappingStatus) gps=\(gps) compass=\(compass) camera=\(camera) correction=\(fieldCorrection) evidence=\(fieldEvidence.count) images=\(images) nodes=\(nodes)")
@@ -1919,6 +1964,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         } catch { notice = "Ошибка экспорта: \(error.localizedDescription)"; refresh() }
     }
     func updateLocator() {
+        if fusionTest { locator.text = "GPS + ARKit • \(fusionState)"; return }
         if fieldTest { locator.text = "\(fieldMessage) • \(fieldMapMessage)"; return }
         if photoMode {
             locator.text = photoLocked ? "Вывеска зафиксирована • " + photoName : photoState
@@ -2434,6 +2480,225 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         fieldNodes[place._id] = root; fieldBases[place._id] = position; markers.append(root)
         logEvent("FIELD spawn id=\(place._id) pos=\(position)")
     }
+    func resetFusionState() {
+        fusionOrigin = nil
+        fusionPairs.removeAll(); fusionPoses.removeAll(); fusionVotes.removeAll()
+        fusionLastFix = .distantPast; fusionLastFrame = 0; fusionLastFit = 0; fusionLastTarget = 0
+        fusionYaw = 0; fusionYawGoal = 0; fusionOffset = .zero; fusionOffsetGoal = .zero
+        fusionScaleDiagnostic = nil; fusionFitRMS = nil; fusionFitSpan = 0; fusionYawFitTime = 0
+        fusionResidual = 0; fusionAccepted = 0; fusionState = "Ожидание GPS"
+        fusionWasLimited = false; fusionLastPose = nil; fusionLastPoseTime = 0
+    }
+    func fusionRotate(_ p: SIMD2<Double>,_ angle:Double) -> SIMD2<Double> {
+        let c = cos(angle), s = sin(angle)
+        return SIMD2<Double>(c*p.x-s*p.y,s*p.x+c*p.y)
+    }
+    func fusionLength(_ p:SIMD2<Double>) -> Double { hypot(p.x,p.y) }
+    func fusionGeo(_ coordinate:CLLocationCoordinate2D) -> SIMD2<Double> {
+        guard let origin = fusionOrigin else { return .zero }
+        return SIMD2<Double>((coordinate.longitude-origin.longitude)*111320*cos(origin.latitude * .pi/180),
+                             -(coordinate.latitude-origin.latitude)*111132)
+    }
+    func fusionMedian(_ a:[Double]) -> Double {
+        let b = a.sorted()
+        guard !b.isEmpty else { return 0 }
+        return b.count%2 == 0 ? (b[b.count/2-1]+b[b.count/2])*0.5 : b[b.count/2]
+    }
+    func fusionPose(at time:TimeInterval) -> (SIMD2<Double>,Double)? {
+        // Location and frame clocks are synchronized using system uptime below.
+        guard let nearest = fusionPoses.min(by:{abs($0.time-time)<abs($1.time-time)}) else { return nil }
+        if let before = fusionPoses.last(where:{$0.time <= time}),
+           let after = fusionPoses.first(where:{$0.time >= time}),
+           after.time-before.time <= 0.6,after.time-before.time > 0.001 {
+            let k = (time-before.time)/(after.time-before.time)
+            return (before.ar+(after.ar-before.ar)*k,0)
+        }
+        let lag = abs(nearest.time-time)
+        return lag <= 1.2 ? (nearest.ar,lag) : nil
+    }
+    func fusionAcceptFix(_ frame:ARFrame) {
+        guard let f = fix, f.timestamp > fusionLastFix,
+              CLLocationCoordinate2DIsValid(f.coordinate) else { return }
+        let age = Date().timeIntervalSince(f.timestamp)
+        guard age >= -0.5,age <= 4, f.horizontalAccuracy.isFinite,f.horizontalAccuracy > 0 else { return }
+        let threshold:Double = fusionOrigin == nil ? 50 : 25
+        guard f.horizontalAccuracy <= threshold else {
+            fusionLastFix = f.timestamp
+            logEvent("FUSION reject accuracy=\(f.horizontalAccuracy) age=\(age)")
+            return
+        }
+        let fixTime = ProcessInfo.processInfo.systemUptime-age
+        guard let (p,lag) = fusionPose(at:fixTime) else { return }
+        fusionLastFix = f.timestamp
+        if fusionOrigin == nil {
+            fusionOrigin = f.coordinate
+            fusionOffset = p; fusionOffsetGoal = p
+            logEvent("FUSION init lat=\(f.coordinate.latitude) lon=\(f.coordinate.longitude) acc=\(f.horizontalAccuracy) poseLag=\(lag) ar=\(p)")
+        }
+        let geo = fusionGeo(f.coordinate)
+        // Reject abrupt isolated excursions relative to the preceding fixes AND VIO.
+        // Sustained corrections can still be accepted after the previous fix ages out.
+        if let last = fusionPairs.last {
+            let gap = fixTime-last.time
+            if gap > 0,gap < 4 {
+                let gpsStep = fusionLength(geo-last.geo)
+                let arStep = fusionLength(p-last.ar)
+                if gpsStep > max(18,arStep+max(12,1.4*(f.horizontalAccuracy+last.accuracy))) {
+                    logEvent("FUSION reject jump=\(gpsStep) arStep=\(arStep) gap=\(gap)")
+                    return
+                }
+            }
+        }
+        fusionPairs.append(FusionPair(time:fixTime,geo:geo,ar:p,accuracy:f.horizontalAccuracy,poseLag:lag))
+        fusionPairs = Array(fusionPairs.filter{frame.timestamp-$0.time <= 75}.suffix(90))
+        fusionAccepted += 1
+        fusionResidual = fusionLength(p-fusionRotate(geo,fusionYaw)-fusionOffset)
+        logEvent("FUSION pair n=\(fusionAccepted) geo=\(geo) ar=\(p) acc=\(f.horizontalAccuracy) lag=\(lag) innovation=\(fusionResidual)")
+    }
+    func fusionFitYaw(_ frame:ARFrame) {
+        guard frame.timestamp-fusionLastFit >= 3 else { return }
+        fusionLastFit = frame.timestamp
+        let a = fusionPairs.filter { $0.accuracy <= 12 && $0.poseLag <= 0.65 && frame.timestamp-$0.time <= 65 }
+        guard a.count >= 12,let first = a.first,let last = a.last,
+              last.time-first.time >= 12,frame.timestamp-last.time <= 5 else { return }
+        let spanGeo = fusionLength(last.geo-first.geo),spanAR = fusionLength(last.ar-first.ar)
+        fusionFitSpan = min(spanGeo,spanAR)
+        guard fusionFitSpan >= 40 else { fusionVotes.removeAll();return }
+        // Weighted 2-D similarity fit: geo -> AR. Scale is diagnostic only.
+        let w = a.map{1/pow(max(4,$0.accuracy),2)}
+        let total = w.reduce(0,+)
+        var g = SIMD2<Double>(repeating:0),p = SIMD2<Double>(repeating:0)
+        for i in a.indices { g += a[i].geo*w[i]; p += a[i].ar*w[i] }
+        g /= total; p /= total
+        var c = 0.0, s = 0.0, den = 0.0
+        for i in a.indices {
+            let x = a[i].geo-g,y = a[i].ar-p
+            c += w[i]*(x.x*y.x+x.y*y.y)
+            s += w[i]*(x.x*y.y-x.y*y.x)
+            den += w[i]*(x.x*x.x+x.y*x.y)
+        }
+        guard den > 1 else { return }
+        let angle = atan2(s,c),scale = hypot(c,s)/den
+        var squared = 0.0
+        for i in a.indices {
+            let residual = a[i].ar-p-fusionRotate(a[i].geo-g,angle)*scale
+            squared += w[i]*(residual.x*residual.x+residual.y*residual.y)
+        }
+        let rms = sqrt(squared/total)
+        fusionScaleDiagnostic = scale; fusionFitRMS = rms
+        logEvent("FUSION fit angle=\(angle*180/Double.pi) scaleARperGPS=\(scale) rms=\(rms) span=\(fusionFitSpan) samples=\(a.count)")
+        let accuracy = fusionMedian(a.map{$0.accuracy})
+        guard scale >= 0.65,scale <= 1.5,rms <= max(4,accuracy*0.8),abs(angle) <= 55 * .pi/180 else {
+            fusionVotes.removeAll(); return
+        }
+        if let prev = fusionVotes.last,abs(prev-angle)>6 * .pi/180 { fusionVotes.removeAll() }
+        fusionVotes.append(angle); fusionVotes = Array(fusionVotes.suffix(3))
+        guard fusionVotes.count == 3 else { return }
+        let proposal = fusionMedian(fusionVotes)
+        // Avoid chasing sub-degree variation and limit the correction speed below.
+        if abs(proposal-fusionYawGoal)>2 * .pi/180 {
+            fusionYawGoal = proposal
+            logEvent("FUSION yaw accepted targetDeg=\(proposal*180/Double.pi)")
+        }
+        fusionYawFitTime = frame.timestamp
+    }
+    func fusionTranslationTarget(_ frame:ARFrame) {
+        // Recent matched observations, not the live GPS coordinate vs. a newer AR pose.
+        let a = fusionPairs.filter { frame.timestamp-$0.time <= 9 && $0.accuracy <= 25 }
+        guard a.count >= 3,let last = a.last,frame.timestamp-last.time <= 4 else {
+            fusionOffsetGoal = fusionOffset
+            fusionState = "ARKit · ожидание стабильного GPS"
+            return
+        }
+        let best = a.map{$0.accuracy}.min() ?? 25
+        let b = a.filter{$0.accuracy <= min(25,max(10,best*1.6))}
+        guard b.count >= 3 else { fusionOffsetGoal = fusionOffset;return }
+        let offsets = b.map{$0.ar-fusionRotate($0.geo,fusionYaw)}
+        let median = SIMD2<Double>(fusionMedian(offsets.map{$0.x}),fusionMedian(offsets.map{$0.y}))
+        var sum = SIMD2<Double>(repeating:0),total = 0.0
+        var used = 0
+        for i in b.indices where fusionLength(offsets[i]-median) <= max(5,b[i].accuracy*1.1) {
+            let age = max(0,frame.timestamp-b[i].time)
+            let weight = exp(-age/3.5)/pow(max(4,b[i].accuracy),2)
+            sum += offsets[i]*weight;total += weight;used += 1
+        }
+        guard used >= 3,total>0 else { fusionOffsetGoal = fusionOffset;return }
+        let candidate = sum/total
+        let error = fusionLength(candidate-fusionOffset)
+        // GPS jitter near a stationary user should not make signs oscillate.
+        let movement = fusionLength(last.ar-b[0].ar)
+        let deadband = max(movement < 1.5 ? 3.0 : 1.3, min(5,best*0.25))
+        fusionOffsetGoal = error > deadband ? candidate : fusionOffset
+        fusionState = String(format:"GPS ±%.0f м · сдвиг %.1f м",best,error)
+    }
+    func updateFusion(_ frame:ARFrame) {
+        guard case .normal = frame.camera.trackingState else {
+            fusionState = "ARKit ограничен · коррекция пауза"
+            fusionWasLimited = true
+            fusionLastFrame = 0
+            fusionPoses.removeAll()
+            return
+        }
+        let t = frame.camera.transform.columns.3
+        let camera = SIMD2<Double>(Double(t.x),Double(t.z))
+        guard camera.x.isFinite,camera.y.isFinite else { return }
+        let dt = fusionLastFrame > 0 ? max(0,min(0.1,frame.timestamp-fusionLastFrame)) : 0
+        fusionLastFrame = frame.timestamp
+        if let previous = fusionLastPose {
+            let elapsed = frame.timestamp-fusionLastPoseTime
+            if fusionWasLimited || (elapsed > 0 && elapsed < 0.25 && fusionLength(camera-previous)>3) {
+                // A tracking discontinuity invalidates old timestamp pairs, not venue coordinates.
+                fusionPairs.removeAll();fusionPoses.removeAll();fusionVotes.removeAll()
+                fusionOffsetGoal = fusionOffset;fusionYawGoal = fusionYaw
+                fusionLastFix = .distantPast
+                logEvent("FUSION tracking resumed/discontinuity; clear fit window")
+            }
+        }
+        fusionWasLimited = false
+        fusionLastPose = camera;fusionLastPoseTime = frame.timestamp
+        fusionPoses.append(FusionPose(time:frame.timestamp,ar:camera))
+        while let first = fusionPoses.first,frame.timestamp-first.time>6 { fusionPoses.removeFirst() }
+        fusionAcceptFix(frame)
+        guard fusionOrigin != nil else { return }
+        fusionFitYaw(frame)
+        let fresh = fusionPairs.last.map{frame.timestamp-$0.time<=5} ?? false
+        if !fresh { fusionOffsetGoal = fusionOffset;fusionYawGoal = fusionYaw;fusionVotes.removeAll() }
+        if fresh,dt > 0,frame.timestamp-fusionYawFitTime <= 12 {
+            let step = max(-0.7 * .pi/180*dt,min(0.7 * .pi/180*dt,(fusionYawGoal-fusionYaw)*dt/3))
+            if abs(step)>0.000001 {
+                let pivot = fusionRotate(camera-fusionOffset,-fusionYaw)
+                fusionYaw += step
+                fusionOffset = camera-fusionRotate(pivot,fusionYaw)
+                // Recompute the translation goal for the new angle rather than applying a stale fit.
+                fusionLastTarget = 0
+            }
+        }
+        if frame.timestamp-fusionLastTarget >= 0.25 {
+            fusionLastTarget = frame.timestamp
+            fusionTranslationTarget(frame)
+        }
+        if fresh,dt>0 {
+            let delta = fusionOffsetGoal-fusionOffset
+            let length = fusionLength(delta)
+            if length>0.001 {
+                let amount = min(length,min(3.0*dt,length*(1-exp(-dt/2.5))))
+                fusionOffset += delta*(amount/length)
+            }
+        }
+        for place in fieldPlaces {
+            let horizontal = fusionRotate(fusionGeo(CLLocationCoordinate2D(latitude:place.lat,longitude:place.lon)),fusionYaw)+fusionOffset
+            let h = Float(max(3.0,min(12.0,place.height ?? 4.5)))-1.5
+            if fieldNodes[place._id] == nil {
+                fieldNode(place,position:SIMD3<Float>(Float(horizontal.x),t.y+h,Float(horizontal.y)))
+            }
+            guard let node = fieldNodes[place._id],let base = fieldBases[place._id] else { continue }
+            node.simdPosition = SIMD3<Float>(Float(horizontal.x),base.y,Float(horizontal.y))
+            let d = hypot(Float(horizontal.x-camera.x),Float(horizontal.y-camera.y))
+            let factor = max(0.8,min(20,d*0.10))/2.4
+            node.simdScale = SIMD3<Float>(repeating:factor)
+            node.isHidden = d > 200
+        }
+    }
     func updateFieldTest(_ frame: ARFrame) {
         if fieldMapPending {
             if case .normal = frame.camera.trackingState {
@@ -2617,6 +2882,13 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
 
     func refresh() {
+        if fusionTest {
+            let gps = fix.map { String(format:"±%.1f м",$0.horizontalAccuracy) } ?? "ожидание"
+            let yaw = String(format:"%+.1f°",fusionYaw*180/Double.pi)
+            let scale = fusionScaleDiagnostic.map{String(format:"%.2f",$0)} ?? "—"
+            status.text = "GEO FUSION | \(fieldNodes.count)/\(fieldPlaces.count) | GPS \(gps)\n\(fusionState)\nСевер Δ \(yaw) · масштаб AR/GPS \(scale)\nAR: \(tracking) · замеров \(fusionAccepted)"
+            return
+        }
         if fieldTest {
             let gps = fix.map { String(format:"±%.1f м",$0.horizontalAccuracy) } ?? "ожидание"
             let mapping = scene.session.currentFrame.map { String(describing:$0.worldMappingStatus) } ?? "—"
