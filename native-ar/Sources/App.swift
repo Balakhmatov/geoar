@@ -44,7 +44,24 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var fieldTest: Bool { selectedModeIndex >= 4 }
     var hybridTest: Bool { selectedModeIndex == 5 }
     var fusionTest: Bool { selectedModeIndex == 6 || stableTest }
-    var stableTest: Bool { selectedModeIndex == 7 }
+    var stableTest: Bool { selectedModeIndex == 7 || gravityFusionTest }
+    var gravityFusionTest: Bool { selectedModeIndex == 8 }
+    var gravityFusionSeed: Double?
+    var gravityFusionSamples: [(time:TimeInterval,yaw:Double)] = []
+    var gravityFusionLastSample: TimeInterval = 0
+    var gravityFrameYaw: Double = 0
+    var gravityRebaseCount = 0
+    var gravityLastARHeading: Double?
+    func gravityAngle(_ angle:Double) -> Double { atan2(sin(angle),cos(angle)) }
+    func gravityRawToContinuous(_ raw:SIMD3<Double>) -> SIMD3<Double> {
+        let v = raw-stableShift
+        let p = fusionRotate(SIMD2<Double>(v.x,v.z),-gravityFrameYaw)
+        return SIMD3<Double>(p.x,v.y,p.y)
+    }
+    func gravityContinuousToRaw(_ p:SIMD3<Double>) -> SIMD3<Double> {
+        let h = fusionRotate(SIMD2<Double>(p.x,p.z),gravityFrameYaw)
+        return SIMD3<Double>(h.x,p.y,h.y)+stableShift
+    }
     // Continuous Fusion coordinate frame. A raw ARKit position discontinuity
     // translates the display frame, not the geographic fit or the virtual city.
     var stableShift = SIMD3<Double>(repeating:0)
@@ -268,7 +285,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var lastMotionError: String?
     var motionNeedsMovement = false
     let northMode = UIButton(type:.system)
-    let modeNames = ["Север","Gravity","Game","Фото","Гео","Микс","Fusion","Stable"]
+    let modeNames = ["Север","Gravity","Game","Фото","Гео","Микс","Fusion","Stable","Gravity Fusion"]
     var selectedModeIndex = 0
     var gameWorldMode: Bool { selectedModeIndex == 2 }
     var gameWorldLocked = false
@@ -297,7 +314,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         scene.session.delegate = self
         scene.session.delegateQueue = .main
         restorePhotoPack()
-        logEvent("build geo-fusion-stable-v2-menu")
+        logEvent("build gravity-fusion-v3")
         auditHealthy = NorthAudit.selfTest()
         logEvent("North audit self-test passed=\(auditHealthy)")
         rawFitHealthy = RawNorthFit.selfTest()
@@ -592,7 +609,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             if CLLocationManager.headingAvailable() { location.startUpdatingHeading() }
             startMotionIfAvailable()
         }
-        logEvent("north mode selected \(stableTest ? "fusionStable" : fusionTest ? "geoFusion" : (hybridTest ? "hybrid" : (fieldTest ? "geoBaseline" : (photoMode ? "photoSign" : (gameWorldMode ? "gameWorld" : (localGravityMode ? "gravity" : "gravityAndHeading"))))))")
+        logEvent("north mode selected \(gravityFusionTest ? "gravityFusion" : stableTest ? "fusionStable" : fusionTest ? "geoFusion" : (hybridTest ? "hybrid" : (fieldTest ? "geoBaseline" : (photoMode ? "photoSign" : (gameWorldMode ? "gameWorld" : (localGravityMode ? "gravity" : "gravityAndHeading"))))))")
         if photoMode {
             photoReferences.removeAll()
             photoOffsets.removeAll()
@@ -684,7 +701,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                 tracking = "Инициализация"
                 orientationStatus = gameWorldMode ? "Game World: локальный трекинг, без магнитометра" : (ready ? "Ориентация: свежие данные; точность не подтверждена" : "Ориентация: запуск без подтверждения датчиков")
                 let config = ARWorldTrackingConfiguration()
-                config.worldAlignment = (localGravityMode || nonMagneticMode) ? .gravity : .gravityAndHeading
+                config.worldAlignment = (gravityFusionTest || localGravityMode || nonMagneticMode) ? .gravity : .gravityAndHeading
                 if photoMode {
                     config.detectionImages = photoReferences
                     config.maximumNumberOfTrackedImages = min(3,photoReferences.count)
@@ -698,7 +715,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                 }
                 logEvent("AR startup gate result ready=\(ready) CL=\(hReady) CM=\(mReady) movement=\(motionNeedsMovement) elapsed=\(elapsed)")
                 scene.session.run(config, options: [.resetTracking,.removeExistingAnchors])
-                logEvent("AR session start \(northStatus) mode=\(gameWorldMode ? "gameWorld" : (localGravityMode ? "gravity" : "gravityAndHeading"))")
+                logEvent("AR session start \(northStatus) mode=\(gravityFusionTest ? "gravityFusion/gravity" : gameWorldMode ? "gameWorld" : (localGravityMode ? "gravity" : "gravityAndHeading"))")
                 refresh()
                 return
             }
@@ -713,7 +730,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         return frame
     }
     func checkAROrientation(_ frame: ARFrame) {
-        if photoMode || (fieldTest && !fusionTest) { return }
+        if gravityFusionTest || photoMode || (fieldTest && !fusionTest) { return }
         if gameWorldMode {
             if !arChecked, case .normal = frame.camera.trackingState {
                 arChecked = true
@@ -1963,7 +1980,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         let nodes = markers.enumerated().map { i,n in "\(i+1):\(n.simdPosition)" }.joined(separator:";")
         if fusionTest {
             let raw = SIMD3<Double>(Double(camera.x),Double(camera.y),Double(camera.z))
-            let corrected = stableTest ? raw-stableShift : raw
+            let corrected = gravityFusionTest ? gravityRawToContinuous(raw) : stableTest ? raw-stableShift : raw
+            if gravityFusionTest {
+                let seed = gravityFusionSeed.map{String($0*180/Double.pi)} ?? "none"
+                logEvent("GRAVITY frame seedDeg=\(seed) yawDeg=\(fusionYaw*180/Double.pi) frameYawDeg=\(gravityFrameYaw*180/Double.pi) rebases=\(gravityRebaseCount) ARheadingLocal=\(arHeading) globalCameraHeading=\(wrapDegrees(arHeading-(gravityFrameYaw+fusionYaw)*180/Double.pi)) fps=\(fps)")
+            }
             let estimated = fusionOrigin == nil ? "none" : String(describing:fusionRotate(SIMD2<Double>(corrected.x,corrected.z)-fusionOffset,-fusionYaw))
             if stableTest {
                 logEvent("STABLE frame raw=\(raw) continuous=\(corrected) shift=\(stableShift) turnDegS=\(stableTurnRate) paused=\(stablePaused) stationary=\(stableStationary) jumps=\(stableJumpCount) pauses=\(stablePauseCount) cutoff=\(stableMinFixTime)")
@@ -2532,6 +2553,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         stableRotationPrevious = nil; stableResumeAt = 0; stableMinFixTime = 0
         stablePaused = false; stableStationary = false; stableTurnRate = 0
         stableJumpCount = 0; stablePauseCount = 0; stableLastJumpLog = 0; stablePauseReason = ""
+        gravityFusionSeed = nil; gravityFusionSamples.removeAll(); gravityFusionLastSample = 0
+        gravityFrameYaw = 0; gravityRebaseCount = 0; gravityLastARHeading = nil
     }
     func fusionRotate(_ p: SIMD2<Double>,_ angle:Double) -> SIMD2<Double> {
         let c = cos(angle), s = sin(angle)
@@ -2605,6 +2628,45 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         fusionResidual = fusionLength(p-fusionRotate(geo,fusionYaw)-fusionOffset)
         logEvent("FUSION pair n=\(fusionAccepted) geo=\(geo) ar=\(p) acc=\(f.horizontalAccuracy) lag=\(lag) innovation=\(fusionResidual)")
     }
+    // Compare the same physical phone axis in the local AR and true-north
+    // CoreMotion frames. Prefer optical axis; use phone top if looking down.
+    // Once initialized, magnetic sensors NEVER update this transform.
+    func seedGravityFusion(_ frame:ARFrame) -> Bool {
+        if gravityFusionSeed != nil { return true }
+        guard frame.timestamp-gravityFusionLastSample>=0.075,
+              let m = motion.deviceMotion,abs(m.timestamp-frame.timestamp)<=0.12 else { return false }
+        let r = m.attitude.rotationMatrix
+        let g = SIMD3<Double>(m.gravity.x,m.gravity.y,m.gravity.z)
+        guard simd_length(g+SIMD3<Double>(r.m13,r.m23,r.m33))<0.12 else { return false }
+        let t = frame.camera.transform
+        let optical = min(hypot(Double(t.columns.2.x),Double(t.columns.2.z)),hypot(r.m31,r.m32))
+        let top = min(hypot(Double(t.columns.1.x),Double(t.columns.1.z)),hypot(r.m21,r.m22))
+        let a:Double?, b:Double?
+        if optical>=0.5 {
+            a = horizontalBearing(north:Double(t.columns.2.z),east:Double(-t.columns.2.x))
+            b = horizontalBearing(north:-r.m31,east:r.m32)
+        } else if top>=0.5 {
+            a = horizontalBearing(north:-Double(t.columns.1.z),east:Double(t.columns.1.x))
+            b = horizontalBearing(north:r.m21,east:-r.m22)
+        } else { return false }
+        guard let local = a,let global = b else { return false }
+        let yaw = gravityAngle((local-global)*Double.pi/180-gravityFrameYaw)
+        guard yaw.isFinite else { return false }
+        gravityFusionLastSample = frame.timestamp
+        gravityFusionSamples.append((time:frame.timestamp,yaw:yaw))
+        gravityFusionSamples = gravityFusionSamples.filter{frame.timestamp-$0.time<=1.2}
+        let angles = gravityFusionSamples.map{$0.yaw}
+        let mean = atan2(angles.reduce(0.0){$0+sin($1)},angles.reduce(0.0){$0+cos($1)})
+        let spread = angles.map{abs(gravityAngle($0-mean))}.max() ?? .infinity
+        guard gravityFusionSamples.count>=5,
+              frame.timestamp-(gravityFusionSamples.first?.time ?? frame.timestamp)>=0.3,
+              spread<=8 * .pi/180 else { return false }
+        gravityFusionSeed = mean;fusionYaw = mean;fusionYawGoal = mean
+        gravityFusionSamples.removeAll()
+        orientationStatus = "Gravity Fusion: начальный север зафиксирован"
+        logEvent("GRAVITY seed yawDeg=\(mean*180/Double.pi) local=\(local) true=\(global) spreadDeg=\(spread*180/Double.pi) compassAccuracy=\(heading?.headingAccuracy ?? -1) cmFieldAccuracy=\(m.magneticField.accuracy.rawValue)")
+        return true
+    }
     func fusionFitYaw(_ frame:ARFrame) {
         guard frame.timestamp-fusionLastFit >= 3 else { return }
         fusionLastFit = frame.timestamp
@@ -2628,7 +2690,10 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             den += w[i]*(x.x*x.x+x.y*x.y)
         }
         guard den > 1 else { return }
-        let angle = atan2(s,c),scale = hypot(c,s)/den
+        let fittedAngle = atan2(s,c),scale = hypot(c,s)/den
+        // Local gravity axes can be oriented at ANY azimuth. Unwrap near the
+        // current goal so +179/-179 degrees do not create a full revolution.
+        let angle = gravityFusionTest ? fusionYawGoal+gravityAngle(fittedAngle-fusionYawGoal) : fittedAngle
         var squared = 0.0
         for i in a.indices {
             let residual = a[i].ar-p-fusionRotate(a[i].geo-g,angle)*scale
@@ -2638,10 +2703,14 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         fusionScaleDiagnostic = scale; fusionFitRMS = rms
         logEvent("FUSION fit angle=\(angle*180/Double.pi) scaleARperGPS=\(scale) rms=\(rms) span=\(fusionFitSpan) samples=\(a.count)")
         let accuracy = fusionMedian(a.map{$0.accuracy})
-        guard scale >= 0.65,scale <= 1.5,rms <= max(4,accuracy*0.8),abs(angle) <= 55 * .pi/180 else {
+        let yawAllowed = gravityFusionTest || abs(angle) <= 55 * .pi/180
+        guard scale >= 0.65,scale <= 1.5,rms <= max(4,accuracy*0.8),yawAllowed else {
             fusionVotes.removeAll(); return
         }
-        if let prev = fusionVotes.last,abs(prev-angle)>6 * .pi/180 { fusionVotes.removeAll() }
+        if let prev = fusionVotes.last,abs(gravityFusionTest ? gravityAngle(prev-angle) : prev-angle)>6 * .pi/180 { fusionVotes.removeAll() }
+        if gravityFusionTest {
+            fusionVotes = fusionVotes.map{angle+gravityAngle($0-angle)}
+        }
         fusionVotes.append(angle); fusionVotes = Array(fusionVotes.suffix(3))
         guard fusionVotes.count == 3 else { return }
         let proposal = fusionMedian(fusionVotes)
@@ -2728,6 +2797,9 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             gyroRate = max(gyroRate,sqrt(w.x*w.x+w.y*w.y+w.z*w.z))
         }
         stableTurnRate = max(arRate,gyroRate)*180/Double.pi
+        // In the experimental local frame, ordinary rapid rotation is not a
+        // tracking fault. Keep GPS/VIO pairing alive unless tracking is limited
+        // or a discontinuity is detected. No ongoing compass alignment.
         let turning = stableTurnRate > 110
         var normal = false
         if case .normal = frame.camera.trackingState { normal = true }
@@ -2740,7 +2812,37 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let hLimit = max(turning ? 0.85 : 1.0,5.5*elapsed+0.25)
             let vLimit = max(0.65,3.0*elapsed+0.2)
             if horizontal>hLimit || vertical>vLimit {
-                stableShift += delta
+                var residual = delta
+                if gravityFusionTest,elapsed<=0.15 {
+                    let p = SIMD2<Double>(previous.x,previous.z),q = SIMD2<Double>(raw.x,raw.z)
+                    let radius = fusionLength(p)
+                    let yaw = atan2(p.x*q.y-p.y*q.x,p.x*q.x+p.y*q.y)
+                    // Only classify a world-yaw rebase if both position and
+                    // camera orientation agree, radius is preserved, and gyro
+                    // cannot explain it as real rotation of the phone.
+                    if radius>=5,abs(fusionLength(q)-radius)<=0.35,
+                       abs(yaw)>8 * .pi/180,
+                       abs(yaw)>gyroRate*elapsed+5 * .pi/180,
+                       let prior = stableRotationPrevious {
+                        let old = prior.act(SIMD3<Float>(0,0,-1))
+                        let new = rotation.act(SIMD3<Float>(0,0,-1))
+                        if hypot(old.x,old.z)>=0.5,hypot(new.x,new.z)>=0.5 {
+                            let oldBearing = atan2(Double(old.x),-Double(old.z))
+                            let newBearing = atan2(Double(new.x),-Double(new.z))
+                            let cameraYaw = gravityAngle(newBearing-oldBearing)
+                            if abs(gravityAngle(cameraYaw-yaw))<=5 * .pi/180 {
+                                let translated = fusionRotate(SIMD2<Double>(stableShift.x,stableShift.z),yaw)
+                                stableShift = SIMD3<Double>(translated.x,stableShift.y,translated.y)
+                                gravityFrameYaw = gravityAngle(gravityFrameYaw+yaw)
+                                let predicted = fusionRotate(p,yaw)
+                                residual = SIMD3<Double>(q.x-predicted.x,delta.y,q.y-predicted.y)
+                                gravityRebaseCount += 1
+                                logEvent("GRAVITY rebase n=\(gravityRebaseCount) yawDeg=\(yaw*180/Double.pi) frameYawDeg=\(gravityFrameYaw*180/Double.pi) radius=\(radius) cameraYawDeg=\(cameraYaw*180/Double.pi) gyroDegS=\(gyroRate*180/Double.pi) residual=\(residual)")
+                            }
+                        }
+                    }
+                }
+                stableShift += residual
                 stableJumpCount += 1
                 fusionPairs.removeAll();fusionPoses.removeAll();fusionVotes.removeAll()
                 fusionFitSpan = 0;fusionFitRMS = nil;fusionScaleDiagnostic = nil
@@ -2756,7 +2858,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         stableRawPrevious = raw;stableRawTime = frame.timestamp;stableRotationPrevious = rotation
         if !normal { stablePause(frame,reason:"ARKit ограничен") }
-        else if turning { stablePause(frame,reason:"Резкий поворот") }
+        else if turning && !gravityFusionTest { stablePause(frame,reason:"Резкий поворот") }
         else if stablePaused && frame.timestamp >= stableResumeAt {
             stablePaused = false
             fusionPoses.removeAll()
@@ -2765,7 +2867,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             fusionState = "GPS · восстановление"
             logEvent("STABLE resume shift=\(stableShift) jumps=\(stableJumpCount)")
         }
-        return raw-stableShift
+        return gravityFusionTest ? gravityRawToContinuous(raw) : raw-stableShift
     }
     func renderStableFusion(_ frame:ARFrame,camera:SIMD3<Double>) {
         guard fusionOrigin != nil else { return }
@@ -2781,7 +2883,12 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                 fieldNode(place,position:SIMD3<Float>(Float(horizontal.x),Float(camera.y)+h,Float(horizontal.y)))
             }
             guard let node = fieldNodes[place._id],let base = fieldBases[place._id] else { continue }
-            node.simdPosition = SIMD3<Float>(Float(horizontal.x+stableShift.x),base.y+Float(stableShift.y),Float(horizontal.y+stableShift.z))
+            if gravityFusionTest {
+                let p = gravityContinuousToRaw(SIMD3<Double>(horizontal.x,Double(base.y),horizontal.y))
+                node.simdPosition = SIMD3<Float>(Float(p.x),Float(p.y),Float(p.z))
+            } else {
+                node.simdPosition = SIMD3<Float>(Float(horizontal.x+stableShift.x),base.y+Float(stableShift.y),Float(horizontal.y+stableShift.z))
+            }
             let d = hypot(Float(horizontal.x-camera.x),Float(horizontal.y-camera.z))
             let factor = max(0.8,min(20,d*0.10))/2.4
             node.simdScale = SIMD3<Float>(repeating:factor)
@@ -2816,6 +2923,10 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         if wasStationary != stableStationary {
             fusionLastTarget = 0
             logEvent("STABLE stationary=\(stableStationary)")
+        }
+        if gravityFusionTest && !seedGravityFusion(frame) {
+            fusionState = "Начальный север · держите телефон спокойно"
+            return
         }
         fusionAcceptFix(frame)
         guard fusionOrigin != nil else { return }
@@ -3102,8 +3213,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let gps = fix.map { String(format:"±%.1f м",$0.horizontalAccuracy) } ?? "ожидание"
             let yaw = String(format:"%+.1f°",fusionYaw*180/Double.pi)
             let scale = fusionScaleDiagnostic.map{String(format:"%.2f",$0)} ?? "—"
-            let name = stableTest ? "FUSION STABLE" : "GEO FUSION"
-            let detail = stableTest ? "\nСкачки \(stableJumpCount) · поворот \(Int(stableTurnRate.rounded()))°/с" : ""
+            let name = gravityFusionTest ? "GRAVITY FUSION" : stableTest ? "FUSION STABLE" : "GEO FUSION"
+            let detail = gravityFusionTest ? "\nСкачки \(stableJumpCount) · развороты осей \(gravityRebaseCount)\nСевер старт: \(gravityFusionSeed.map{String(format:"%+.1f°",$0*180/Double.pi)} ?? "ожидание")" : stableTest ? "\nСкачки \(stableJumpCount) · поворот \(Int(stableTurnRate.rounded()))°/с" : ""
             status.text = "\(name) | \(fieldNodes.count)/\(fieldPlaces.count) | GPS \(gps)\n\(fusionState)\nСевер Δ \(yaw) · масштаб AR/GPS \(scale)\nAR: \(tracking) · замеров \(fusionAccepted)"+detail
             return
         }
