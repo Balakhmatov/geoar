@@ -5,6 +5,7 @@ import CoreLocation
 import CoreMotion
 import MapKit
 import simd
+import UniformTypeIdentifiers
 
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -17,7 +18,37 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 }
 
-final class TestController: UIViewController, CLLocationManagerDelegate, ARSessionDelegate {
+final class TestController: UIViewController, CLLocationManagerDelegate, ARSessionDelegate, UIDocumentPickerDelegate {
+    struct PhotoPack: Codable {
+        struct Reference: Codable {
+            let name: String
+            let physicalWidth: Double
+            let image: String
+        }
+        let version: Int
+        let venue: String
+        let references: [Reference]
+    }
+    struct PhotoObservation {
+        let id: UUID
+        let start: TimeInterval
+        let last: TimeInterval
+        let center: SIMD3<Float>
+        let count: Int
+    }
+    var photoMode: Bool { northMode.selectedSegmentIndex == 3 }
+    var nonMagneticMode: Bool { gameWorldMode || photoMode }
+    var photoReferences = Set<ARReferenceImage>()
+    var photoVenue = "ROSTIC'S"
+    var photoImportButton: UIButton?
+    var photoOtherControls: [UIView] = []
+    var photoObservation: PhotoObservation?
+    var photoLocked = false
+    var photoName = ""
+    var photoState = "Загрузите пакет фотоопор"
+    var photoLastObservation: TimeInterval = 0
+    var photoImportGeneration = 0
+    let photoPackKey = "pullup.photo-pack-v1"
     let scene = ARSCNView()
     let location = CLLocationManager()
     let status = UILabel()
@@ -116,7 +147,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var orientationStatus = "Ориентация: ожидание"
     var lastMotionError: String?
     var motionNeedsMovement = false
-    let northMode = UISegmentedControl(items:["ARKit север","Gravity","Game World"])
+    let northMode = UISegmentedControl(items:["Север","Gravity","Game World","Фото AR"])
     var gameWorldMode: Bool { northMode.selectedSegmentIndex == 2 }
     var gameWorldLocked = false
     var gameWorldReference = "не задана"
@@ -143,7 +174,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build game-world-v1")
+        restorePhotoPack()
+        logEvent("build photo-sign-v1")
         auditHealthy = NorthAudit.selfTest()
         logEvent("North audit self-test passed=\(auditHealthy)")
         rawFitHealthy = RawNorthFit.selfTest()
@@ -310,6 +342,15 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         calibration.spacing = 3
         calibration.isHidden = true
         controls.addArrangedSubview(calibration)
+        // Keep all existing experiments; only their controls are hidden in photo mode.
+        photoOtherControls = controls.arrangedSubviews.filter { view in
+            view !== northMode && (view as? UIButton)?.currentTitle != "Сброс трекинга"
+        }
+        let photoImport = button("Загрузить фотоопоры (.json)", #selector(importPhotoPack))
+        photoImport.backgroundColor = .systemBlue
+        photoImport.isHidden = true
+        photoImportButton = photoImport
+        controls.insertArrangedSubview(photoImport,at:1)
         rangeField.placeholder = "Точная дистанция до точки (м)"
         rangeField.borderStyle = .roundedRect
         rangeField.keyboardType = .numbersAndPunctuation
@@ -350,14 +391,22 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         firstControl = nil
         lastGeoTarget = nil
         marker = nil
+        photoLocked = false
+        photoName = ""
+        photoObservation = nil
+        photoLastObservation = 0
     }
     @objc func changeNorthMode() {
         localGravityMode = northMode.selectedSegmentIndex == 1
-        gameDisabledControls.forEach { $0.isHidden = gameWorldMode }
+        photoOtherControls.forEach { $0.isHidden = photoMode }
+        gameDisabledControls.forEach { $0.isHidden = nonMagneticMode }
         gameSyncButton?.isHidden = !gameWorldMode
-        auditBanner.isHidden = gameWorldMode
+        photoImportButton?.isHidden = !photoMode
+        auditBanner.isHidden = nonMagneticMode
         calibration.isHidden = true
-        if gameWorldMode {
+        radar.isHidden = photoMode
+        aim.isHidden = photoMode
+        if nonMagneticMode {
             location.stopUpdatingHeading()
             heading = nil
             motion.stopDeviceMotionUpdates()
@@ -374,7 +423,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             if CLLocationManager.headingAvailable() { location.startUpdatingHeading() }
             startMotionIfAvailable()
         }
-        logEvent("north mode selected \(gameWorldMode ? "gameWorld" : (localGravityMode ? "gravity" : "gravityAndHeading"))")
+        logEvent("north mode selected \(photoMode ? "photoSign" : (gameWorldMode ? "gameWorld" : (localGravityMode ? "gravity" : "gravityAndHeading")))")
         reset()
     }
     @objc func reset() {
@@ -394,6 +443,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         frozenOrigin = nil
         gameWorldLocked = false
         gameWorldReference = "не задана"
+        photoState = photoReferences.isEmpty ? "Загрузите пакет фотоопор" : "Поиск фасада…"
         surveyedCamera = nil
         surveyedTarget = nil
         diagnostic = ""
@@ -442,7 +492,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                 abs(ProcessInfo.processInfo.systemUptime-$0.timestamp) <= 0.3
             } ?? false
             arReadyStreak = hReady && mReady && !motionNeedsMovement && !sensorRestarting ? arReadyStreak+1 : 0
-            if gameWorldMode || (elapsed >= 1 && arReadyStreak >= 3) || elapsed >= 8 {
+            if nonMagneticMode || (elapsed >= 1 && arReadyStreak >= 3) || elapsed >= 8 {
                 let ready = arReadyStreak >= 3
                 arStartPending = false
                 arRunAt = ProcessInfo.processInfo.systemUptime
@@ -453,7 +503,13 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                 tracking = "Инициализация"
                 orientationStatus = gameWorldMode ? "Game World: локальный трекинг, без магнитометра" : (ready ? "Ориентация: свежие данные; точность не подтверждена" : "Ориентация: запуск без подтверждения датчиков")
                 let config = ARWorldTrackingConfiguration()
-                config.worldAlignment = (localGravityMode || gameWorldMode) ? .gravity : .gravityAndHeading
+                config.worldAlignment = (localGravityMode || nonMagneticMode) ? .gravity : .gravityAndHeading
+                if photoMode {
+                    config.detectionImages = photoReferences
+                    config.maximumNumberOfTrackedImages = min(3,photoReferences.count)
+                    config.automaticImageScaleEstimationEnabled = true
+                    orientationStatus = "Фото AR: локальный трекинг, без компаса"
+                }
                 logEvent("AR startup gate result ready=\(ready) CL=\(hReady) CM=\(mReady) movement=\(motionNeedsMovement) elapsed=\(elapsed)")
                 scene.session.run(config, options: [.resetTracking,.removeExistingAnchors])
                 logEvent("AR session start \(northStatus) mode=\(gameWorldMode ? "gameWorld" : (localGravityMode ? "gravity" : "gravityAndHeading"))")
@@ -471,6 +527,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         return frame
     }
     func checkAROrientation(_ frame: ARFrame) {
+        if photoMode { return }
         if gameWorldMode {
             if !arChecked, case .normal = frame.camera.trackingState {
                 arChecked = true
@@ -502,7 +559,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         refresh()
     }
     @objc func startNorthCheck() {
-        guard !gameWorldMode else { return }
+        guard !nonMagneticMode else { return }
         if northPending {
             northPending = false
             northGeneration += 1
@@ -557,7 +614,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         restartTracking()
     }
     func locationManagerShouldDisplayHeadingCalibration(_ manager: CLLocationManager) -> Bool {
-        guard !gameWorldMode else { return false }
+        guard !nonMagneticMode else { return false }
         logEvent("iOS heading calibration requested allowed=true")
         return true
     }
@@ -740,8 +797,9 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         guard !arStartPending, !arInterrupted, frame.timestamp >= arRunAt else { return }
+        if photoMode { updatePhotoSign(frame) }
         checkAROrientation(frame)
-        if !gameWorldMode {
+        if !nonMagneticMode {
             collectNorthCandidates(frame)
             collectRawCalibration(frame)
             collectAuditPose(frame)
@@ -927,7 +985,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         present(map,animated:true)
     }
     func startMotionIfAvailable() {
-        guard !gameWorldMode else { return }
+        guard !nonMagneticMode else { return }
         guard location.authorizationStatus == .authorizedWhenInUse || location.authorizationStatus == .authorizedAlways else { return }
         if motion.isMagnetometerAvailable && !motion.isMagnetometerActive {
             motion.magnetometerUpdateInterval = 0.02
@@ -1017,7 +1075,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         refresh()
     }
     @objc func restartSensors() {
-        guard !gameWorldMode else { return }
+        guard !nonMagneticMode else { return }
         cancelNorthAudit("CM restart")
         cancelRawCalibration("CM restart")
         guard !sensorRestarting else { return }
@@ -1032,7 +1090,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         DispatchQueue.main.asyncAfter(deadline:.now()+1) { [weak self] in
             guard let self = self else { return }
             self.sensorRestarting = false
-            guard !self.gameWorldMode else { return }
+            guard !self.nonMagneticMode else { return }
             self.startMotionIfAvailable()
             if CLLocationManager.headingAvailable() { self.location.startUpdatingHeading() }
             self.logEvent("sensor restart end")
@@ -1466,7 +1524,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         return (report,"\(report.replacingOccurrences(of:"\n",with:"; ")) | \(raw) | \(rawMagText) | \(gyroText) | gyro top Δ CM=\(differenceText(cmTop,gyroTop)) AR timestamp=\(frame.timestamp) transform=\(t)")
     }
     @objc func compareSensors() {
-        guard !gameWorldMode else { return }
+        guard !nonMagneticMode else { return }
         startMotionIfAvailable()
         guard let frame = validARFrame() else {
             diagnostic = "Датчики: дождитесь нормального AR-трекинга"; refresh(); return
@@ -1635,7 +1693,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }.resume()
     }
     func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
-        guard !gameWorldMode else { return }
+        guard !nonMagneticMode else { return }
         heading = newHeading
         collectNorth(newHeading)
         refresh()
@@ -1719,6 +1777,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             logEvent("GAME frame tracking=\(frame.camera.trackingState) camera=\(camera) local=\(arHeading) global=\(degreesText(global)) gps=\(gps) locked=\(gameWorldLocked) yaw=\(geoYaw) offset=\(geoOffset) origin=\(String(describing:frozenOrigin)) nodes=\(nodes)")
             return
         }
+        if photoMode {
+            let images = frame.anchors.compactMap { $0 as? ARImageAnchor }.map { "\($0.referenceImage.name ?? "?"):tracked=\($0.isTracked):scale=\($0.estimatedScaleFactor)" }.joined(separator:";")
+            logEvent("PHOTO frame tracking=\(frame.camera.trackingState) camera=\(camera) locked=\(photoLocked) state=\(photoState) images=\(images) nodes=\(nodes)")
+            return
+        }
         let sensors = sensorReport(frame).1
         logEvent("frame ar=\(frame.camera.trackingState) camera=\(camera) heading=\(arHeading) gps=\(gps) compass=\(compass) yaw=\(geoYaw) offset=\(geoOffset) origin=\(String(describing:frozenOrigin)) nodes=\(nodes) \(walkStatus) | \(sensors)")
     }
@@ -1737,6 +1800,10 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         } catch { notice = "Ошибка экспорта: \(error.localizedDescription)"; refresh() }
     }
     func updateLocator() {
+        if photoMode {
+            locator.text = photoLocked ? "Вывеска зафиксирована • " + photoName : photoState
+            return
+        }
         guard let frame = scene.session.currentFrame else { return }
         let t = frame.camera.transform
         let camera = SIMD3<Float>(t.columns.3.x,t.columns.3.y,t.columns.3.z)
@@ -1767,7 +1834,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
     }
     @objc func toggleWalk() {
-        guard !gameWorldMode else { return }
+        guard !nonMagneticMode else { return }
         walking.toggle()
         walkSamples.removeAll()
         walkStatus = walking ? "Ходьба: идите 60–100 м" : "Ходьба: остановлена"
@@ -1841,7 +1908,143 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         logEvent(walkStatus)
         applyGeo()
     }
+    func decodePhotoPack(_ data: Data) -> (PhotoPack, Set<ARReferenceImage>)? {
+        guard data.count <= 5_000_000, let pack = try? JSONDecoder().decode(PhotoPack.self,from:data),
+              pack.version == 1, !pack.venue.isEmpty, pack.venue.count <= 48,
+              !pack.references.isEmpty, pack.references.count <= 12 else { return nil }
+        var result = Set<ARReferenceImage>()
+        var names = Set<String>()
+        for item in pack.references {
+            guard !item.name.isEmpty, names.insert(item.name).inserted,
+                  item.physicalWidth.isFinite, (0.1...20).contains(item.physicalWidth),
+                  let bytes = Data(base64Encoded:item.image), let image = UIImage(data:bytes)?.cgImage,
+                  image.width >= 64, image.height >= 64, image.width <= 2048, image.height <= 2048 else { return nil }
+            let ref = ARReferenceImage(image,orientation:.up,physicalWidth:CGFloat(item.physicalWidth))
+            ref.name = item.name
+            result.insert(ref)
+        }
+        return (pack,result)
+    }
+    func restorePhotoPack() {
+        guard let data = UserDefaults.standard.data(forKey:photoPackKey), let (pack,refs) = decodePhotoPack(data) else { return }
+        photoVenue = pack.venue
+        photoReferences = refs
+    }
+    @objc func importPhotoPack() {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes:[.json],asCopy:true)
+        picker.delegate = self
+        picker.allowsMultipleSelection = false
+        present(picker,animated:true)
+    }
+    func documentPicker(_ controller: UIDocumentPickerViewController,didPickDocumentsAt urls: [URL]) {
+        guard photoMode, let url = urls.first else { return }
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf:url), let (pack,refs) = decodePhotoPack(data) else {
+            photoState = "Некорректный пакет фотоопор"; refresh(); return
+        }
+        photoImportGeneration += 1
+        let generation = photoImportGeneration
+        photoState = "Проверка фотоопор…"
+        refresh()
+        let group = DispatchGroup()
+        var valid = Set<ARReferenceImage>()
+        for ref in refs {
+            group.enter()
+            ref.validate { error in
+                DispatchQueue.main.async {
+                    if error == nil { valid.insert(ref) }
+                    else { self.logEvent("PHOTO reference rejected \(ref.name ?? "?") \(String(describing:error))") }
+                    group.leave()
+                }
+            }
+        }
+        group.notify(queue:.main) { [weak self] in
+            guard let self = self, generation == self.photoImportGeneration, self.photoMode else { return }
+            guard !valid.isEmpty else { self.photoState = "ARKit отклонил все фотоопоры"; self.refresh(); return }
+            // Persist only references that pass ARKit's own validation.
+            let accepted = Set(valid.compactMap { $0.name })
+            let filtered = PhotoPack(version:pack.version,venue:pack.venue,references:pack.references.filter { accepted.contains($0.name) })
+            if let stored = try? JSONEncoder().encode(filtered) { UserDefaults.standard.set(stored,forKey:self.photoPackKey) }
+            self.photoReferences = valid
+            self.photoVenue = pack.venue
+            self.logEvent("PHOTO import venue=\(pack.venue) accepted=\(valid.count)/\(refs.count)")
+            self.reset()
+            self.setSettingsVisible(false)
+        }
+    }
+    func updatePhotoSign(_ frame: ARFrame) {
+        // Never move the sign based on subsequent recognition or GPS.
+        guard case .normal = frame.camera.trackingState else {
+            photoObservation = nil
+            if photoLocked { marker?.isHidden = true }
+            return
+        }
+        if photoLocked {
+            marker?.isHidden = false
+            return
+        }
+        guard !photoReferences.isEmpty, frame.timestamp-photoLastObservation >= 0.1 else { return }
+        photoLastObservation = frame.timestamp
+        let c = frame.camera.transform.columns.3
+        let camera = SIMD3<Float>(c.x,c.y,c.z)
+        let candidates = frame.anchors.compactMap { $0 as? ARImageAnchor }.filter { anchor in
+            let t = anchor.transform
+            let center = SIMD3<Float>(t.columns.3.x,t.columns.3.y,t.columns.3.z)
+            let range = simd_distance(camera,center)
+            let scale = anchor.estimatedScaleFactor
+            return anchor.isTracked && range.isFinite && (1...100).contains(range)
+                && abs(t.columns.1.y) < 0.35 && scale.isFinite && (0.2...5).contains(scale)
+        }
+        guard let anchor = candidates.first(where: { $0.identifier == photoObservation?.id }) ?? candidates.min(by: {
+            let a = $0.transform.columns.3, b = $1.transform.columns.3
+            return simd_distance(camera,SIMD3<Float>(a.x,a.y,a.z)) < simd_distance(camera,SIMD3<Float>(b.x,b.y,b.z))
+        }) else {
+            photoObservation = nil
+            photoState = "Поиск фасада…"
+            return
+        }
+        let t = anchor.transform.columns.3
+        let center = SIMD3<Float>(t.x,t.y,t.z)
+        let range = simd_distance(camera,center)
+        let tolerance = max(0.20,min(0.70,range*0.015))
+        let name = anchor.referenceImage.name ?? "фасад"
+        if let old = photoObservation, old.id == anchor.identifier,
+           frame.timestamp-old.last <= 0.35, simd_distance(old.center,center) <= tolerance {
+            let count = old.count+1
+            let average = old.center+(center-old.center)/Float(count)
+            photoObservation = PhotoObservation(id:old.id,start:old.start,last:frame.timestamp,center:average,count:count)
+            if frame.timestamp-old.start >= 0.7 && count >= 6 {
+                let physicalHeight = Float(anchor.referenceImage.physicalSize.height*anchor.estimatedScaleFactor)
+                let position = average+SIMD3<Float>(0,physicalHeight/2+1.0,0)
+                let root = SCNNode()
+                let sign = plate(photoVenue,icon:"🍗",color:UIColor(red:0.88,green:0.10,blue:0.13,alpha:1))
+                sign.constraints = [SCNBillboardConstraint()]
+                root.addChildNode(sign)
+                root.simdPosition = position
+                scene.scene.rootNode.addChildNode(root)
+                markers.append(root)
+                marker = root
+                photoLocked = true
+                photoName = name
+                photoState = "ВЫВЕСКА ЗАФИКСИРОВАНА"
+                logEvent("PHOTO lock name=\(name) range=\(range) scale=\(anchor.estimatedScaleFactor) samples=\(count) center=\(average) sign=\(position)")
+                refresh()
+                return
+            }
+        } else {
+            photoObservation = PhotoObservation(id:anchor.identifier,start:frame.timestamp,last:frame.timestamp,center:center,count:1)
+            logEvent("PHOTO candidate name=\(name) range=\(range) scale=\(anchor.estimatedScaleFactor)")
+        }
+        photoState = "Опора найдена: "+name+" · проверка стабильности"
+    }
     func refresh() {
+        if photoMode {
+            status.text = String(format:"ФОТО AR | %.0f FPS | опор %d\n",fps,photoReferences.count)
+                + "\(photoVenue) | \(photoState)\nAR: \(tracking)\nМагнитометр: выключен\n"
+                + (photoLocked ? "Опора: \(photoName) • позиция заморожена" : "Наведите камеру на фасад, слегка перемещайтесь")
+            return
+        }
         if gameWorldMode {
             let gps = fix.map { String(format:"%.6f %.6f ±%.1f м",$0.coordinate.latitude,$0.coordinate.longitude,$0.horizontalAccuracy) } ?? "ожидание"
             let bearing = validARFrame().flatMap { localCameraBearing($0) }
