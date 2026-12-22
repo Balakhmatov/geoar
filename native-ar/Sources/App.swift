@@ -6,6 +6,8 @@ import CoreMotion
 import MapKit
 import simd
 import UniformTypeIdentifiers
+import Vision
+import ImageIO
 
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -39,6 +41,46 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         let count: Int
     }
     var photoMode: Bool { northMode.selectedSegmentIndex == 3 }
+    var fieldTest: Bool { northMode.selectedSegmentIndex >= 4 }
+    var hybridTest: Bool { northMode.selectedSegmentIndex == 5 }
+    struct FieldPlace: Decodable {
+        let _id: String
+        let title: String
+        let lat: Double
+        let lon: Double
+        let height: Double?
+    }
+    struct FieldRef {
+        let place: String
+        let offset: SIMD2<Float>?
+        let wide: Bool
+    }
+    struct FieldEvidence {
+        let position: SIMD3<Float>
+        let weight: Float
+        let name: String
+    }
+    var fieldPlaces: [FieldPlace] = []
+    var fieldNodes: [String:SCNNode] = [:]
+    var fieldBases: [String:SIMD3<Float>] = [:]
+    var fieldImages = Set<ARReferenceImage>()
+    var fieldRefs: [String:FieldRef] = [:]
+    var fieldObservations: [String:PhotoObservation] = [:]
+    var fieldEvidence: [String:FieldEvidence] = [:]
+    var fieldCorrection = SIMD3<Float>(repeating:0)
+    var fieldGeneration = 0
+    var fieldLastUpdate: TimeInterval = 0
+    var fieldMessage = "Загрузка заведений"
+    var fieldMapMessage = "Карта не загружена"
+    var fieldMapPending = false
+    var fieldMapStart: TimeInterval = 0
+    var fieldMapControls: [UIView] = []
+    var fieldScenePrints: [(String,VNFeaturePrintObservation)] = []
+    var fieldSceneBusy = false
+    var fieldSceneLast: TimeInterval = 0
+    let fieldVisionQueue = DispatchQueue(label:"pullup.field.vision")
+    var fieldMapURL: URL { FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent("field-test-v1.worldmap") }
+
     var nonMagneticMode: Bool { gameWorldMode || photoMode }
     var photoReferences = Set<ARReferenceImage>()
     var photoVenue = "ROSTIC'S"
@@ -174,7 +216,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var orientationStatus = "Ориентация: ожидание"
     var lastMotionError: String?
     var motionNeedsMovement = false
-    let northMode = UISegmentedControl(items:["Север","Gravity","Game World","Фото AR"])
+    let northMode = UISegmentedControl(items:["Север","Gravity","Game","Фото","Гео","Микс"])
     var gameWorldMode: Bool { northMode.selectedSegmentIndex == 2 }
     var gameWorldLocked = false
     var gameWorldReference = "не задана"
@@ -202,7 +244,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         scene.session.delegate = self
         scene.session.delegateQueue = .main
         restorePhotoPack()
-        logEvent("build photo-sign-v1")
+        logEvent("build field-hybrid-map-v1")
         auditHealthy = NorthAudit.selfTest()
         logEvent("North audit self-test passed=\(auditHealthy)")
         rawFitHealthy = RawNorthFit.selfTest()
@@ -383,6 +425,14 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         photoServer.isHidden = true
         photoServerButton = photoServer
         controls.insertArrangedSubview(photoServer,at:1)
+        let fieldSave = button("WorldMap: сохранить", #selector(saveFieldMap))
+        let fieldRestore = button("WorldMap: восстановить", #selector(restoreFieldMap))
+        let fieldReload = button("Гео/Микс: обновить заведения", #selector(reloadFieldTest))
+        for b in [fieldSave,fieldRestore,fieldReload] {
+            b.isHidden = true
+            controls.insertArrangedSubview(b,at:1)
+            fieldMapControls.append(b)
+        }
         rangeField.placeholder = "Точная дистанция до точки (м)"
         rangeField.borderStyle = .roundedRect
         rangeField.keyboardType = .numbersAndPunctuation
@@ -427,11 +477,14 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         photoName = ""
         photoObservation = nil
         photoLastObservation = 0
+        fieldNodes.removeAll(); fieldBases.removeAll(); fieldObservations.removeAll(); fieldEvidence.removeAll()
+        fieldCorrection = .zero; fieldLastUpdate = 0; fieldSceneLast = 0
     }
     @objc func changeNorthMode() {
         localGravityMode = northMode.selectedSegmentIndex == 1
-        photoOtherControls.forEach { $0.isHidden = photoMode }
-        gameDisabledControls.forEach { $0.isHidden = nonMagneticMode }
+        photoOtherControls.forEach { $0.isHidden = photoMode || fieldTest }
+        gameDisabledControls.forEach { $0.isHidden = nonMagneticMode || fieldTest }
+        fieldMapControls.forEach { $0.isHidden = !fieldTest }
         gameSyncButton?.isHidden = !gameWorldMode
         photoImportButton?.isHidden = !photoMode
         photoServerButton?.isHidden = !photoMode
@@ -440,10 +493,14 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         photoImportGeneration += 1
         photoManualOverride = false
         photoServerLastRequest = .distantPast
-        auditBanner.isHidden = nonMagneticMode
+        auditBanner.isHidden = nonMagneticMode || fieldTest
         calibration.isHidden = true
-        radar.isHidden = photoMode
-        aim.isHidden = photoMode
+        radar.isHidden = photoMode || fieldTest
+        aim.isHidden = photoMode || fieldTest
+        fieldGeneration += 1
+        fieldSceneBusy = false
+        fieldMapPending = false
+        fieldImages.removeAll(); fieldRefs.removeAll(); fieldScenePrints.removeAll(); fieldPlaces.removeAll()
         if nonMagneticMode {
             location.stopUpdatingHeading()
             heading = nil
@@ -472,8 +529,10 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             photoNetworkState = "ожидание GPS"
         }
         reset()
+        if fieldTest { reloadFieldTest() }
     }
     @objc func reset() {
+        fieldMapPending = false
         northPending = false
         northGeneration += 1
         northSamples.removeAll()
@@ -558,6 +617,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                     config.automaticImageScaleEstimationEnabled = true
                     orientationStatus = "Фото AR: локальный трекинг, без компаса"
                 }
+                if hybridTest {
+                    config.detectionImages = fieldImages
+                    config.maximumNumberOfTrackedImages = min(3,fieldImages.count)
+                    config.automaticImageScaleEstimationEnabled = false
+                }
                 logEvent("AR startup gate result ready=\(ready) CL=\(hReady) CM=\(mReady) movement=\(motionNeedsMovement) elapsed=\(elapsed)")
                 scene.session.run(config, options: [.resetTracking,.removeExistingAnchors])
                 logEvent("AR session start \(northStatus) mode=\(gameWorldMode ? "gameWorld" : (localGravityMode ? "gravity" : "gravityAndHeading"))")
@@ -575,7 +639,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         return frame
     }
     func checkAROrientation(_ frame: ARFrame) {
-        if photoMode { return }
+        if photoMode || fieldTest { return }
         if gameWorldMode {
             if !arChecked, case .normal = frame.camera.trackingState {
                 arChecked = true
@@ -846,6 +910,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         guard !arStartPending, !arInterrupted, frame.timestamp >= arRunAt else { return }
         if photoMode { updatePhotoSign(frame) }
+        if fieldTest { updateFieldTest(frame) }
         checkAROrientation(frame)
         if !nonMagneticMode {
             collectNorthCandidates(frame)
@@ -1821,6 +1886,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         let compass = heading.map { "\($0.trueHeading),\($0.magneticHeading) acc=\($0.headingAccuracy)" } ?? "none"
         let arHeading = wrapDegrees(atan2(Double(-t.columns.2.x),Double(t.columns.2.z))*180/Double.pi)
         let nodes = markers.enumerated().map { i,n in "\(i+1):\(n.simdPosition)" }.joined(separator:";")
+        if fieldTest {
+            let images = frame.anchors.compactMap { $0 as? ARImageAnchor }.map { "\($0.referenceImage.name ?? "?"):tracked=\($0.isTracked)" }.joined(separator:";")
+            logEvent("FIELD frame hybrid=\(hybridTest) tracking=\(frame.camera.trackingState) mapping=\(frame.worldMappingStatus) gps=\(gps) compass=\(compass) camera=\(camera) correction=\(fieldCorrection) evidence=\(fieldEvidence.count) images=\(images) nodes=\(nodes)")
+            return
+        }
         if gameWorldMode {
             let global = gameWorldLocked ? wrapDegrees(arHeading-Double(geoYaw)*180/Double.pi) : nil
             logEvent("GAME frame tracking=\(frame.camera.trackingState) camera=\(camera) local=\(arHeading) global=\(degreesText(global)) gps=\(gps) locked=\(gameWorldLocked) yaw=\(geoYaw) offset=\(geoOffset) origin=\(String(describing:frozenOrigin)) nodes=\(nodes)")
@@ -1849,6 +1919,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         } catch { notice = "Ошибка экспорта: \(error.localizedDescription)"; refresh() }
     }
     func updateLocator() {
+        if fieldTest { locator.text = "\(fieldMessage) • \(fieldMapMessage)"; return }
         if photoMode {
             locator.text = photoLocked ? "Вывеска зафиксирована • " + photoName : photoState
             return
@@ -2244,7 +2315,312 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         photoState = "Опора найдена: "+name+" · проверка стабильности"
     }
+
+    @objc func reloadFieldTest() {
+        guard fieldTest else { return }
+        fieldGeneration += 1
+        let generation = fieldGeneration
+        fieldMessage = "Загрузка заведений"
+        fieldSceneBusy = false
+        let url = URL(string:"https://pullup.website/api/objects")!
+        var request = URLRequest(url:url)
+        request.timeoutInterval = 12
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        URLSession.shared.dataTask(with:request) { [weak self] data,response,error in
+            DispatchQueue.main.async {
+                guard let self = self,self.fieldTest,self.fieldGeneration == generation else { return }
+                guard let data = data,error == nil,(response as? HTTPURLResponse)?.statusCode == 200,
+                      let places = try? JSONDecoder().decode([FieldPlace].self,from:data) else {
+                    self.fieldMessage = "Ошибка загрузки объектов"; self.refresh(); return
+                }
+                let targets = places.filter {
+                    let t = $0.title.lowercased()
+                    return (t.contains("rostic") || t.contains("ростик") || (t.contains("красное") && t.contains("белое")))
+                        && $0.lat.isFinite && $0.lon.isFinite && abs($0.lat) <= 90 && abs($0.lon) <= 180
+                }
+                // When duplicate titles exist, take the nearest two distinct brands.
+                let sorted = targets.sorted { a,b in
+                    guard let fix = self.fix else { return a._id < b._id }
+                    return fix.distance(from:CLLocation(latitude:a.lat,longitude:a.lon)) < fix.distance(from:CLLocation(latitude:b.lat,longitude:b.lon))
+                }
+                var seen = Set<String>()
+                self.fieldPlaces = sorted.filter { p in
+                    let key = p.title.lowercased().contains("красное") ? "kb" : "rostics"
+                    return seen.insert(key).inserted
+                }
+                self.fieldMessage = "Заведений: \(self.fieldPlaces.count)"
+                self.logEvent("FIELD places "+self.fieldPlaces.map { "\($0._id):\($0.title):\($0.lat),\($0.lon)" }.joined(separator:";"))
+                if self.hybridTest { self.loadFieldImages(generation) }
+                self.refresh()
+            }
+        }.resume()
+    }
+    func loadFieldImages(_ generation:Int) {
+        let group = DispatchGroup()
+        var images = Set<ARReferenceImage>()
+        var refs: [String:FieldRef] = [:]
+        var prints: [(String,VNFeaturePrintObservation)] = []
+        for place in fieldPlaces {
+            guard place._id.count == 24,place._id.allSatisfy({ $0.isHexDigit }),
+                  let url = URL(string:"https://pullup.website/api/photo-signs/"+place._id) else { continue }
+            group.enter()
+            var request = URLRequest(url:url)
+            request.timeoutInterval = 12
+            URLSession.shared.dataTask(with:request) { [weak self] data,response,error in
+                guard let self = self,let data = data,error == nil,(response as? HTTPURLResponse)?.statusCode == 200,
+                      let pack = try? JSONDecoder().decode(PhotoPack.self,from:data),pack.version == 1 else { group.leave(); return }
+                for item in pack.references.prefix(12) {
+                    guard item.physicalWidth.isFinite,(0.1...20).contains(item.physicalWidth),
+                          let bytes = Data(base64Encoded:item.image),let image = UIImage(data:bytes)?.cgImage,
+                          image.width >= 64,image.height >= 64,image.width <= 2048,image.height <= 2048 else { continue }
+                    let name = place._id+"|"+item.name
+                    if item.name.hasPrefix("scene-") {
+                        group.enter()
+                        self.fieldVisionQueue.async {
+                            let req = VNGenerateImageFeaturePrintRequest()
+                            req.imageCropAndScaleOption = .centerCrop
+                            try? VNImageRequestHandler(cgImage:image,options:[:]).perform([req])
+                            let print = req.results?.first as? VNFeaturePrintObservation
+                            DispatchQueue.main.async {
+                                if let print = print { prints.append((name,print)) }
+                                group.leave()
+                            }
+                        }
+                        continue
+                    }
+                    let ref = ARReferenceImage(image,orientation:.up,physicalWidth:CGFloat(item.physicalWidth))
+                    ref.name = name
+                    group.enter()
+                    ref.validate { error in
+                        DispatchQueue.main.async {
+                            if error == nil {
+                                images.insert(ref)
+                                let offset = item.offsetY.map { SIMD2<Float>(Float(item.offsetX ?? 0),Float($0)) }
+                                refs[name] = FieldRef(place:place._id,offset:offset,wide:item.name.hasPrefix("wide-"))
+                            } else { self.logEvent("FIELD rejected "+name) }
+                            group.leave()
+                        }
+                    }
+                }
+                group.leave()
+            }.resume()
+        }
+        group.notify(queue:.main) { [weak self] in
+            guard let self = self,self.hybridTest,self.fieldGeneration == generation else { return }
+            self.fieldImages = images; self.fieldRefs = refs; self.fieldScenePrints = prints
+            self.fieldMessage = "Опор: \(images.count), сцен: \(prints.count)"
+            self.logEvent("FIELD refs ready images=\(images.count) scenes=\(prints.count)")
+            if !self.arStartPending,!self.arInterrupted,!self.fieldMapPending,
+               let config = self.scene.session.configuration as? ARWorldTrackingConfiguration {
+                config.detectionImages = images
+                config.maximumNumberOfTrackedImages = min(3,images.count)
+                config.automaticImageScaleEstimationEnabled = false
+                self.scene.session.run(config,options:[])
+            }
+            self.refresh()
+        }
+    }
+    func fieldNode(_ place:FieldPlace,position:SIMD3<Float>) {
+        guard fieldNodes[place._id] == nil else { return }
+        let root = SCNNode()
+        let kb = place.title.lowercased().contains("красное")
+        let sign = plate(kb ? "КБ" : "ROSTIC’S",icon:kb ? "КБ" : "🍗",color:UIColor(red:0.88,green:0.10,blue:0.13,alpha:1))
+        sign.constraints = [SCNBillboardConstraint()]
+        root.addChildNode(sign)
+        root.simdPosition = position
+        scene.scene.rootNode.addChildNode(root)
+        fieldNodes[place._id] = root; fieldBases[place._id] = position; markers.append(root)
+        logEvent("FIELD spawn id=\(place._id) pos=\(position)")
+    }
+    func updateFieldTest(_ frame: ARFrame) {
+        if fieldMapPending {
+            if case .normal = frame.camera.trackingState {
+                let anchors = frame.anchors.filter { ($0.name ?? "").hasPrefix("pullup-field-") }
+                for place in fieldPlaces {
+                    if let anchor = anchors.first(where: { $0.name == "pullup-field-"+place._id }) {
+                        let p = anchor.transform.columns.3
+                        fieldNode(place,position:SIMD3<Float>(p.x,p.y,p.z))
+                    }
+                }
+                if !fieldNodes.isEmpty {
+                    fieldMapPending = false
+                    fieldMapMessage = String(format:"Восстановлено %.1f с",frame.timestamp-fieldMapStart)
+                    logEvent("FIELD map restored seconds=\(frame.timestamp-fieldMapStart) nodes=\(fieldNodes.count)")
+                }
+            }
+            if fieldMapPending,frame.timestamp-fieldMapStart > 15 {
+                fieldMapPending = false
+                fieldMapMessage = "Тайм-аут 15 с → GPS"
+                logEvent("FIELD map timeout")
+                reset()
+            }
+            if fieldMapPending { return }
+        }
+        guard case .normal = frame.camera.trackingState else { return }
+        let c = frame.camera.transform.columns.3
+        let camera = SIMD3<Float>(c.x,c.y,c.z)
+        if let f = fix,abs(f.timestamp.timeIntervalSinceNow) <= 5,f.horizontalAccuracy > 0,f.horizontalAccuracy <= 100 {
+            if frozenOrigin == nil {
+                frozenOrigin = geoOrigin() ?? (f.coordinate.latitude+Double(camera.z)/111132,f.coordinate.longitude-Double(camera.x)/(111320*cos(f.coordinate.latitude * .pi/180)))
+                logEvent("FIELD origin \(String(describing:frozenOrigin)) gpsAcc=\(f.horizontalAccuracy)")
+            }
+            if let origin = frozenOrigin {
+                for place in fieldPlaces where fieldNodes[place._id] == nil {
+                    let e = (place.lon-origin.1)*111320*cos(origin.0 * .pi/180)
+                    let n = (place.lat-origin.0)*111132
+                    let h = Float(max(3.0,min(12.0,place.height ?? 4.5)))-1.5
+                    fieldNode(place,position:SIMD3<Float>(Float(e),camera.y+h,Float(-n)))
+                }
+            }
+        }
+        if hybridTest,frame.timestamp-fieldLastUpdate >= 0.12 {
+            fieldLastUpdate = frame.timestamp
+            updateFieldEvidence(frame,camera:camera)
+            testFieldScene(frame)
+        }
+        for (id,node) in fieldNodes {
+            guard let base = fieldBases[id] else { continue }
+            var target = base+fieldCorrection
+            if let evidence = fieldEvidence[id] {
+                let w = evidence.weight
+                target = target*(1-w)+evidence.position*w
+            }
+            if hybridTest { node.simdPosition += (target-node.simdPosition)*0.065 }
+            let delta = node.simdPosition-camera
+            let d = hypot(delta.x,delta.z)
+            let factor = max(0.8,min(20,d*0.10))/2.4
+            node.simdScale = SIMD3<Float>(repeating:factor)
+            node.isHidden = d > 200
+        }
+    }
+    func updateFieldEvidence(_ frame:ARFrame,camera:SIMD3<Float>) {
+        for a in frame.anchors.compactMap({$0 as? ARImageAnchor}) where a.isTracked {
+            guard let name = a.referenceImage.name,let ref = fieldRefs[name],let base = fieldBases[ref.place] else { continue }
+            let t = a.transform
+            let center = SIMD3<Float>(t.columns.3.x,t.columns.3.y,t.columns.3.z)
+            let range = simd_distance(camera,center)
+            guard range.isFinite,(1...100).contains(range),abs(t.columns.1.y)<0.35 else { continue }
+            let tol = max(0.2,min(0.8,range*0.015))
+            let old = fieldObservations[name]
+            let obs:PhotoObservation
+            if let old = old,old.id == a.identifier,frame.timestamp-old.last <= 0.5,simd_distance(old.center,center)<=tol {
+                obs = PhotoObservation(id:old.id,start:old.start,last:frame.timestamp,center:old.center+(center-old.center)/Float(old.count+1),count:old.count+1)
+            } else {
+                obs = PhotoObservation(id:a.identifier,start:frame.timestamp,last:frame.timestamp,center:center,count:1)
+                logEvent("FIELD candidate name=\(name) range=\(range)")
+            }
+            fieldObservations[name] = obs
+            guard obs.count >= 6,frame.timestamp-obs.start >= 0.7 else { continue }
+            var position = obs.center+SIMD3<Float>(0,Float(a.referenceImage.physicalSize.height)/2+1,0)
+            if let offset = ref.offset {
+                let x = SIMD3<Float>(t.columns.0.x,0,t.columns.0.z)
+                if simd_length(x)>0.1 { position = obs.center+simd_normalize(x)*offset.x+SIMD3<Float>(0,offset.y,0) }
+            }
+            let weight:Float = ref.wide ? max(0.2,min(0.45,25/range)) : max(0.45,min(0.95,20/range))
+            guard simd_distance(position,base)<40 else {
+                if obs.count == 7 { logEvent("FIELD rejected correction name=\(name) delta=\(simd_distance(position,base))") }
+                continue
+            }
+            if let prior = fieldEvidence[ref.place],prior.weight >= weight { continue }
+            fieldEvidence[ref.place] = FieldEvidence(position:position,weight:weight,name:name)
+            logEvent("FIELD evidence name=\(name) range=\(range) weight=\(weight) pos=\(position) base=\(base)")
+            // One correspondence supports translation only, not a global yaw solution.
+            var sum = SIMD3<Float>(repeating:0)
+            var total:Float = 0
+            for (id,e) in fieldEvidence {
+                if let b = fieldBases[id] {
+                    var shift = e.position-b
+                    shift.y = 0
+                    sum += shift*e.weight; total += e.weight
+                }
+            }
+            if total>0 { fieldCorrection = sum/total*0.35 }
+            logEvent("FIELD shared translation=\(fieldCorrection) evidence=\(fieldEvidence.count)")
+        }
+    }
+    func testFieldScene(_ frame:ARFrame) {
+        guard !fieldScenePrints.isEmpty,!fieldSceneBusy,frame.timestamp-fieldSceneLast>=1.5 else { return }
+        fieldSceneLast = frame.timestamp; fieldSceneBusy = true
+        let generation = fieldGeneration
+        let refs = fieldScenePrints
+        let buffer = frame.capturedImage
+        fieldVisionQueue.async { [weak self] in
+            let req = VNGenerateImageFeaturePrintRequest()
+            req.imageCropAndScaleOption = .centerCrop
+            try? VNImageRequestHandler(cvPixelBuffer:buffer,orientation:.right,options:[:]).perform([req])
+            var results:[(String,Float)] = []
+            if let current = req.results?.first as? VNFeaturePrintObservation {
+                for (name,reference) in refs {
+                    var distance:Float = 0
+                    if (try? current.computeDistance(&distance,to:reference)) != nil { results.append((name,distance)) }
+                }
+            }
+            let best = results.sorted{$0.1<$1.1}.prefix(3).map{String(format:"%@=%.3f",$0.0,$0.1)}.joined(separator:";")
+            DispatchQueue.main.async {
+                guard let self = self,self.fieldGeneration == generation else { return }
+                self.fieldSceneBusy = false
+                self.logEvent("FIELD scene distances "+best)
+            }
+        }
+    }
+    @objc func saveFieldMap() {
+        guard fieldTest,!fieldMapPending,let frame = validARFrame(),!fieldNodes.isEmpty,
+              frame.worldMappingStatus == .mapped || frame.worldMappingStatus == .extending else {
+            fieldMapMessage = "Карта не готова: осмотрите окружение"; refresh();return
+        }
+        let positions = fieldNodes.mapValues{$0.simdPosition}
+        let generation = fieldGeneration
+        scene.session.getCurrentWorldMap { [weak self] map,error in
+            DispatchQueue.main.async {
+                guard let self = self,self.fieldTest,self.fieldGeneration == generation else { return }
+                guard let map = map,error == nil else { self.fieldMapMessage = "Ошибка карты"; self.refresh();return }
+                map.anchors.removeAll { ($0.name ?? "").hasPrefix("pullup-field-") }
+                for (id,p) in positions {
+                    var t = matrix_identity_float4x4
+                    t.columns.3 = SIMD4<Float>(p.x,p.y,p.z,1)
+                    map.anchors.append(ARAnchor(name:"pullup-field-"+id,transform:t))
+                }
+                do {
+                    let data = try NSKeyedArchiver.archivedData(withRootObject:map,requiringSecureCoding:true)
+                    try data.write(to:self.fieldMapURL,options:.atomic)
+                    self.fieldMapMessage = "Сохранено \(data.count/1024) КБ"
+                    self.logEvent("FIELD map saved bytes=\(data.count) nodes=\(positions.count)")
+                } catch { self.fieldMapMessage = "Ошибка записи карты" }
+                self.refresh()
+            }
+        }
+    }
+    @objc func restoreFieldMap() {
+        guard fieldTest,!fieldPlaces.isEmpty,let data = try? Data(contentsOf:fieldMapURL),
+              let map = try? NSKeyedUnarchiver.unarchivedObject(ofClass:ARWorldMap.self,from:data) else {
+            fieldMapMessage = "Нет карты или заведений";refresh();return
+        }
+        clear(); frozenOrigin = nil
+        let config = ARWorldTrackingConfiguration()
+        config.worldAlignment = .gravityAndHeading
+        if hybridTest {
+            config.detectionImages = fieldImages
+            config.maximumNumberOfTrackedImages = min(3,fieldImages.count)
+            config.automaticImageScaleEstimationEnabled = false
+        }
+        config.initialWorldMap = map
+        fieldMapPending = true
+        fieldMapStart = ProcessInfo.processInfo.systemUptime
+        arStartGeneration += 1; arStartPending = false; arInterrupted = false
+        arRunAt = fieldMapStart
+        fieldMapMessage = "Восстановление карты…"
+        logEvent("FIELD map restore start")
+        scene.session.run(config,options:[.resetTracking,.removeExistingAnchors])
+        refresh()
+    }
+
     func refresh() {
+        if fieldTest {
+            let gps = fix.map { String(format:"±%.1f м",$0.horizontalAccuracy) } ?? "ожидание"
+            let mapping = scene.session.currentFrame.map { String(describing:$0.worldMappingStatus) } ?? "—"
+            status.text = "\(hybridTest ? "МИКС" : "ГЕО") | \(fieldNodes.count)/\(fieldPlaces.count) | GPS \(gps)\n\(fieldMessage)\nAR: \(tracking) | Map: \(mapping)\n\(fieldMapMessage) | опоры \(fieldImages.count)"
+            return
+        }
         if photoMode {
             status.text = String(format:"ФОТО AR | %.0f FPS | опор %d\n",fps,photoReferences.count)
                 + "\(photoVenue) | \(photoState)\nОпоры: \(photoPackSource) · \(photoNetworkState)\nAR: \(tracking)\nМагнитометр: выключен\n"
