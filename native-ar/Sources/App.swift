@@ -40,11 +40,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         let center: SIMD3<Float>
         let count: Int
     }
-    var photoMode: Bool { northMode.selectedSegmentIndex == 3 }
-    var fieldTest: Bool { northMode.selectedSegmentIndex >= 4 }
-    var hybridTest: Bool { northMode.selectedSegmentIndex == 5 }
-    var fusionTest: Bool { northMode.selectedSegmentIndex == 6 || stableTest }
-    var stableTest: Bool { northMode.selectedSegmentIndex == 7 }
+    var photoMode: Bool { selectedModeIndex == 3 }
+    var fieldTest: Bool { selectedModeIndex >= 4 }
+    var hybridTest: Bool { selectedModeIndex == 5 }
+    var fusionTest: Bool { selectedModeIndex == 6 || stableTest }
+    var stableTest: Bool { selectedModeIndex == 7 }
     // Continuous Fusion coordinate frame. A raw ARKit position discontinuity
     // translates the display frame, not the geographic fit or the virtual city.
     var stableShift = SIMD3<Double>(repeating:0)
@@ -267,8 +267,10 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var orientationStatus = "Ориентация: ожидание"
     var lastMotionError: String?
     var motionNeedsMovement = false
-    let northMode = UISegmentedControl(items:["Север","Gravity","Game","Фото","Гео","Микс","Fusion","Stable"])
-    var gameWorldMode: Bool { northMode.selectedSegmentIndex == 2 }
+    let northMode = UIButton(type:.system)
+    let modeNames = ["Север","Gravity","Game","Фото","Гео","Микс","Fusion","Stable"]
+    var selectedModeIndex = 0
+    var gameWorldMode: Bool { selectedModeIndex == 2 }
     var gameWorldLocked = false
     var gameWorldReference = "не задана"
     var gameDisabledControls: [UIView] = []
@@ -295,7 +297,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         scene.session.delegate = self
         scene.session.delegateQueue = .main
         restorePhotoPack()
-        logEvent("build geo-fusion-stable-v2")
+        logEvent("build geo-fusion-stable-v2-menu")
         auditHealthy = NorthAudit.selfTest()
         logEvent("North audit self-test passed=\(auditHealthy)")
         rawFitHealthy = RawNorthFit.selfTest()
@@ -417,8 +419,14 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         controls.addArrangedSubview(row)
         controls.addArrangedSubview(button("Убрать объекты", #selector(clear)))
         controls.addArrangedSubview(button("Сброс трекинга", #selector(reset)))
-        northMode.selectedSegmentIndex = 0
-        northMode.addTarget(self,action:#selector(changeNorthMode),for:.valueChanged)
+        selectedModeIndex = 0
+        northMode.tintColor = .white
+        northMode.backgroundColor = .darkGray
+        northMode.layer.cornerRadius = 8
+        northMode.titleLabel?.font = .systemFont(ofSize:16,weight:.semibold)
+        northMode.heightAnchor.constraint(greaterThanOrEqualToConstant:44).isActive = true
+        northMode.showsMenuAsPrimaryAction = true
+        rebuildModeMenu()
         controls.insertArrangedSubview(northMode,at:0)
         let rawControl = button("RAW: начать калибровку (25 с)", #selector(toggleRawCalibration))
         rawButton = rawControl
@@ -532,8 +540,19 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         fieldCorrection = .zero; fieldLastUpdate = 0; fieldSceneLast = 0
         resetFusionState()
     }
+    func rebuildModeMenu() {
+        northMode.setTitle("Режим: \(modeNames[selectedModeIndex])  ▾",for:.normal)
+        northMode.menu = UIMenu(title:"Режим AR",children:modeNames.enumerated().map { index,name in
+            UIAction(title:name,state:index == selectedModeIndex ? .on : .off) { [weak self] _ in
+                guard let self = self,self.selectedModeIndex != index else { return }
+                self.selectedModeIndex = index
+                self.rebuildModeMenu()
+                self.changeNorthMode()
+            }
+        })
+    }
     @objc func changeNorthMode() {
-        localGravityMode = northMode.selectedSegmentIndex == 1
+        localGravityMode = selectedModeIndex == 1
         photoOtherControls.forEach { $0.isHidden = photoMode || fieldTest }
         gameDisabledControls.forEach { $0.isHidden = nonMagneticMode || fieldTest }
         fieldMapControls.forEach { v in
