@@ -24,6 +24,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let name: String
             let physicalWidth: Double
             let image: String
+            let offsetX: Double?
+            let offsetY: Double?
         }
         let version: Int
         let venue: String
@@ -49,6 +51,31 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var photoLastObservation: TimeInterval = 0
     var photoImportGeneration = 0
     let photoPackKey = "pullup.photo-pack-v1"
+    let photoServerCacheKey = "pullup.photo-server-cache-v1"
+    struct NearbyPhotoSigns: Decodable {
+        struct Place: Decodable {
+            let id: String
+            let venue: String
+            let distance: Double
+            let revision: String
+        }
+        let places: [Place]
+    }
+    struct CachedPhotoSign: Codable {
+        let id: String
+        let revision: String
+        let pack: PhotoPack
+    }
+    var photoOffsets: [String:SIMD2<Float>] = [:]
+    var photoServerButton: UIButton?
+    var photoServerBusy = false
+    var photoServerLastRequest = Date.distantPast
+    var photoServerGeneration = 0
+    var photoServerRevision: String?
+    var photoServerID: String?
+    var photoManualOverride = false
+    var photoPackSource = "нет"
+    var photoNetworkState = "ожидание GPS"
     let scene = ARSCNView()
     let location = CLLocationManager()
     let status = UILabel()
@@ -351,6 +378,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         photoImport.isHidden = true
         photoImportButton = photoImport
         controls.insertArrangedSubview(photoImport,at:1)
+        let photoServer = button("Фото AR: загрузить с сервера", #selector(reloadPhotoServer))
+        photoServer.backgroundColor = .systemGreen
+        photoServer.isHidden = true
+        photoServerButton = photoServer
+        controls.insertArrangedSubview(photoServer,at:1)
         rangeField.placeholder = "Точная дистанция до точки (м)"
         rangeField.borderStyle = .roundedRect
         rangeField.keyboardType = .numbersAndPunctuation
@@ -402,6 +434,12 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         gameDisabledControls.forEach { $0.isHidden = nonMagneticMode }
         gameSyncButton?.isHidden = !gameWorldMode
         photoImportButton?.isHidden = !photoMode
+        photoServerButton?.isHidden = !photoMode
+        photoServerGeneration += 1
+        photoServerBusy = false
+        photoImportGeneration += 1
+        photoManualOverride = false
+        photoServerLastRequest = .distantPast
         auditBanner.isHidden = nonMagneticMode
         calibration.isHidden = true
         radar.isHidden = photoMode
@@ -424,6 +462,15 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             startMotionIfAvailable()
         }
         logEvent("north mode selected \(photoMode ? "photoSign" : (gameWorldMode ? "gameWorld" : (localGravityMode ? "gravity" : "gravityAndHeading")))")
+        if photoMode {
+            photoReferences.removeAll()
+            photoOffsets.removeAll()
+            photoServerID = nil
+            photoServerRevision = nil
+            photoPackSource = "нет"
+            photoVenue = "Поиск заведения"
+            photoNetworkState = "ожидание GPS"
+        }
         reset()
     }
     @objc func reset() {
@@ -432,6 +479,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         northSamples.removeAll()
         northStatus = "Север: обычный запуск"
         restartTracking()
+        if photoMode { requestNearbyPhotoSigns() }
     }
     func restartTracking() {
         clear()
@@ -443,7 +491,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         frozenOrigin = nil
         gameWorldLocked = false
         gameWorldReference = "не задана"
-        photoState = photoReferences.isEmpty ? "Загрузите пакет фотоопор" : "Поиск фасада…"
+        photoState = photoReferences.isEmpty ? "Ожидание фотоопор" : "Поиск фасада…"
         surveyedCamera = nil
         surveyedTarget = nil
         diagnostic = ""
@@ -1710,6 +1758,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     @objc func down() { nudge(SIMD3<Float>(0,-1,0)) }
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         fix = locations.last
+        if photoMode { requestNearbyPhotoSigns() }
         if let f = fix, let frame = validARFrame(),
            abs(f.timestamp.timeIntervalSinceNow) < 3, f.horizontalAccuracy > 0 {
             let t = frame.camera.transform.columns.3
@@ -1917,6 +1966,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         for item in pack.references {
             guard !item.name.isEmpty, names.insert(item.name).inserted,
                   item.physicalWidth.isFinite, (0.1...20).contains(item.physicalWidth),
+                  item.offsetX.map({ $0.isFinite && abs($0) <= 30 }) ?? true,
+                  item.offsetY.map({ $0.isFinite && abs($0) <= 30 }) ?? true,
                   let bytes = Data(base64Encoded:item.image), let image = UIImage(data:bytes)?.cgImage,
                   image.width >= 64, image.height >= 64, image.width <= 2048, image.height <= 2048 else { return nil }
             let ref = ARReferenceImage(image,orientation:.up,physicalWidth:CGFloat(item.physicalWidth))
@@ -1929,6 +1980,145 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         guard let data = UserDefaults.standard.data(forKey:photoPackKey), let (pack,refs) = decodePhotoPack(data) else { return }
         photoVenue = pack.venue
         photoReferences = refs
+        applyPhotoOffsets(pack)
+        photoPackSource = "локальный файл"
+    }
+    func applyPhotoOffsets(_ pack: PhotoPack) {
+        photoOffsets.removeAll()
+        for ref in pack.references {
+            if let y = ref.offsetY {
+                photoOffsets[ref.name] = SIMD2<Float>(Float(ref.offsetX ?? 0),Float(y))
+            }
+        }
+    }
+    @objc func reloadPhotoServer() {
+        guard photoMode else { return }
+        photoImportGeneration += 1
+        photoServerGeneration += 1
+        photoServerBusy = false
+        photoManualOverride = false
+        photoServerLastRequest = .distantPast
+        if photoLocked { reset() }
+        requestNearbyPhotoSigns(force:true)
+    }
+    func requestNearbyPhotoSigns(force: Bool = false) {
+        guard photoMode, !photoManualOverride, !photoLocked, !photoServerBusy,
+              force || Date().timeIntervalSince(photoServerLastRequest) >= 15 else { return }
+        guard let f = fix, abs(f.timestamp.timeIntervalSinceNow) <= 15,
+              f.horizontalAccuracy > 0, f.horizontalAccuracy <= 100 else {
+            photoNetworkState = "ожидание GPS"; refresh(); return
+        }
+        var components = URLComponents(string:"https://pullup.website/api/photo-signs/nearby")!
+        components.queryItems = [URLQueryItem(name:"lat",value:String(f.coordinate.latitude)),URLQueryItem(name:"lon",value:String(f.coordinate.longitude))]
+        guard let url = components.url else { return }
+        photoServerBusy = true
+        photoServerLastRequest = Date()
+        photoServerGeneration += 1
+        let generation = photoServerGeneration
+        photoNetworkState = "поиск опор на сервере"
+        refresh()
+        var req = URLRequest(url:url)
+        req.timeoutInterval = 10
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        URLSession.shared.dataTask(with:req) { [weak self] data,response,error in
+            DispatchQueue.main.async {
+                guard let self = self,self.photoMode,!self.photoManualOverride,generation == self.photoServerGeneration else { return }
+                guard !self.photoLocked else { self.photoServerBusy = false; return }
+                guard let data = data, error == nil, (response as? HTTPURLResponse)?.statusCode == 200,
+                      let list = try? JSONDecoder().decode(NearbyPhotoSigns.self,from:data) else {
+                    self.photoServerBusy = false
+                    self.photoNetworkState = "сервер недоступен; можно импортировать файл"
+                    self.refresh(); return
+                }
+                guard let place = list.places.first else {
+                    self.photoServerBusy = false
+                    self.photoNetworkState = "нет опубликованных опор в радиусе 200 м"
+                    if self.photoServerID != nil || !self.photoReferences.isEmpty {
+                        self.photoReferences.removeAll()
+                        self.photoOffsets.removeAll()
+                        self.photoServerID = nil
+                        self.photoServerRevision = nil
+                        self.photoPackSource = "нет"
+                        self.photoVenue = "Поиск заведения"
+                        self.reset()
+                    }
+                    self.refresh(); return
+                }
+                if self.photoServerID == place.id && self.photoServerRevision == place.revision && !self.photoReferences.isEmpty {
+                    self.photoServerBusy = false
+                    self.photoNetworkState = "опоры актуальны"
+                    self.refresh(); return
+                }
+                if let stored = UserDefaults.standard.data(forKey:self.photoServerCacheKey),
+                   let cache = try? JSONDecoder().decode(CachedPhotoSign.self,from:stored),
+                   cache.id == place.id, cache.revision == place.revision,
+                   let bytes = try? JSONEncoder().encode(cache.pack),
+                   let (pack,refs) = self.decodePhotoPack(bytes) {
+                    self.installServerPhotoPack(pack,refs:refs,place:place,generation:generation)
+                    return
+                }
+                self.fetchPhotoServerPack(place,generation:generation)
+            }
+        }.resume()
+    }
+    func fetchPhotoServerPack(_ place: NearbyPhotoSigns.Place,generation:Int) {
+        guard place.id.count == 24, place.id.allSatisfy({ $0.isHexDigit }),
+              let url = URL(string:"https://pullup.website/api/photo-signs/"+place.id) else {
+            photoServerBusy = false; photoNetworkState = "неверный ID места"; refresh(); return
+        }
+        photoNetworkState = "загрузка: "+place.venue
+        refresh()
+        var req = URLRequest(url:url)
+        req.timeoutInterval = 15
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        URLSession.shared.dataTask(with:req) { [weak self] data,response,error in
+            DispatchQueue.main.async {
+                guard let self = self,self.photoMode,!self.photoManualOverride,generation == self.photoServerGeneration else { return }
+                guard !self.photoLocked else { self.photoServerBusy = false; return }
+                guard let data = data,error == nil,(response as? HTTPURLResponse)?.statusCode == 200,
+                      let (pack,refs) = self.decodePhotoPack(data) else {
+                    self.photoServerBusy = false; self.photoNetworkState = "пакет с сервера не загружен"; self.refresh(); return
+                }
+                self.installServerPhotoPack(pack,refs:refs,place:place,generation:generation)
+            }
+        }.resume()
+    }
+    func installServerPhotoPack(_ pack:PhotoPack,refs:Set<ARReferenceImage>,place:NearbyPhotoSigns.Place,generation:Int) {
+        let group = DispatchGroup()
+        var valid = Set<ARReferenceImage>()
+        photoNetworkState = "проверка ARKit: "+pack.venue
+        refresh()
+        for ref in refs {
+            group.enter()
+            ref.validate { error in
+                DispatchQueue.main.async {
+                    if error == nil { valid.insert(ref) }
+                    else { self.logEvent("PHOTO server reference rejected "+(ref.name ?? "?")) }
+                    group.leave()
+                }
+            }
+        }
+        group.notify(queue:.main) { [weak self] in
+            guard let self = self,self.photoMode,!self.photoManualOverride,generation == self.photoServerGeneration else { return }
+            self.photoServerBusy = false
+            guard !self.photoLocked else { return }
+            guard !valid.isEmpty else { self.photoNetworkState = "ARKit отклонил серверные опоры";self.refresh();return }
+            let accepted = Set(valid.compactMap { $0.name })
+            let filtered = PhotoPack(version:pack.version,venue:pack.venue,references:pack.references.filter { accepted.contains($0.name) })
+            if let data = try? JSONEncoder().encode(CachedPhotoSign(id:place.id,revision:place.revision,pack:filtered)) {
+                UserDefaults.standard.set(data,forKey:self.photoServerCacheKey)
+            }
+            self.photoReferences = valid
+            self.photoVenue = pack.venue
+            self.applyPhotoOffsets(filtered)
+            self.photoServerID = place.id
+            self.photoServerRevision = place.revision
+            self.photoPackSource = "сервер"
+            self.photoNetworkState = "загружено "+String(valid.count)+"/"+String(refs.count)
+            self.logEvent("PHOTO server install id="+place.id+" revision="+place.revision+" refs="+String(valid.count))
+            self.reset()
+            self.setSettingsVisible(false)
+        }
     }
     @objc func importPhotoPack() {
         let picker = UIDocumentPickerViewController(forOpeningContentTypes:[.json],asCopy:true)
@@ -1943,6 +2133,9 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         guard let data = try? Data(contentsOf:url), let (pack,refs) = decodePhotoPack(data) else {
             photoState = "Некорректный пакет фотоопор"; refresh(); return
         }
+        photoManualOverride = true
+        photoServerGeneration += 1
+        photoServerBusy = false
         photoImportGeneration += 1
         let generation = photoImportGeneration
         photoState = "Проверка фотоопор…"
@@ -1968,6 +2161,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             if let stored = try? JSONEncoder().encode(filtered) { UserDefaults.standard.set(stored,forKey:self.photoPackKey) }
             self.photoReferences = valid
             self.photoVenue = pack.venue
+            self.applyPhotoOffsets(filtered)
+            self.photoPackSource = "локальный файл"
+            self.photoServerID = nil
+            self.photoServerRevision = nil
+            self.photoNetworkState = "ручной импорт"
             self.logEvent("PHOTO import venue=\(pack.venue) accepted=\(valid.count)/\(refs.count)")
             self.reset()
             self.setSettingsVisible(false)
@@ -2016,7 +2214,15 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             photoObservation = PhotoObservation(id:old.id,start:old.start,last:frame.timestamp,center:average,count:count)
             if frame.timestamp-old.start >= 0.7 && count >= 6 {
                 let physicalHeight = Float(anchor.referenceImage.physicalSize.height*anchor.estimatedScaleFactor)
-                let position = average+SIMD3<Float>(0,physicalHeight/2+1.0,0)
+                var displacement = SIMD3<Float>(0,physicalHeight/2+1.0,0)
+                if let offset = photoOffsets[name] {
+                    let x = anchor.transform.columns.0
+                    let horizontal = SIMD3<Float>(x.x,0,x.z)
+                    if simd_length(horizontal) > 0.1 {
+                        displacement = simd_normalize(horizontal)*offset.x + SIMD3<Float>(0,offset.y,0)
+                    }
+                }
+                let position = average+displacement
                 let root = SCNNode()
                 let sign = plate(photoVenue,icon:"🍗",color:UIColor(red:0.88,green:0.10,blue:0.13,alpha:1))
                 sign.constraints = [SCNBillboardConstraint()]
@@ -2041,8 +2247,9 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     func refresh() {
         if photoMode {
             status.text = String(format:"ФОТО AR | %.0f FPS | опор %d\n",fps,photoReferences.count)
-                + "\(photoVenue) | \(photoState)\nAR: \(tracking)\nМагнитометр: выключен\n"
+                + "\(photoVenue) | \(photoState)\nОпоры: \(photoPackSource) · \(photoNetworkState)\nAR: \(tracking)\nМагнитометр: выключен\n"
                 + (photoLocked ? "Опора: \(photoName) • позиция заморожена" : "Наведите камеру на фасад, слегка перемещайтесь")
+            photoServerButton?.isEnabled = !photoServerBusy
             return
         }
         if gameWorldMode {
