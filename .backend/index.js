@@ -117,6 +117,7 @@ const objectSchema=new mongoose.Schema({
  minZoom:{type:Number,min:3,max:20},
  ar:{mode:{type:String,enum:['bubble','hologram','model3d','image','character'],default:'bubble'},assetUrl:String,scale:{type:Number,default:1}},
  arReferences:{type:[new mongoose.Schema({url:String,region:{x0:Number,y0:Number,x1:Number,y1:Number},anchor:{x:Number,y:Number}},{_id:false})],default:undefined},
+ nativePhotoReferences:{type:[new mongoose.Schema({name:String,url:String,physicalWidth:Number,offsetX:Number,offsetY:Number},{_id:false})],default:undefined},
  reward:{type:{type:String,enum:['none','points','coupon','collectible'],default:'none'},amount:{type:Number,default:0}},
  socialPeakFollowers:{type:Number,default:0,min:0},socialEventUntil:Date,activeFrom:Date,activeTo:Date,enabled:{type:Boolean,default:true}
 },{timestamps:true});
@@ -1261,6 +1262,48 @@ app.put('/api/admin/objects/:id/references',route(async(req,res)=>{
  }
  const saved=await WorldObject.findByIdAndUpdate(item._id,{$set:patch},{new:true,runValidators:true});
  notifyMap();res.json(saved);
+}));
+// Native image targets are kept separate from browser feature references.
+app.put('/api/admin/objects/:id/native-photo-references',route(async(req,res)=>{
+ if(!mongoose.isValidObjectId(req.params.id))return res.status(400).json({error:'Неверный ID'});
+ const item=await WorldObject.findById(req.params.id).select('title').lean();
+ if(!item)return res.status(404).json({error:'Объект не найден'});
+ const refs=req.body?.references;
+ if(!Array.isArray(refs)||refs.length>12)return res.status(400).json({error:'Допустимо до 12 фотоопор'});
+ const names=new Set(),clean=[];let total=0;
+ for(const r of refs){
+  if(typeof r?.name!=='string'||!r.name.trim()||r.name.length>100||names.has(r.name)||typeof r.url!=='string'||!/^\/api\/assets\/[a-f0-9]{64}\.(jpg|png)$/.test(r.url)||typeof r.physicalWidth!=='number'||!Number.isFinite(r.physicalWidth)||r.physicalWidth<.1||r.physicalWidth>20)return res.status(400).json({error:'Неверная фотоопора или ширина'});
+  for(const key of ['offsetX','offsetY'])if(r[key]!==undefined&&(typeof r[key]!=='number'||!Number.isFinite(r[key])||Math.abs(r[key])>30))return res.status(400).json({error:'Смещение должно быть от −30 до 30 м'});
+  const stat=await fs.stat(path.join(assetDir,path.basename(r.url))).catch(()=>null);
+  if(!stat?.isFile()||stat.size>900000)return res.status(400).json({error:'Фотоопора отсутствует или больше 900 КБ'});
+  total+=stat.size;if(total>3000000)return res.status(400).json({error:'Общий пакет больше 3 МБ'});
+  names.add(r.name);clean.push({name:r.name,url:r.url,physicalWidth:r.physicalWidth,...(r.offsetX===undefined?{}:{offsetX:r.offsetX}),...(r.offsetY===undefined?{}:{offsetY:r.offsetY})});
+ }
+ const saved=await WorldObject.findByIdAndUpdate(item._id,{$set:{nativePhotoReferences:clean}},{new:true,runValidators:true});
+ notifyMap();res.json(saved);
+}));
+function nativePhotoActive(now){return {enabled:true,'nativePhotoReferences.0':{$exists:true},$and:[{$or:[{activeFrom:null},{activeFrom:{$lte:now}}]},{$or:[{activeTo:null},{activeTo:{$gte:now}}]}]};}
+app.get('/api/photo-signs/nearby',route(async(req,res)=>{
+ const lat=Number(req.query.lat),lon=Number(req.query.lon);
+ if(typeof req.query.lat!=='string'||typeof req.query.lon!=='string'||!req.query.lat.trim()||!req.query.lon.trim()||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>85||Math.abs(lon)>180)return res.status(400).json({error:'Неверные координаты'});
+ const rad=Math.PI/180,dy=200/111132,dx=200/(111320*Math.cos(lat*rad));
+ const rows=await WorldObject.find({...nativePhotoActive(new Date()),lat:{$gte:lat-dy,$lte:lat+dy},lon:{$gte:lon-dx,$lte:lon+dx}}).select('title lat lon nativePhotoReferences updatedAt').limit(200).lean();
+ const places=rows.map(o=>({id:String(o._id),venue:o.title.slice(0,48),distance:Math.hypot((o.lat-lat)*111132,(o.lon-lon)*111320*Math.cos(lat*rad)),revision:crypto.createHash('sha256').update(JSON.stringify([o.title,o.nativePhotoReferences])).digest('hex')})).filter(o=>o.distance<=200).sort((a,b)=>a.distance-b.distance).slice(0,8);
+ res.set('Cache-Control','no-store').json({places});
+}));
+app.get('/api/photo-signs/:id',route(async(req,res)=>{
+ if(!mongoose.isValidObjectId(req.params.id))return res.sendStatus(404);
+ const o=await WorldObject.findOne({_id:req.params.id,...nativePhotoActive(new Date())}).select('title nativePhotoReferences').lean();
+ if(!o)return res.sendStatus(404);
+ const references=[];let total=0;
+ for(const r of o.nativePhotoReferences){
+  if(!/^\/api\/assets\/[a-f0-9]{64}\.(jpg|png)$/.test(r.url))continue;
+  const bytes=await fs.readFile(path.join(assetDir,path.basename(r.url))).catch(()=>null);
+  if(!bytes||bytes.length>900000)continue;total+=bytes.length;if(total>3000000)break;
+  references.push({name:r.name,physicalWidth:r.physicalWidth,image:bytes.toString('base64'),...(r.offsetX===undefined?{}:{offsetX:r.offsetX}),...(r.offsetY===undefined?{}:{offsetY:r.offsetY})});
+ }
+ if(!references.length)return res.sendStatus(404);
+ res.set('Cache-Control','no-store').json({version:1,venue:o.title.slice(0,48),references});
 }));
 app.get('/api/health',(req,res)=>{
  const ready=mongoose.connection.readyState===1;

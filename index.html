@@ -786,7 +786,21 @@ body.publicAR #tourVisitToast{position:fixed;z-index:8;top:calc(78px + env(safe-
 <label for="adScale">Масштаб AR (0.1–10)</label><input id="adScale" type="number" step="any" min=".1" max="10" required>
 <label for="adFile">Медиафайл — PNG, JPG, WebP или GLB до 1,5 МБ</label><input id="adFile" type="file" accept="image/png,image/jpeg,image/webp,.glb"><img id="adminPreview" hidden alt="Предпросмотр изображения"><div id="adminAssetStatus"></div><div class="adminActions"><button id="adRemoveAsset" type="button">Убрать файл</button></div>
 <div class="adminRow"><div><label for="adReward">Награда</label><select id="adReward"><option value="none">Нет</option><option value="points">Баллы</option><option value="coupon">Купон</option><option value="collectible">Предмет</option></select></div><div><label for="adAmount">Количество</label><input id="adAmount" type="number" min="0" max="1000000" step="1" required></div></div>
-<label for="adCover">Фото места (отдельно от AR)</label><input id="adCover" type="file" accept="image/png,image/jpeg,image/webp"><img id="adCoverPreview" hidden alt="Фото места" style="width:100%;max-height:130px;object-fit:contain;border-radius:12px"><div class="adminActions"><button id="adRemoveCover" type="button">Убрать фотографию</button></div><div id="adRefPackageBlock" hidden><div class="adminActions"><button id="adCalibration" type="button">Калибровка и тест камеры</button></div><label for="adRefPackage">Фото-эталоны AR · общий пакет</label><p id="adRefPackageStatus" style="font-size:12px;margin:6px 0;color:#51665a">Загрузи заранее размеченный JSON-пакет.</p><input id="adRefPackage" type="file" accept=".json,application/json"></div><label for="adSource">Источник (https://)</label><input id="adSource" type="url" maxlength="500" placeholder="https://…">
+<label for="adCover">Фото места (отдельно от AR)</label><input id="adCover" type="file" accept="image/png,image/jpeg,image/webp"><img id="adCoverPreview" hidden alt="Фото места" style="width:100%;max-height:130px;object-fit:contain;border-radius:12px"><div class="adminActions"><button id="adRemoveCover" type="button">Убрать фотографию</button></div><div id="adRefPackageBlock" hidden><div class="adminActions"><button id="adCalibration" type="button">Калибровка и тест камеры</button></div><label for="adRefPackage">Фото-эталоны AR · общий пакет</label><p id="adRefPackageStatus" style="font-size:12px;margin:6px 0;color:#51665a">Загрузи заранее размеченный JSON-пакет.</p><input id="adRefPackage" type="file" accept=".json,application/json">
+<div style="margin:14px 0;padding:12px;border:1px solid #aebfb4;border-radius:12px">
+<label for="adNativePackage">Фото AR · iPhone / ARKit</label>
+<p id="adNativeStatus" style="font-size:12px;margin:6px 0;color:#51665a"></p>
+<label for="adNativePackage">Готовый пакет фотоопор (.json)</label><input id="adNativePackage" type="file" accept=".json,application/json">
+<label for="adNativePhotos">Или фотографии фасада (до 12)</label><input id="adNativePhotos" type="file" multiple accept="image/*">
+<div id="adNativeEditor" hidden>
+<p id="adNativeHint" style="font-size:12px"></p>
+<canvas id="adNativeCanvas" style="width:100%;height:auto;touch-action:manipulation;cursor:crosshair;border-radius:8px"></canvas>
+<div class="adminRow"><div><label for="adNativeWidth">Ширина области, м</label><input id="adNativeWidth" type="number" step=".05" min=".1" max="20" value="2"></div><div><label for="adNativeHeight">Высота области, м</label><input id="adNativeHeight" type="number" step=".05" min=".1" max="20" value="1"></div></div>
+<div class="adminRow"><div><label for="adNativeX">Вывеска от центра вправо, м</label><input id="adNativeX" type="number" step=".1" min="-30" max="30" value="0"></div><div><label for="adNativeY">Вывеска от центра вверх, м</label><input id="adNativeY" type="number" step=".1" min="-30" max="30" value="1.5"></div></div>
+<div class="adminActions"><button type="button" id="adNativeResetCorners">Сброс углов</button><button type="button" id="adNativeAccept">Подготовить опору</button><button type="button" id="adNativeSkip">Пропустить фото</button></div>
+</div><div id="adNativeDrafts"></div><div class="adminActions"><button type="button" id="adNativePublish" disabled>Опубликовать фотоопоры</button><button type="button" id="adNativeDelete">Удалить опубликованные</button></div>
+<p style="font-size:11px;color:#52675a">Выбери плоскую часть фасада. Укажи её настоящие размеры; для разных ракурсов одной вывески задай смещение до одной и той же физической точки. Опоры не заменяют старые веб-эталоны.</p>
+</div></div><label for="adSource">Источник (https://)</label><input id="adSource" type="url" maxlength="500" placeholder="https://…">
 <label for="adEventUntil">Активное событие до (необязательно)</label><input id="adEventUntil" type="datetime-local"><p style="font-size:11px;color:#52675a">Красные частицы на карте до указанного времени. Пустое поле — без события.</p><label><input id="adEnabled" type="checkbox" checked> Показывать на карте</label><label><input id="adDemo" type="checkbox"> Тестовый объект</label>
 <div class="adminActions"><button type="button" id="adBack">К списку</button><button type="submit" class="primary" id="adSave">Сохранить</button></div>
 </form><div id="adminMessage" role="status"></div></div><div id="tourVisitToast" class="tourVisitToast" role="status" hidden></div><dialog id="achievementPopup" aria-labelledby="achievementPopupTitle" aria-describedby="achievementPopupText"><div id="achievementStars" aria-hidden="true"></div><div class="achievementEyebrow" id="achievementPopupEyebrow">Новое достижение</div><h2>Поздравляем!</h2><img id="achievementPopupImage" alt=""><div id="achievementPopupTitle"></div><p id="achievementPopupText"></p><button id="achievementPopupClose" type="button" autofocus>Здорово!</button></dialog><div id="adminFxPanel" hidden><div class="fxTitle"><span>Тест эффектов · только тебе</span><button id="adminFxDone" type="button">Закрыть ×</button></div><select id="adminFxTarget" aria-label="Место для теста"></select><div class="fxButtons"><button type="button" data-fx="stars" aria-pressed="false">Уровень сообщества</button><button type="button" data-fx="here" aria-pressed="false">✦ Здесь люди</button><button type="button" data-fx="circle" aria-pressed="false">Новый кружок</button><button type="button" data-fx="friends" aria-pressed="false">Друзья</button><button type="button" data-fx="event" aria-pressed="false">Событие</button></div><select id="adminFxTier" aria-label="Уровень достижения"><option value="1">10 подписчиков · Первые свои</option><option value="2">50 подписчиков · Точка притяжения</option><option value="3">100 подписчиков · Городской клуб</option></select><select id="adminFxHereCount" aria-label="Количество отметившихся"><option value="1">Здесь 1 человек</option><option value="5">Здесь 5 человек</option><option value="12" selected>Здесь 12 человек</option><option value="25">Здесь 25 человек</option></select><div class="fxFooter"><span>Варианты можно совмещать</span><button id="adminFxAll" type="button">Все</button><button id="adminFxClear" type="button">Без эффектов</button></div></div><div class="mapTop"><div class="mapHeader"><div class="brandCluster"><button id="geoMascot" type="button" aria-label="Поздороваться с маскотом PullUp!"><svg viewBox="0 0 180 180" aria-hidden="true"><g class="mascotBody"><path d="M42 76 C39 63 41 43 52 42 C61 40 73 53 78 58 C86 56 94 56 102 58 C109 49 121 39 128 42 C139 44 138 63 135 76 C145 86 151 98 148 111 C144 131 123 141 90 141 C57 141 36 131 32 111 C29 98 33 86 42 76 Z" fill="#fffdfb"/><g class="mascotCheeks" fill="#ffafb8"><ellipse cx="56" cy="107" rx="6.8" ry="5.4"/><ellipse cx="124" cy="107" rx="6.8" ry="5.4"/></g><g class="mascotLook"><g class="mascotBlink" fill="#29272c"><ellipse cx="69" cy="96" rx="5.4" ry="5.9"/><ellipse cx="111" cy="96" rx="5.4" ry="5.9"/></g></g><g fill="#29272c" class="mascotNose"><path d="M84.6 103 C84.6 99.3 95.4 99.3 95.4 103 C95.4 106 92.4 109 90 109 C87.6 109 84.6 106 84.6 103Z"/></g><path class="mascotSmile" d="M83 103 Q90 115 97 103" fill="none" stroke="#29272c" stroke-width="3.5" stroke-linecap="round"/></g></svg></button><div><div class="mapBrand">GEO<b>AR.</b></div><div class="mapSub">Великий Новгород · прототип</div></div></div><div class="headerActions"><button id="profileOpen" class="profileAvatar" aria-label="Мой профиль">Я</button><button id="mapSettings" class="squareBtn" hidden aria-label="Настройки AR и эталоны"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5" fill="#e7eee8"/><circle cx="15" cy="17" r="2.5" fill="#e7eee8"/></svg></button></div></div><div id="browserHint" hidden><span>Если карта, камера или геопозиция не работают в ВК, открой PullUp! через меню ⋯ во внешнем браузере.</span><div><button id="browserCopy" type="button">Скопировать ссылку</button><button id="browserDismiss" type="button">Закрыть</button></div></div><div class="mapFilters" aria-label="Слои карты"><button class="chip" data-layer="all" aria-pressed="true">Все</button><button class="chip" data-layer="people" aria-pressed="false">Люди</button><button class="chip" data-layer="friends" aria-pressed="false">Друзья</button><button class="chip" data-layer="places" aria-pressed="false">Места</button><button class="chip" data-layer="bonus" aria-pressed="false">Бонусы</button><button class="chip routeFilter" data-layer="routes" aria-pressed="false">Туризм</button><button class="chip" data-layer="history" aria-pressed="false">История</button><button class="chip" data-layer="business" aria-pressed="false">Заведения</button><button class="chip" data-layer="transport" aria-pressed="false">Транспорт</button><button class="chip" data-layer="event" aria-pressed="false">События</button><button class="chip" data-layer="ai" aria-pressed="false">Персонажи</button></div><div id="routeCompact" hidden><button type="button" id="routeCompactOpen"><b id="routeCompactTitle"></b><small id="routeCompactMeta"></small></button><button type="button" id="routeCompactHide">Скрыть ×</button></div><div id="routePanel" hidden><div class="routeHead"><button id="routeCatalogBack" type="button" aria-label="Назад к маршрутам">‹</button><b id="routeHeaderTitle">Туристические маршруты</b><button id="routeClose" type="button" aria-label="Свернуть маршрут">×</button></div><div id="routeCatalogIntro"><p>Открой Великий Новгород</p><button id="routeSightseeing" type="button">Все достопримечательности на карте →</button></div><div id="routeChoices" class="routeChoices"></div><div id="routeDetail" hidden><div id="routeProgressBox"><div id="routeProgressHead" class="routeProgressHead" hidden><span>Пройдено</span><span id="routeProgressCount"></span></div><div id="routeProgressTrack" class="routeProgressTrack" hidden><div id="routeProgressFill"></div></div><div id="routeNextTitle" hidden></div><button id="routeAction" type="button">Начать маршрут</button><button id="routeManualVisit" type="button" hidden>Подтвердить посещение вручную</button><div id="routeProgressMsg" role="status" hidden></div></div><div id="routeGuide"><p id="routeGuideShort"></p><details id="routeGuideDetails"><summary>Подробнее о маршруте</summary><p id="routeGuideText"></p><p id="routeGuideTime"></p></details><div id="routeFoodBox"><div class="routeFoodHead"><b>Гастрономическая остановка</b><label><input id="routeFoodToggle" type="checkbox" checked> Включить в путь</label></div><div id="routeFoodCards"></div><small>По желанию, не влияет на паспорт и завершение маршрута.</small></div></div><div id="routeModes" class="routeModes" aria-label="Способ передвижения"><button type="button" data-route-mode="walk" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="13" cy="4" r="2"/><path d="m8 21 3-7 4 3 2 4m-7-7 2-6 4 4 4 1M12 8 7 11 5 15"/></svg>Пешком</button><button type="button" data-route-mode="car" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 9 2-5h10l2 5M3 15v4m18-4v4"/><rect x="3" y="9" width="18" height="8" rx="3"/><path d="M7 13h1m8 0h1"/></svg>На машине</button></div><div class="routeMeta"><span id="routeSummary"></span><button id="routeToggleStops" type="button" aria-expanded="false">Точки ▾</button></div><div id="routeStops" class="routeStops" aria-label="Точки маршрута" hidden></div><div class="routeOriginRow"><span id="routeOriginStatus" role="status"></span><button id="routeOriginRefresh" type="button" aria-label="Обновить старт от моей геопозиции">↻ Старт</button></div><div id="routeHint" role="status"></div><button id="routeHide" type="button">Скрыть маршрут с карты</button><div id="routeAttribution" hidden>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> · OSRM · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">Исправить карту</a></div></div></div></div><div class="mapBottom"><div class="mapQuickActions"><div class="inviteFloat"><button id="inviteFriends" type="button" aria-label="Залетай! Пригласить друзей в PullUp!"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 9 15M22 2l-7 20-6-7-7-6 20-7Z"/></svg><span>Залетай!</span></button><span id="inviteFeedback" role="status" hidden></span></div><div class="mapLocateGroup"><span id="mapZoomValue" aria-label="Текущий масштаб карты" hidden></span><button class="squareBtn locateBtn" id="locateMe" aria-label="Моё местоположение"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></button></div></div><div id="offlineBadge" hidden role="status"></div><div id="mapNotice" role="status">Загружаем карту…</div><button id="mapRetry" hidden type="button" aria-label="Повторить загрузку карты">↻ Повторить загрузку карты</button><article id="mapCard" hidden><button class="cardClose" id="closeMapCard" aria-label="Закрыть">×</button><img id="mapCardPhoto" hidden alt=""><a id="mapCardCredit" hidden target="_blank" rel="noopener noreferrer">Фото · автор и лицензия</a><div class="tag" id="mapCardTag"></div><h2 id="mapCardTitle"></h2><div id="mapVisitBlock" hidden><div id="mapObjectAchievement" class="objectAchievement" hidden></div><div id="mapVisitHeading" class="tourVisitHeading">Посещение достопримечательности</div><div id="mapVisitLabel" class="tourVisitLabel" hidden></div><button id="mapVisitAction" type="button">✓ Я здесь был</button><div id="mapVisitStatus" role="status" aria-live="polite"></div></div><p id="mapCardText"></p><div id="objectMeta" hidden></div><div id="poiDetails" hidden style="font-size:13px;line-height:1.55;color:#52675a;white-space:pre-line;margin-bottom:8px"></div><a id="poiWebsite" hidden target="_blank" rel="noopener noreferrer" style="display:block;color:#365f48;font-size:13px;margin:6px 0">Сайт заведения ↗</a><a id="objectSource" hidden target="_blank" rel="noopener noreferrer" style="display:block;color:#52675a;font-size:12px;margin:0 0 10px">Источник информации ↗</a><div id="presenceDetails" hidden><div><span>Активность</span><b id="presenceActivity"></b></div><div><span>Геопозиция</span><b id="presenceLocation"></b></div><div><span>Видимость</span><b id="presenceVisibility"></b></div></div><button id="mapFriendAction" class="cardAction" hidden>Добавить в друзья</button><button id="mapCommunity" class="cardAction" hidden>Сообщество</button><button id="mapCardAR" class="cardAction" hidden>Посмотреть в AR</button><button id="adminCardEdit" hidden>Редактировать объект</button></article><nav class="mapNav" aria-label="Режимы приложения"><button class="navBtn" id="mapResetView"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/></svg>Карта</button><button class="navBtn cameraBtn" id="mapOpenAR"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="15" rx="3"/><path d="m8 6 2-3h4l2 3"/><circle cx="12" cy="13" r="3.5"/></svg>AR-камера</button></nav></div></main><section id="setup" hidden><button id="setupMapBack" type="button">← Карта</button><h1>PullUp<span style="color:#baff76">!</span> <small style="font-size:12px;color:#baff76">0.41</small></h1><p>Один цифровой объект в городе. Оставь координаты пустыми для теста: бабл закрепится в 150 метрах к северу от первой позиции.</p><p id="arObjectHint" hidden></p><label>Широта объекта</label><input id="lat" inputmode="decimal" placeholder="58.…"><label>Долгота объекта</label><input id="lon" inputmode="decimal" placeholder="31.…"><label>Высота относительно уровня камеры, м</label><input id="height" type="number" value="18" min="-20" max="100"><label>Радиус видимости, м</label><input id="radius" type="number" value="300" min="10" max="1000"><label>Виртуальная ширина бабла, м</label><input id="bubbleWidth" type="number" value="24" min="1" max="200" step="1"><label>Минимальная читаемая ширина на экране, px</label><input id="minBubblePx" type="number" value="136" min="100" max="240" step="4"><p style="font-size:12px;margin:6px 0">Размер и радиус независимы от фотографий. На расстоянии бабл уменьшается до читаемого минимума, а не до точки.</p><label>Эталонные фото здания (необязательно)</label><input id="photo" type="file" accept="image/*"><div id="refCount">Эталонов: 0 / 6</div><p id="refHint">Добавь фото, выдели фасад двумя нажатиями и поставь бабл третьим.</p><div id="refList"></div><canvas id="refPreview" hidden></canvas><div id="refActions" hidden><button id="saveRef" disabled>Сохранить эталон</button><button id="cancelRef">Отмена</button><button id="deleteRef" hidden>Удалить</button></div><button id="clearRefs" hidden>Удалить все эталоны</button><button id="publishRefs" hidden type="button">Опубликовать калибровку для всех</button><button id="start">Открыть камеру</button><p id="err" role="alert"></p></section>
@@ -3269,7 +3283,7 @@ function openAdminForm(o=null){
  $('adMapCategory').value=o?.mapCategory||'';$('adHeightPreset').value='';adminHeightTouched=!!o;refreshAdminMapIcon();
  const eventDate=o?.socialEventUntil?new Date(o.socialEventUntil):null;$('adEventUntil').value=eventDate&&Number.isFinite(+eventDate)?new Date(+eventDate-eventDate.getTimezoneOffset()*60000).toISOString().slice(0,16):'';
  $('adEnabled').checked=o?.enabled!==false;$('adDemo').checked=!!o?.demo;$('adFile').value='';adminAsset=o?.ar?.assetUrl||'';
- adminCover=undefined;$('adCover').value='';const cover=safeCover(o?.photo);$('adCoverPreview').hidden=!cover;if(cover)$('adCoverPreview').src=cover.url;else $('adCoverPreview').removeAttribute('src');adminView('form');adminAssetPreview();$('adRefPackageBlock').hidden=!adminId;$('adRefPackage').value='';$('adRefPackageStatus').textContent=(o?.arReferences?.length||0)+' общих эталонов · выбери размеченный JSON-пакет';
+ adminCover=undefined;$('adCover').value='';const cover=safeCover(o?.photo);$('adCoverPreview').hidden=!cover;if(cover)$('adCoverPreview').src=cover.url;else $('adCoverPreview').removeAttribute('src');adminView('form');adminAssetPreview();$('adRefPackageBlock').hidden=!adminId;$('adRefPackage').value='';$('adRefPackageStatus').textContent=(o?.arReferences?.length||0)+' общих эталонов · выбери размеченный JSON-пакет';resetNativeEditor(o);
 }
 function closeAdmin(){if(adminBusy)return;adminPicking=false;$('adminPickHint').hidden=true;$('adminPanel').hidden=true;}
 function adminSetLoggedIn(yes){$('adminTools').hidden=!adminMode&&!yes;$('adminFxQuick').hidden=!yes;if(!yes)closeAdminFx();$('mapSettings').hidden=!yes;$('adminNew').hidden=!yes;$('adminExit').hidden=!yes;$('adminCardEdit').hidden=!yes||!mapSelected||mapSelected.kind==='people';}
@@ -3400,6 +3414,124 @@ $('adRefPackage').onchange=async()=>{
  }catch(e){adminMsg(e.message||'Ошибка импорта');}
  finally{adminBusy=false;$('adSave').disabled=false;$('adRefPackage').disabled=false;}
 };
+// Native ARKit photo editor. No remote image processing or external services.
+let nativeDrafts=[],nativeQueue=[],nativeCurrent=null,nativeCorners=[],nativeEditorEpoch=0;
+function nativeRenderDrafts(){
+ const host=$('adNativeDrafts');host.replaceChildren();
+ for(const [i,r] of nativeDrafts.entries()){
+  const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:8px;margin:8px 0';
+  const img=document.createElement('img');img.src=r.preview;img.alt='Фотоопора';img.style.cssText='width:76px;height:50px;object-fit:contain';
+  const info=document.createElement('span');info.style.fontSize='12px';info.textContent=r.name+' · '+r.physicalWidth+' м'+(r.points===undefined?'':' · '+r.points+' локальных признаков');
+  const del=document.createElement('button');del.type='button';del.textContent='×';del.onclick=()=>{nativeDrafts.splice(i,1);nativeRenderDrafts();};
+  row.append(img,info,del);host.append(row);
+ }
+ $('adNativePublish').disabled=adminBusy||!nativeDrafts.length;
+}
+function resetNativeEditor(o){
+ nativeEditorEpoch++;nativeDrafts=[];nativeQueue=[];nativeCurrent=null;nativeCorners=[];
+ $('adNativeEditor').hidden=true;$('adNativePhotos').value='';$('adNativePackage').value='';
+ $('adNativeStatus').textContent=(o?.nativePhotoReferences?.length||0)+' опор опубликовано · новый пакет заменяет предыдущий';
+ nativeRenderDrafts();
+}
+function nativeDraw(){
+ const c=$('adNativeCanvas'),ctx=c.getContext('2d');if(!nativeCurrent)return;
+ c.width=nativeCurrent.width;c.height=nativeCurrent.height;ctx.drawImage(nativeCurrent,0,0);
+ ctx.strokeStyle='#20ef88';ctx.fillStyle='#20ef88';ctx.lineWidth=Math.max(2,c.width/220);
+ if(nativeCorners.length){ctx.beginPath();nativeCorners.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));if(nativeCorners.length===4)ctx.closePath();ctx.stroke();}
+ nativeCorners.forEach((p,i)=>{ctx.beginPath();ctx.arc(p.x,p.y,Math.max(4,c.width/130),0,Math.PI*2);ctx.fill();ctx.font=Math.max(16,c.width/35)+'px sans-serif';ctx.fillText(String(i+1),p.x+8,p.y-8);});
+ $('adNativeHint').textContent=nativeCorners.length===4?'Четыре угла выбраны. Проверь размеры и положение вывески.':'Отметь углы одной плоскости: верхний левый → правый верхний → правый нижний → левый нижний ('+nativeCorners.length+'/4)';
+}
+async function nativeNext(){
+ const epoch=nativeEditorEpoch;nativeCurrent=null;nativeCorners=[];$('adNativeEditor').hidden=true;
+ if(!nativeQueue.length||nativeDrafts.length>=12){nativeRenderDrafts();return;}
+ const file=nativeQueue.shift();const url=URL.createObjectURL(file);
+ try{
+  const im=new Image();im.src=url;await im.decode();if(epoch!==nativeEditorEpoch)return;
+  const c=document.createElement('canvas'),scale=Math.min(1,1800/Math.max(im.naturalWidth,im.naturalHeight));
+  c.width=Math.round(im.naturalWidth*scale);c.height=Math.round(im.naturalHeight*scale);c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+  nativeCurrent=c;$('adNativeEditor').hidden=false;nativeDraw();
+ }catch(e){if(epoch===nativeEditorEpoch){adminMsg('Не удалось открыть '+file.name);await nativeNext();}}
+ finally{URL.revokeObjectURL(url);}
+}
+$('adNativePhotos').onchange=()=>{
+ if(!adminId||adminBusy)return;nativeEditorEpoch++;nativeQueue=Array.from($('adNativePhotos').files).slice(0,12-nativeDrafts.length);$('adNativePhotos').value='';nativeNext();
+};
+$('adNativeCanvas').onclick=e=>{
+ if(!nativeCurrent||nativeCorners.length===4||adminBusy)return;const c=$('adNativeCanvas'),r=c.getBoundingClientRect();nativeCorners.push({x:(e.clientX-r.left)*c.width/r.width,y:(e.clientY-r.top)*c.height/r.height});nativeDraw();
+};
+$('adNativeResetCorners').onclick=()=>{nativeCorners=[];nativeDraw();};
+$('adNativeSkip').onclick=()=>{if(!adminBusy)nativeNext();};
+// Inverse projective mapping from unit rectangle into the four measured corners.
+function nativeRectify(src,p,w,h){
+ const cross=(a,b,c)=>(b.x-a.x)*(c.y-b.y)-(b.y-a.y)*(c.x-b.x);
+ if(p.length!==4||p.some((a,i)=>cross(a,p[(i+1)%4],p[(i+2)%4])<30))throw Error('Углы должны идти по часовой стрелке, без пересечений');
+ const [a,b,c,d]=p,dx1=b.x-c.x,dx2=d.x-c.x,dx3=a.x-b.x+c.x-d.x,dy1=b.y-c.y,dy2=d.y-c.y,dy3=a.y-b.y+c.y-d.y,den=dx1*dy2-dx2*dy1;
+ if(Math.abs(den)<1e-6)throw Error('Слишком узкая область');
+ const g=(dx3*dy2-dx2*dy3)/den,k=(dx1*dy3-dx3*dy1)/den,A=b.x-a.x+g*b.x,B=d.x-a.x+k*d.x,C=b.y-a.y+g*b.y,D=d.y-a.y+k*d.y;
+ const out=document.createElement('canvas');out.width=w;out.height=h;const ctx=out.getContext('2d'),im=ctx.createImageData(w,h),pixels=src.getContext('2d').getImageData(0,0,src.width,src.height).data;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const u=x/(w-1),v=y/(h-1),z=1+g*u+k*v;
+  const sx=Math.max(0,Math.min(src.width-1,Math.round((A*u+B*v+a.x)/z))),sy=Math.max(0,Math.min(src.height-1,Math.round((C*u+D*v+a.y)/z))),i=(y*w+x)*4,j=(sy*src.width+sx)*4;
+  im.data[i]=pixels[j];im.data[i+1]=pixels[j+1];im.data[i+2]=pixels[j+2];im.data[i+3]=255;
+ }
+ ctx.putImageData(im,0,0);return out;
+}
+$('adNativeAccept').onclick=async()=>{
+ if(!nativeCurrent||nativeCorners.length!==4||adminBusy||nativeDrafts.length>=12)return;
+ const width=$('adNativeWidth').valueAsNumber,height=$('adNativeHeight').valueAsNumber,offsetX=$('adNativeX').valueAsNumber,offsetY=$('adNativeY').valueAsNumber;
+ if(![width,height].every(x=>Number.isFinite(x)&&x>=.1&&x<=20)||![offsetX,offsetY].every(x=>Number.isFinite(x)&&Math.abs(x)<=30)){adminMsg('Укажи реальные размеры и смещения');return;}
+ try{
+  const scale=900/Math.max(width,height),w=Math.round(width*scale),h=Math.round(height*scale);
+  if(Math.min(w,h)<64)throw Error('Область слишком узкая');
+  const c=nativeRectify(nativeCurrent,nativeCorners,w,h);
+  const small=document.createElement('canvas'),ratio=Math.min(1,320/Math.max(w,h));small.width=Math.round(w*ratio);small.height=Math.round(h*ratio);
+  const ctx=small.getContext('2d');ctx.drawImage(c,0,0,small.width,small.height);
+  const rgba=ctx.getImageData(0,0,small.width,small.height).data,gray=new Uint8Array(small.width*small.height);
+  for(let i=0,j=0;i<gray.length;i++,j+=4)gray[i]=(rgba[j]*77+rgba[j+1]*150+rgba[j+2]*29)>>8;
+  const points=detectReference(gray,small.width,small.height,{x0:0,y0:0,x1:small.width,y1:small.height},100).length;
+  const preview=c.toDataURL('image/jpeg',.88),raw=atob(preview.split(',')[1]),bytes=Uint8Array.from(raw,x=>x.charCodeAt(0));
+  nativeDrafts.push({name:'facade-'+Date.now()+'-'+nativeDrafts.length,physicalWidth:width,offsetX,offsetY,points,preview,file:new File([bytes],'reference.jpg',{type:'image/jpeg'})});
+  nativeRenderDrafts();adminMsg(points<15?'Мало локальных признаков: лучше выбрать более текстурную область':'Фотоопора подготовлена. Окончательная проверка — ARKit на iPhone.');await nativeNext();
+ }catch(e){adminMsg(e.message);}
+};
+$('adNativePackage').onchange=async()=>{
+ const file=$('adNativePackage').files[0];$('adNativePackage').value='';if(!file||!adminId||adminBusy)return;
+ const epoch=nativeEditorEpoch,id=adminId;
+ try{
+  if(file.size>5000000)throw Error('Пакет больше 5 МБ');const data=JSON.parse(await file.text());
+  if(epoch!==nativeEditorEpoch||id!==adminId)return;
+  if(data.version!==1||!Array.isArray(data.references)||data.references.length<1||data.references.length>12)throw Error('Неверный формат нативного пакета');
+  const names=new Set(),drafts=[];
+  for(const r of data.references){
+   if(typeof r.name!=='string'||!r.name.trim()||r.name.length>100||names.has(r.name)||!Number.isFinite(r.physicalWidth)||r.physicalWidth<.1||r.physicalWidth>20||typeof r.image!=='string'||!/^[A-Za-z0-9+/=]+$/.test(r.image))throw Error('Неверная фотоопора');
+   for(const k of ['offsetX','offsetY'])if(r[k]!==undefined&&(!Number.isFinite(r[k])||Math.abs(r[k])>30))throw Error('Неверное смещение');
+   const bytes=Uint8Array.from(atob(r.image),x=>x.charCodeAt(0)),png=bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71,jpg=bytes[0]===255&&bytes[1]===216;
+   if(!png&&!jpg||bytes.length>900000)throw Error('Нужны PNG/JPEG до 900 КБ');
+   const type=png?'image/png':'image/jpeg';names.add(r.name);drafts.push({name:r.name,physicalWidth:r.physicalWidth,offsetX:r.offsetX,offsetY:r.offsetY,preview:'data:'+type+';base64,'+r.image,file:new File([bytes],r.name+(png?'.png':'.jpg'),{type})});
+  }
+  nativeEditorEpoch++;nativeQueue=[];nativeCurrent=null;$('adNativeEditor').hidden=true;nativeDrafts=drafts;nativeRenderDrafts();adminMsg('Пакет '+(data.venue||'')+' подготовлен. Проверь выбранное заведение и опубликуй.');
+ }catch(e){adminMsg(e.message);}
+};
+async function nativePublish(remove=false){
+ if(!adminId||adminBusy||!remove&&!nativeDrafts.length)return;
+ if(remove&&!confirm('Удалить все опубликованные нативные фотоопоры этого места?'))return;
+ const id=adminId,rows=remove?[]:nativeDrafts.slice();
+ if(rows.reduce((n,r)=>n+r.file.size,0)>3000000||rows.some(r=>r.file.size>900000)){adminMsg('Пакет до 3 МБ, каждая опора до 900 КБ');return;}
+ adminBusy=true;$('adSave').disabled=true;nativeRenderDrafts();
+ try{
+  const refs=[];
+  for(const [i,r] of rows.entries()){
+   adminMsg('Загрузка опоры '+(i+1)+'/'+rows.length);const asset=await adminRequest('/api/admin/assets','POST',r.file);
+   refs.push({name:r.name,url:asset.url,physicalWidth:r.physicalWidth,offsetX:r.offsetX,offsetY:r.offsetY});
+  }
+  const saved=await adminRequest('/api/admin/objects/'+encodeURIComponent(id)+'/native-photo-references','PUT',{references:refs});
+  const row=adminRows.findIndex(o=>String(o._id)===id);if(row>=0)adminRows[row]=saved;
+  if(adminId===id)resetNativeEditor(saved);await loadWorld();adminMsg(remove?'Нативные опоры удалены':'Фото AR опубликовано · '+refs.length+' опор');
+ }catch(e){adminMsg(e.message||'Ошибка публикации');}
+ finally{adminBusy=false;$('adSave').disabled=false;nativeRenderDrafts();}
+}
+$('adNativePublish').onclick=()=>nativePublish();
+$('adNativeDelete').onclick=()=>nativePublish(true);
 $('adminForm').onsubmit=async e=>{
  e.preventDefault();if(!adminToken||adminBusy)return;
  const v=id=>$(id).value,n=id=>$(id).valueAsNumber;
