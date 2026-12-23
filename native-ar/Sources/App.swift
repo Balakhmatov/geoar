@@ -325,7 +325,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         scene.session.delegate = self
         scene.session.delegateQueue = .main
         restorePhotoPack()
-        logEvent("build gravity-fusion-v4-startup")
+        logEvent("build gravity-fusion-v4-offline")
         auditHealthy = NorthAudit.selfTest()
         logEvent("North audit self-test passed=\(auditHealthy)")
         rawFitHealthy = RawNorthFit.selfTest()
@@ -2442,6 +2442,21 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         let generation = fieldGeneration
         fieldMessage = "Загрузка заведений"
         fieldSceneBusy = false
+        // Fixed snapshot from the field-test logs. The Gravity Fusion
+        // experiment must not depend on network availability or a prior
+        // successful online session. Preserve the same coordinates and
+        // 8 m sign heights used in the v4 test.
+        if gravityFusionTest {
+            fieldPlaces = [
+                FieldPlace(_id:"6b2a5fc73a133954defb76e2",title:"Красное&Белое",lat:58.52656,lon:31.231618,height:8.0),
+                FieldPlace(_id:"6b2a5e0c3a133954defb76e1",title:"Rostic's",lat:58.525491,lon:31.231575,height:8.0)
+            ]
+            fieldMessage = "Офлайн · 2 заведения"
+            logEvent("FIELD source=bundled-offline networkRequest=false")
+            logEvent("FIELD places "+fieldPlaces.map { "\($0._id):\($0.title):\($0.lat),\($0.lon):height=\(String(describing:$0.height))" }.joined(separator:";"))
+            refresh()
+            return
+        }
         let url = URL(string:"https://pullup.website/api/objects")!
         var request = URLRequest(url:url)
         request.timeoutInterval = 12
@@ -3354,7 +3369,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let gps = fix.map { String(format:"±%.1f м",$0.horizontalAccuracy) } ?? "ожидание"
             let yaw = String(format:"%+.1f°",fusionYaw*180/Double.pi)
             let scale = fusionScaleDiagnostic.map{String(format:"%.2f",$0)} ?? "—"
-            let name = gravityFusionTest ? "GRAVITY FUSION" : stableTest ? "FUSION STABLE" : "GEO FUSION"
+            let name = gravityFusionTest ? "GRAVITY FUSION · OFFLINE" : stableTest ? "FUSION STABLE" : "GEO FUSION"
             let source = gravityYawGPSLocked ? "GPS" : (gravityHeadingGoal != nil ? "уточнение" : "компас")
             let position = gravityPositionReady ? String(format:"%@ ±%.0f м",gravityPositionProvisional ? "предв." : "старт",gravityPositionAccuracy) : "ожидание"
             let detail = gravityFusionTest ? "\nСкачки \(stableJumpCount) · развороты осей \(gravityRebaseCount)\nGPS: \(position) · север: \(gravityFusionSeed == nil ? "ожидание" : source)" : stableTest ? "\nСкачки \(stableJumpCount) · поворот \(Int(stableTurnRate.rounded()))°/с" : ""
