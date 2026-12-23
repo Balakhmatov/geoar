@@ -67,6 +67,14 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     let labPositionButton = UIButton(type:.system)
     let labNorthButton = UIButton(type:.system)
     let labControls = UIStackView()
+    let labMap = LabDiagnosticMap()
+    let labMapMode = UISegmentedControl(items:["AR","Карта","AR + карта"])
+    let labMapBar = UIStackView()
+    var labMapFullBottom: NSLayoutConstraint?
+    var labMapMiniHeight: NSLayoutConstraint?
+    var labMapReference: (yaw:Double,offset:SIMD2<Double>,source:String)?
+    var labMapInitial: (yaw:Double,offset:SIMD2<Double>)?
+    var labMapLastFrame: TimeInterval = 0
     var labPosition = 0
     var labNorth = 0
     var labManualPosition: (coordinate:CLLocationCoordinate2D,ar:SIMD2<Double>)?
@@ -341,7 +349,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         scene.session.delegate = self
         scene.session.delegateQueue = .main
         restorePhotoPack()
-        logEvent("build gravity-fusion-v5-lab-offline")
+        logEvent("build gravity-fusion-v6-map-offline")
         auditHealthy = NorthAudit.selfTest()
         logEvent("North audit self-test passed=\(auditHealthy)")
         rawFitHealthy = RawNorthFit.selfTest()
@@ -512,6 +520,31 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         labControls.isHidden = true
         rebuildLabMenus()
         panel.addArrangedSubview(labControls)
+        labMapMode.selectedSegmentIndex = 0
+        labMapMode.selectedSegmentTintColor = .systemBlue
+        labMapMode.setTitleTextAttributes([.foregroundColor:UIColor.white],for:.normal)
+        labMapMode.addTarget(self,action:#selector(labMapChanged),for:.valueChanged)
+        labMapBar.axis = .vertical
+        labMapBar.addArrangedSubview(labMapMode)
+        labMapBar.isHidden = true
+        panel.addArrangedSubview(labMapBar)
+        // The ARSCNView stays attached, visible and running beneath the map.
+        // No session.run/pause/reset is called by any map control.
+        labMap.translatesAutoresizingMaskIntoConstraints = false
+        labMap.isHidden = true
+        view.insertSubview(labMap,belowSubview:panel)
+        NSLayoutConstraint.activate([
+            labMap.leadingAnchor.constraint(equalTo:view.safeAreaLayoutGuide.leadingAnchor,constant:8),
+            labMap.trailingAnchor.constraint(equalTo:view.safeAreaLayoutGuide.trailingAnchor,constant:-8),
+            labMap.topAnchor.constraint(equalTo:view.safeAreaLayoutGuide.topAnchor,constant:4)
+        ])
+        labMapFullBottom = labMap.bottomAnchor.constraint(equalTo:panel.topAnchor,constant:-4)
+        labMapFullBottom?.priority = .defaultHigh
+        labMapMiniHeight = labMap.heightAnchor.constraint(equalTo:view.safeAreaLayoutGuide.heightAnchor,multiplier:0.34)
+        labMapMiniHeight?.priority = .defaultHigh
+        labMapMiniHeight?.isActive = true
+        labMap.onPick = { [weak self] coordinate in self?.labMapPick(coordinate) }
+        labMap.onSource = { [weak self] satellite in self?.logEvent("MAP background satellite=\(satellite)") }
         panel.addArrangedSubview(diagnosticsRow)
         auditBanner.textColor = .white
         auditBanner.backgroundColor = UIColor.black.withAlphaComponent(0.65)
@@ -631,6 +664,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         radar.isHidden = photoMode || fieldTest
         aim.isHidden = photoMode || (fieldTest && !gravityFusionTest)
         labControls.isHidden = !gravityFusionTest
+        labMapBar.isHidden = !gravityFusionTest
+        labMapChanged()
         fieldGeneration += 1
         fieldSceneBusy = false
         fieldMapPending = false
@@ -2010,7 +2045,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     func logEvent(_ text: String) {
         logLines.append("\(Date().timeIntervalSince1970) \(text)")
-        if logLines.count > 2400 { logLines.removeFirst(logLines.count-2400) }
+        if logLines.count > 24000 { logLines.removeFirst(logLines.count-24000) }
     }
     func logSnapshot() {
         guard !arStartPending, !arInterrupted, let frame = scene.session.currentFrame, frame.timestamp >= arRunAt, frame.timestamp-lastLog >= 0.9 else { return }
@@ -2026,6 +2061,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let corrected = gravityFusionTest ? gravityRawToContinuous(raw) : stableTest ? raw-stableShift : raw
             if gravityFusionTest {
                 let seed = gravityFusionSeed.map{String($0*180/Double.pi)} ?? "none"
+                updateLabMap(frame,record:true)
                 logEvent("LAB frame position=\(labPositionNames[labPosition]) north=\(labNorthNames[labNorth]) displayYawDeg=\(String(describing:labDisplayYaw.map{$0*180/Double.pi})) displayOffset=\(String(describing:labDisplayOffset)) note=\(labDisplayNote) visibility=\(labVisibility(frame))")
                 logEvent("GRAVITY startup positionReady=\(gravityPositionReady) provisional=\(gravityPositionProvisional) positionAcc=\(gravityPositionAccuracy) northAcc=\(gravitySeedAccuracy) northGPS=\(gravityYawGPSLocked) northRefined=\(gravityHeadingRefined) headingGoal=\(String(describing:gravityHeadingGoal))")
                 logEvent("GRAVITY frame seedDeg=\(seed) yawDeg=\(fusionYaw*180/Double.pi) frameYawDeg=\(gravityFrameYaw*180/Double.pi) rebases=\(gravityRebaseCount) ARheadingLocal=\(arHeading) globalCameraHeading=\(wrapDegrees(arHeading-(gravityFrameYaw+fusionYaw)*180/Double.pi)) fps=\(fps)")
@@ -2061,7 +2097,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v5-lab-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v6-map-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -2072,6 +2108,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     func updateLocator() {
         if gravityFusionTest {
             if let frame = validARFrame(),!fieldNodes.isEmpty {
+                if !labMap.isHidden { updateLabMap(frame,record:false) }
                 locator.text = labVisibility(frame)+"\n"+(labDisplayNote.isEmpty ? "Позиция: "+labPositionNames[labPosition]+" · Север: "+labNorthNames[labNorth] : labDisplayNote)
             } else { locator.text = "OFFLINE LAB · "+fusionState }
             return
@@ -2630,6 +2667,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         labSensorYaw.removeAll();labSensorTime.removeAll()
         labDisplayYaw = nil;labDisplayOffset = nil;labDisplayNote = ""
         labLastGPS = nil
+        labMapReference = nil;labMapInitial = nil;labMapLastFrame = 0
+        labMap.clearSnapshot()
         rebuildLabMenus()
     }
     func fusionRotate(_ p: SIMD2<Double>,_ angle:Double) -> SIMD2<Double> {
@@ -3085,6 +3124,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         if let frame = validARFrame(),gravityFusionTest {
             let t = frame.camera.transform.columns.3
             renderStableFusion(frame,camera:gravityRawToContinuous(SIMD3<Double>(Double(t.x),Double(t.y),Double(t.z))))
+            updateLabMap(frame,record:true)
         }
     }
     func labMessage(_ message:String) {
@@ -3125,6 +3165,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let t = now.camera.transform.columns.3
             let p = self.gravityRawToContinuous(SIMD3<Double>(Double(t.x),Double(t.y),Double(t.z)))
             self.labManualPosition = (CLLocationCoordinate2D(latitude:a,longitude:b),SIMD2<Double>(p.x,p.z))
+            self.labMapReference = nil;self.labManualYaw = nil
+            if self.labNorth == 4 { self.labNorth = 0 }
             self.labPosition = 2
             self.logEvent("LAB manual position lat=\(a) lon=\(b) ar=\(p)")
             self.labChanged("manual position")
@@ -3192,8 +3234,131 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         let w = delta+range*ray
         let value = gravityAngle(atan2(w.y,w.x)-atan2(v.y,v.x))
         labManualYaw = value;labNorth = 4
+        if labPosition == 2,let manual = labManualPosition {
+            let refOffset = manual.ar-fusionRotate(fusionGeo(manual.coordinate),value)
+            labMapReference = (value,refOffset,"ручная позиция + "+place.title)
+            logEvent("MAP reference source=manual target=\(id) lat=\(manual.coordinate.latitude) lon=\(manual.coordinate.longitude) yaw=\(value*180/Double.pi) offset=\(refOffset)")
+        }
         logEvent("LAB manual north target=\(id) positionSource=\(labPositionNames[labPosition]) anchorGeo=\(anchor.geo) range=\(range) localDeg=\(local) yawDeg=\(value*180/Double.pi) deltaDeg=\(gravityAngle(value-fusionYaw)*180/Double.pi)")
         labChanged("aim")
+    }
+    @objc func labMapChanged() {
+        let mode = gravityFusionTest ? labMapMode.selectedSegmentIndex : 0
+        labMap.isHidden = mode==0
+        labMapFullBottom?.isActive = false
+        labMapMiniHeight?.isActive = false
+        if mode==1 { labMapFullBottom?.isActive = true }
+        else { labMapMiniHeight?.isActive = true }
+        locator.isHidden = mode != 0
+        aim.isHidden = photoMode || (fieldTest && !gravityFusionTest) || mode==1
+        if gravityFusionTest {
+            logEvent("MAP view mode=\(mode) generation=\(arStartGeneration) noReset=true")
+            if let frame = validARFrame() { updateLabMap(frame,record:true) }
+        }
+    }
+    func labMapPick(_ coordinate:CLLocationCoordinate2D) {
+        guard gravityFusionTest,gravityPositionReady,CLLocationCoordinate2DIsValid(coordinate),
+              let frame = validARFrame() else { labMessage("Сначала дождитесь готовой AR-привязки.");return }
+        let t = frame.camera.transform.columns.3
+        let p = gravityRawToContinuous(SIMD3<Double>(Double(t.x),Double(t.y),Double(t.z)))
+        let latlon = String(format:"%.7f, %.7f",coordinate.latitude,coordinate.longitude)
+        // Capture at the tap, not after dismissing the confirmation dialog.
+        let generation = arStartGeneration
+        let alert = UIAlertController(title:"Позиция телефона",message:"\(latlon)\nЭто ваша фактическая точка в момент нажатия? Не используйте приблизительную GPS-точку как точный эталон.",preferredStyle:.alert)
+        alert.addAction(UIAlertAction(title:"Отмена",style:.cancel))
+        alert.addAction(UIAlertAction(title:"Зафиксировать",style:.default){ [weak self] _ in
+            guard let self = self,self.gravityFusionTest,self.arStartGeneration==generation,self.gravityPositionReady,self.validARFrame() != nil else { return }
+            self.labManualPosition = (coordinate,SIMD2<Double>(p.x,p.z))
+            self.labMapReference = nil;self.labManualYaw = nil
+            if self.labNorth == 4 { self.labNorth = 0 }
+            self.labPosition = 2
+            self.logEvent("LAB manual position source=map lat=\(coordinate.latitude) lon=\(coordinate.longitude) ar=\(p)")
+            self.labChanged("map position")
+        })
+        present(alert,animated:true)
+    }
+    func updateLabMap(_ frame:ARFrame,record:Bool) {
+        guard gravityFusionTest,gravityPositionReady,let origin = fusionOrigin,
+              let displayYaw = labDisplayYaw,let displayOffset = labDisplayOffset else { return }
+        guard case .normal = frame.camera.trackingState else { return }
+        if labMapInitial == nil {
+            labMapInitial = (fusionYaw,fusionOffset)
+            logEvent("MAP reference source=initial-not-ground-truth yaw=\(fusionYaw*180/Double.pi) offset=\(fusionOffset)")
+        }
+        guard let initial = labMapInitial else { return }
+        let ref = labMapReference ?? (yaw:initial.yaw,offset:initial.offset,source:"старт · не эталон")
+        let manualReference = labMapReference != nil
+        let t = frame.camera.transform
+        let p = gravityRawToContinuous(SIMD3<Double>(Double(t.columns.3.x),Double(t.columns.3.y),Double(t.columns.3.z)))
+        let camera = SIMD2<Double>(p.x,p.z)
+        func geo(_ ar:SIMD2<Double>,_ yaw:Double,_ offset:SIMD2<Double>) -> SIMD2<Double> {
+            fusionRotate(ar-offset,-yaw)
+        }
+        let refCamera = geo(camera,ref.yaw,ref.offset)
+        let fusionCamera = geo(camera,fusionYaw,fusionOffset)
+        let displayCamera = geo(camera,displayYaw,displayOffset)
+        var dots:[LabMapCanvas.Dot] = []
+        var links:[LabMapCanvas.Line] = []
+        var rays:[LabMapCanvas.Ray] = []
+        var entries:[String] = []
+        var errors:[String] = []
+        let gpsPoint = fix.map{fusionGeo($0.coordinate)}
+        if let gps = gpsPoint,let f = fix {
+            let valid = f.horizontalAccuracy.isFinite && f.horizontalAccuracy>0
+            let age = Date().timeIntervalSince(f.timestamp)
+            dots.append(.init(point:gps,label:age>5 ? "GPS стар." : "GPS",color:.systemBlue,radius:valid ? min(300,f.horizontalAccuracy) : 0))
+            entries.append("gpsAcc=\(f.horizontalAccuracy) gpsAge=\(age)")
+        }
+        dots.append(.init(point:fusionCamera,label:"F",color:.systemPurple,radius:0))
+        if fusionLength(displayCamera-fusionCamera)>0.3 {
+            dots.append(.init(point:displayCamera,label:"Выбр.",color:.systemCyan,radius:0))
+        }
+        dots.append(.init(point:refCamera,label:manualReference ? "Эт." : "Старт",color:.white,radius:0))
+        if let manual = labManualPosition {
+            dots.append(.init(point:fusionGeo(manual.coordinate),label:"Моя точка",color:.systemPink,radius:0))
+        }
+        for place in fieldPlaces {
+            let target = fusionGeo(CLLocationCoordinate2D(latitude:place.lat,longitude:place.lon))
+            let title = place._id=="6b2a5fc73a133954defb76e2" ? "КБ" : "Ростикс"
+            dots.append(.init(point:target,label:title,color:.systemGreen,radius:0))
+            if let node = fieldNodes[place._id] {
+                let w = node.simdWorldPosition
+                let c = gravityRawToContinuous(SIMD3<Double>(Double(w.x),Double(w.y),Double(w.z)))
+                let ar = SIMD2<Double>(c.x,c.z)
+                let actual = geo(ar,ref.yaw,ref.offset)
+                let inverse = geo(ar,displayYaw,displayOffset)
+                let discrepancy = fusionLength(actual-target)
+                let roundTrip = fusionLength(inverse-target)
+                dots.append(.init(point:actual,label:"AR "+title,color:.systemOrange,radius:0))
+                links.append(.init(from:target,to:actual,color:.systemOrange))
+                errors.append(String(format:"%@ Δ %.1fм",title,discrepancy))
+                entries.append("\(title) target=\(target) nodeRaw=\(w) refGeo=\(actual) deltaM=\(discrepancy) inverseM=\(roundTrip) hidden=\(node.isHidden)")
+            }
+        }
+        if let local = localCameraBearing(frame) {
+            let localDegrees = local-gravityFrameYaw*180/Double.pi
+            let refHeading = wrapDegrees(localDegrees-ref.yaw*180/Double.pi)
+            let fusionHeading = wrapDegrees(localDegrees-fusionYaw*180/Double.pi)
+            let selectedHeading = wrapDegrees(localDegrees-displayYaw*180/Double.pi)
+            rays.append(.init(start:refCamera,degrees:refHeading,color:.white))
+            rays.append(.init(start:refCamera,degrees:fusionHeading,color:.systemPurple))
+            if abs(signedDegrees(selectedHeading-fusionHeading))>0.3 {
+                rays.append(.init(start:refCamera,degrees:selectedHeading,color:.systemCyan))
+            }
+            let (cm,wmm) = northEstimates(frame)
+            if let cm = cm { rays.append(.init(start:refCamera,degrees:cm,color:.systemYellow)) }
+            if let wmm = wmm { rays.append(.init(start:refCamera,degrees:wmm,color:.systemPink)) }
+            entries.append("headingRef=\(refHeading) headingFusion=\(fusionHeading) headingSelected=\(selectedHeading) CM=\(String(describing:cm)) WMM=\(String(describing:wmm))")
+        }
+        if record {
+            logEvent("MAP sample reference=\(ref.source) generation=\(arStartGeneration) origin=\(origin.latitude),\(origin.longitude) refYaw=\(ref.yaw*180/Double.pi) refOffset=\(ref.offset) refCamera=\(refCamera) fusionCamera=\(fusionCamera) displayCamera=\(displayCamera) "+entries.joined(separator:" | "))
+        }
+        if !labMap.isHidden && (record || frame.timestamp-labMapLastFrame>=0.15) {
+            labMapLastFrame = frame.timestamp
+            labMap.update(origin:origin,dots:dots,links:links,rays:rays,
+                          summary:"\(ref.source) | "+errors.joined(separator:" · "),
+                          hint:manualReference ? "Δ относительно ручной привязки" : "Δ относительно старта, не ошибка в мире")
+        }
     }
     func labVisibility(_ frame:ARFrame) -> String {
         fieldPlaces.compactMap { place -> String? in
@@ -3572,7 +3737,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let gps = fix.map { String(format:"±%.1f м",$0.horizontalAccuracy) } ?? "ожидание"
             let yaw = String(format:"%+.1f°",fusionYaw*180/Double.pi)
             let scale = fusionScaleDiagnostic.map{String(format:"%.2f",$0)} ?? "—"
-            let name = gravityFusionTest ? "GRAVITY FUSION v5 · OFFLINE LAB" : stableTest ? "FUSION STABLE" : "GEO FUSION"
+            let name = gravityFusionTest ? "GRAVITY FUSION v6 · MAP LAB" : stableTest ? "FUSION STABLE" : "GEO FUSION"
             let source = gravityYawGPSLocked ? "GPS" : (gravityHeadingGoal != nil ? "уточнение" : "компас")
             let position = gravityPositionReady ? String(format:"%@ ±%.0f м",gravityPositionProvisional ? "предв." : "старт",gravityPositionAccuracy) : "ожидание"
             let detail = gravityFusionTest ? "\nСкачки \(stableJumpCount) · развороты осей \(gravityRebaseCount)\nGPS: \(position) · север: \(gravityFusionSeed == nil ? "ожидание" : source)" : stableTest ? "\nСкачки \(stableJumpCount) · поворот \(Int(stableTurnRate.rounded()))°/с" : ""
@@ -3638,6 +3803,247 @@ final class AnchorRadar: UIView {
             UIBezierPath(ovalIn:CGRect(x:x-4,y:y-4,width:8,height:8)).fill()
             ("\(p.index)" as NSString).draw(at:CGPoint(x:x+4,y:y-7),withAttributes:[.font:UIFont.systemFont(ofSize:9),.foregroundColor:UIColor.white])
         }
+    }
+}
+// North-up offline metric chart. Satellite tiles are optional and are not
+// needed for plotting; no fabricated building footprints are drawn.
+final class LabMapCanvas: UIView {
+    struct Dot { let point:SIMD2<Double>;let label:String;let color:UIColor;let radius:Double }
+    struct Line { let from:SIMD2<Double>;let to:SIMD2<Double>;let color:UIColor }
+    struct Ray { let start:SIMD2<Double>;let degrees:Double;let color:UIColor }
+    var dots:[Dot] = []
+    var links:[Line] = []
+    var rays:[Ray] = []
+    var center = SIMD2<Double>(repeating:0)
+    var extent = SIMD2<Double>(repeating:240)
+    var satellite = false
+    var externalProject: ((SIMD2<Double>)->CGPoint)?
+    var externalInverse: ((CGPoint)->SIMD2<Double>)?
+    var onTap: ((SIMD2<Double>)->Void)?
+    var scale:CGFloat {
+        max(0.01,min(max(1,bounds.width-24)/CGFloat(max(1,extent.x)),max(1,bounds.height-24)/CGFloat(max(1,extent.y))))
+    }
+    func point(_ p:SIMD2<Double>) -> CGPoint {
+        if satellite,let project = externalProject { return project(p) }
+        return CGPoint(x:bounds.midX+CGFloat(p.x-center.x)*scale,y:bounds.midY+CGFloat(p.y-center.y)*scale)
+    }
+    func inverse(_ p:CGPoint) -> SIMD2<Double> {
+        if satellite,let inv = externalInverse { return inv(p) }
+        return center+SIMD2<Double>(Double((p.x-bounds.midX)/scale),Double((p.y-bounds.midY)/scale))
+    }
+    override init(frame:CGRect) {
+        super.init(frame:frame)
+        isOpaque = false
+        backgroundColor = .clear
+        contentMode = .redraw
+        addGestureRecognizer(UITapGestureRecognizer(target:self,action:#selector(tapped(_:))))
+    }
+    required init?(coder:NSCoder) { fatalError("init(coder:) has not been implemented") }
+    @objc func tapped(_ g:UITapGestureRecognizer) {
+        guard g.state == .ended else { return }
+        onTap?(inverse(g.location(in:self)))
+    }
+    override func draw(_ rect:CGRect) {
+        guard let c = UIGraphicsGetCurrentContext(),bounds.width>1,bounds.height>1 else { return }
+        c.saveGState();c.clip(to:bounds)
+        if !satellite {
+            UIColor(white:0.09,alpha:1).setFill();c.fill(bounds)
+            let a = inverse(CGPoint(x:0,y:0))
+            let b = inverse(CGPoint(x:bounds.width,y:bounds.height))
+            let step:Double = scale*20>22 ? 20 : 50
+            c.setStrokeColor(UIColor(white:0.25,alpha:0.8).cgColor)
+            c.setLineWidth(0.5)
+            let firstX = floor(a.x/step)*step
+            let firstY = floor(a.y/step)*step
+            for i in 0..<min(100,max(0,Int(ceil((b.x-firstX)/step))+1)) {
+                let x = point(SIMD2<Double>(firstX+Double(i)*step,0)).x
+                c.move(to:CGPoint(x:x,y:0));c.addLine(to:CGPoint(x:x,y:bounds.height))
+            }
+            for i in 0..<min(100,max(0,Int(ceil((b.y-firstY)/step))+1)) {
+                let y = point(SIMD2<Double>(0,firstY+Double(i)*step)).y
+                c.move(to:CGPoint(x:0,y:y));c.addLine(to:CGPoint(x:bounds.width,y:y))
+            }
+            c.strokePath()
+        }
+        for d in dots where d.radius>0 {
+            let p = point(d.point),q = point(d.point+SIMD2<Double>(d.radius,0))
+            let r = hypot(q.x-p.x,q.y-p.y)
+            guard r.isFinite,r>0 else { continue }
+            let circle = CGRect(x:p.x-r,y:p.y-r,width:2*r,height:2*r)
+            c.setFillColor(d.color.withAlphaComponent(0.13).cgColor);c.fillEllipse(in:circle)
+            c.setStrokeColor(d.color.withAlphaComponent(0.7).cgColor);c.setLineWidth(1);c.strokeEllipse(in:circle)
+        }
+        for r in rays {
+            let a = r.degrees * .pi/180
+            let end = r.start+SIMD2<Double>(sin(a)*95,-cos(a)*95)
+            c.setStrokeColor(r.color.withAlphaComponent(0.9).cgColor);c.setLineWidth(1.6)
+            c.move(to:point(r.start));c.addLine(to:point(end));c.strokePath()
+        }
+        c.setLineDash(phase:0,lengths:[4,3])
+        for l in links {
+            c.setStrokeColor(l.color.cgColor);c.setLineWidth(1.7)
+            c.move(to:point(l.from));c.addLine(to:point(l.to));c.strokePath()
+        }
+        c.setLineDash(phase:0,lengths:[])
+        var labels:[CGRect] = []
+        for d in dots {
+            let p = point(d.point)
+            guard p.x.isFinite,p.y.isFinite,bounds.insetBy(dx:-10,dy:-10).contains(p) else { continue }
+            let radius:CGFloat = d.label.hasPrefix("AR ") ? 4 : 5
+            let circle = CGRect(x:p.x-radius,y:p.y-radius,width:radius*2,height:radius*2)
+            c.setFillColor(d.color.cgColor);c.fillEllipse(in:circle)
+            c.setStrokeColor(UIColor.black.cgColor);c.setLineWidth(1);c.strokeEllipse(in:circle)
+            let attrs:[NSAttributedString.Key:Any] = [.font:UIFont.systemFont(ofSize:10,weight:.semibold),.foregroundColor:d.color]
+            let text = d.label as NSString
+            let size = text.size(withAttributes:attrs)
+            var box = CGRect(x:p.x+7,y:p.y-8,width:size.width+4,height:size.height+2)
+            for i in 0..<6 {
+                if !labels.contains(where:{$0.intersects(box)}) { break }
+                box.origin.y = p.y-8+CGFloat(i+1)*13
+            }
+            box.origin.x = min(max(2,box.origin.x),max(2,bounds.width-box.width-2))
+            box.origin.y = min(max(2,box.origin.y),max(2,bounds.height-box.height-2))
+            labels.append(box)
+            c.setFillColor(UIColor.black.withAlphaComponent(0.78).cgColor);c.fill(box)
+            text.draw(at:CGPoint(x:box.minX+2,y:box.minY+1),withAttributes:attrs)
+        }
+        let attrs:[NSAttributedString.Key:Any] = [.font:UIFont.monospacedSystemFont(ofSize:11,weight:.bold),.foregroundColor:UIColor.white]
+        ("N ↑" as NSString).draw(at:CGPoint(x:bounds.width-36,y:6),withAttributes:attrs)
+        let base = CGPoint(x:10,y:bounds.height-9)
+        let originPoint = inverse(base)
+        let end = point(originPoint+SIMD2<Double>(20,0))
+        c.setStrokeColor(UIColor.white.cgColor);c.setLineWidth(2)
+        c.move(to:base);c.addLine(to:CGPoint(x:end.x,y:base.y));c.strokePath()
+        ("20 м" as NSString).draw(at:CGPoint(x:base.x,y:base.y-15),withAttributes:attrs)
+        c.restoreGState()
+    }
+}
+final class LabDiagnosticMap: UIView {
+    let canvas = LabMapCanvas(frame:.zero)
+    let plot = UIView()
+    let summary = UILabel()
+    let legend = UILabel()
+    let backgroundButton = UIButton(type:.system)
+    let pickButton = UIButton(type:.system)
+    var map:MKMapView?
+    var origin:CLLocationCoordinate2D?
+    var centerReady = false
+    var satellite = false
+    var picking = false
+    var lastSize = CGSize.zero
+    var onPick:((CLLocationCoordinate2D)->Void)?
+    var onSource:((Bool)->Void)?
+    override init(frame:CGRect) {
+        super.init(frame:frame)
+        backgroundColor = UIColor(white:0.10,alpha:1)
+        layer.cornerRadius = 9;clipsToBounds = true
+        let stack = UIStackView();stack.axis = .vertical;stack.spacing = 2
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo:leadingAnchor,constant:3),stack.trailingAnchor.constraint(equalTo:trailingAnchor,constant:-3),stack.topAnchor.constraint(equalTo:topAnchor,constant:2),stack.bottomAnchor.constraint(equalTo:bottomAnchor,constant:-2)])
+        summary.font = .systemFont(ofSize:11,weight:.semibold);summary.textColor = .white
+        summary.numberOfLines = 2;summary.text = "Ожидание AR-привязки"
+        summary.setContentCompressionResistancePriority(.required,for:.vertical)
+        stack.addArrangedSubview(summary)
+        stack.addArrangedSubview(plot)
+        plot.clipsToBounds = true
+        plot.addSubview(canvas)
+        canvas.frame = plot.bounds;canvas.autoresizingMask = [.flexibleWidth,.flexibleHeight]
+        canvas.onTap = { [weak self] p in
+            guard let self = self,self.picking,let coordinate = self.coordinate(p) else { return }
+            self.picking = false;self.pickButton.setTitle("Моя точка",for:.normal)
+            self.onPick?(coordinate)
+        }
+        legend.numberOfLines = 2
+        legend.font = .systemFont(ofSize:10);legend.textColor = .white
+        let legendText = NSMutableAttributedString()
+        for (i,pair) in [("GPS",UIColor.systemBlue),("Fusion",UIColor.systemPurple),("Выбр.",UIColor.systemCyan),("Сохр.",UIColor.systemGreen),("AR",UIColor.systemOrange),("CM",UIColor.systemYellow),("WMM",UIColor.systemPink),("Эт./старт",UIColor.white)].enumerated() {
+            if i>0 { legendText.append(NSAttributedString(string:"  ")) }
+            legendText.append(NSAttributedString(string:"● "+pair.0,attributes:[.foregroundColor:pair.1]))
+        }
+        legend.attributedText = legendText
+        stack.addArrangedSubview(legend)
+        backgroundButton.setTitle("Сетка / спутник",for:.normal);backgroundButton.tintColor = .white
+        backgroundButton.addTarget(self,action:#selector(toggleBackground),for:.touchUpInside)
+        pickButton.setTitle("Моя точка",for:.normal);pickButton.tintColor = .white
+        pickButton.addTarget(self,action:#selector(togglePick),for:.touchUpInside)
+        let row = UIStackView(arrangedSubviews:[backgroundButton,pickButton]);row.distribution = .fillEqually
+        stack.addArrangedSubview(row)
+    }
+    required init?(coder:NSCoder) { fatalError("init(coder:) has not been implemented") }
+    func coordinate(_ p:SIMD2<Double>) -> CLLocationCoordinate2D? {
+        guard let o = origin else { return nil }
+        let k = 111320*cos(o.latitude * .pi/180)
+        guard abs(k)>1 else { return nil }
+        return CLLocationCoordinate2D(latitude:o.latitude-p.y/111132,longitude:o.longitude+p.x/k)
+    }
+    func geo(_ c:CLLocationCoordinate2D) -> SIMD2<Double> {
+        guard let o = origin else { return .zero }
+        return SIMD2<Double>((c.longitude-o.longitude)*111320*cos(o.latitude * .pi/180),-(c.latitude-o.latitude)*111132)
+    }
+    func clearSnapshot() {
+        origin=nil;centerReady=false;picking=false
+        pickButton.setTitle("Моя точка",for:.normal)
+        canvas.dots=[];canvas.links=[];canvas.rays=[]
+        summary.text="Ожидание AR-привязки · новый кадр"
+        canvas.setNeedsDisplay()
+    }
+    func update(origin:CLLocationCoordinate2D,dots:[LabMapCanvas.Dot],links:[LabMapCanvas.Line],rays:[LabMapCanvas.Ray],summary:String,hint:String) {
+        self.origin = origin
+        if !centerReady {
+            let points = dots.map{$0.point}+[SIMD2<Double>(repeating:0)]
+            let minX=points.map{$0.x}.min() ?? -100,maxX=points.map{$0.x}.max() ?? 100
+            let minY=points.map{$0.y}.min() ?? -100,maxY=points.map{$0.y}.max() ?? 100
+            canvas.center = SIMD2<Double>((minX+maxX)/2,(minY+maxY)/2)
+            canvas.extent = SIMD2<Double>(max(180,maxX-minX+70),max(220,maxY-minY+70))
+            centerReady=true
+            updateRegion()
+        }
+        canvas.dots=dots;canvas.links=links;canvas.rays=rays
+        self.summary.text=summary
+        self.summary.accessibilityHint=hint
+        canvas.setNeedsDisplay()
+    }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if lastSize != plot.bounds.size { lastSize=plot.bounds.size;updateRegion() }
+    }
+    func updateRegion() {
+        guard satellite,let map=map,let c=coordinate(canvas.center),plot.bounds.width>1,plot.bounds.height>1 else { return }
+        let scale = Double(canvas.scale)
+        map.setRegion(MKCoordinateRegion(center:c,latitudinalMeters:Double(plot.bounds.height)/scale,longitudinalMeters:Double(plot.bounds.width)/scale),animated:false)
+        canvas.setNeedsDisplay()
+    }
+    @objc func toggleBackground() {
+        satellite.toggle()
+        if satellite {
+            if map==nil {
+                let m=MKMapView(frame:plot.bounds);m.autoresizingMask=[.flexibleWidth,.flexibleHeight]
+                m.mapType = .satellite;m.isRotateEnabled=false;m.isPitchEnabled=false
+                m.isUserInteractionEnabled=false
+                plot.insertSubview(m,belowSubview:canvas);map=m
+            }
+            map?.isHidden=false
+            canvas.externalProject = { [weak self] p in
+                guard let self=self,let map=self.map,let coordinate=self.coordinate(p) else { return .zero }
+                return map.convert(coordinate,toPointTo:self.canvas)
+            }
+            canvas.externalInverse = { [weak self] p in
+                guard let self=self,let map=self.map else { return .zero }
+                return self.geo(map.convert(p,toCoordinateFrom:self.canvas))
+            }
+        } else {
+            map?.removeFromSuperview();map=nil
+            canvas.externalProject=nil;canvas.externalInverse=nil
+        }
+        canvas.satellite=satellite
+        backgroundButton.setTitle(satellite ? "Спутник → сетка" : "Сетка → спутник",for:.normal)
+        updateRegion();canvas.setNeedsDisplay();onSource?(satellite)
+    }
+    @objc func togglePick() {
+        guard centerReady else { return }
+        picking.toggle()
+        pickButton.setTitle(picking ? "Нажми на свою точку" : "Моя точка",for:.normal)
     }
 }
 final class SurveyController: UIViewController, MKMapViewDelegate {
