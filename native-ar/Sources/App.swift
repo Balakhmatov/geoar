@@ -63,6 +63,22 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var gravityFrameYaw: Double = 0
     var gravityRebaseCount = 0
     var gravityLastARHeading: Double?
+    // Independent render sources; the baseline Fusion estimator is untouched.
+    let labPositionButton = UIButton(type:.system)
+    let labNorthButton = UIButton(type:.system)
+    let labControls = UIStackView()
+    var labPosition = 0
+    var labNorth = 0
+    var labManualPosition: (coordinate:CLLocationCoordinate2D,ar:SIMD2<Double>)?
+    var labManualYaw: Double?
+    var labSensorYaw: [Int:Double] = [:]
+    var labSensorTime: [Int:TimeInterval] = [:]
+    var labDisplayYaw: Double?
+    var labDisplayOffset: SIMD2<Double>?
+    var labDisplayNote = ""
+    var labLastGPS: FusionPair?
+    let labPositionNames = ["Fusion","GPS последний","Ручная"]
+    let labNorthNames = ["Fusion","Стартовый","CM текущий","Поле + WMM","Ручной"]
     func gravityAngle(_ angle:Double) -> Double { atan2(sin(angle),cos(angle)) }
     func gravityRawToContinuous(_ raw:SIMD3<Double>) -> SIMD3<Double> {
         let v = raw-stableShift
@@ -325,7 +341,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         scene.session.delegate = self
         scene.session.delegateQueue = .main
         restorePhotoPack()
-        logEvent("build gravity-fusion-v4-offline")
+        logEvent("build gravity-fusion-v5-lab-offline")
         auditHealthy = NorthAudit.selfTest()
         logEvent("North audit self-test passed=\(auditHealthy)")
         rawFitHealthy = RawNorthFit.selfTest()
@@ -481,6 +497,21 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         controls.addArrangedSubview(button("Ходьба: старт / стоп",#selector(toggleWalk)))
         let diagnosticsRow = UIStackView(arrangedSubviews:[button("Сравнить азимуты",#selector(compareSensors)),button("Экспорт лога",#selector(exportLog))])
         diagnosticsRow.distribution = .fillEqually
+        labControls.axis = .horizontal
+        labControls.distribution = .fillEqually
+        labControls.spacing = 4
+        for b in [labPositionButton,labNorthButton] {
+            b.tintColor = .white
+            b.backgroundColor = .systemBlue
+            b.titleLabel?.font = .systemFont(ofSize:13,weight:.semibold)
+            b.titleLabel?.adjustsFontSizeToFitWidth = true
+            b.heightAnchor.constraint(greaterThanOrEqualToConstant:34).isActive = true
+            b.showsMenuAsPrimaryAction = true
+            labControls.addArrangedSubview(b)
+        }
+        labControls.isHidden = true
+        rebuildLabMenus()
+        panel.addArrangedSubview(labControls)
         panel.addArrangedSubview(diagnosticsRow)
         auditBanner.textColor = .white
         auditBanner.backgroundColor = UIColor.black.withAlphaComponent(0.65)
@@ -598,7 +629,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         auditBanner.isHidden = nonMagneticMode || fieldTest
         calibration.isHidden = true
         radar.isHidden = photoMode || fieldTest
-        aim.isHidden = photoMode || fieldTest
+        aim.isHidden = photoMode || (fieldTest && !gravityFusionTest)
+        labControls.isHidden = !gravityFusionTest
         fieldGeneration += 1
         fieldSceneBusy = false
         fieldMapPending = false
@@ -1994,6 +2026,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let corrected = gravityFusionTest ? gravityRawToContinuous(raw) : stableTest ? raw-stableShift : raw
             if gravityFusionTest {
                 let seed = gravityFusionSeed.map{String($0*180/Double.pi)} ?? "none"
+                logEvent("LAB frame position=\(labPositionNames[labPosition]) north=\(labNorthNames[labNorth]) displayYawDeg=\(String(describing:labDisplayYaw.map{$0*180/Double.pi})) displayOffset=\(String(describing:labDisplayOffset)) note=\(labDisplayNote) visibility=\(labVisibility(frame))")
                 logEvent("GRAVITY startup positionReady=\(gravityPositionReady) provisional=\(gravityPositionProvisional) positionAcc=\(gravityPositionAccuracy) northAcc=\(gravitySeedAccuracy) northGPS=\(gravityYawGPSLocked) northRefined=\(gravityHeadingRefined) headingGoal=\(String(describing:gravityHeadingGoal))")
                 logEvent("GRAVITY frame seedDeg=\(seed) yawDeg=\(fusionYaw*180/Double.pi) frameYawDeg=\(gravityFrameYaw*180/Double.pi) rebases=\(gravityRebaseCount) ARheadingLocal=\(arHeading) globalCameraHeading=\(wrapDegrees(arHeading-(gravityFrameYaw+fusionYaw)*180/Double.pi)) fps=\(fps)")
             }
@@ -2028,7 +2061,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v5-lab-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -2037,6 +2070,12 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         } catch { notice = "Ошибка экспорта: \(error.localizedDescription)"; refresh() }
     }
     func updateLocator() {
+        if gravityFusionTest {
+            if let frame = validARFrame(),!fieldNodes.isEmpty {
+                locator.text = labVisibility(frame)+"\n"+(labDisplayNote.isEmpty ? "Позиция: "+labPositionNames[labPosition]+" · Север: "+labNorthNames[labNorth] : labDisplayNote)
+            } else { locator.text = "OFFLINE LAB · "+fusionState }
+            return
+        }
         if fusionTest { locator.text = "GPS + ARKit • \(fusionState)"; return }
         if fieldTest { locator.text = "\(fieldMessage) • \(fieldMapMessage)"; return }
         if photoMode {
@@ -2586,6 +2625,12 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         gravityHeadingGoal = nil; gravityHeadingRefined = false; gravityYawGPSLocked = false
         gravityPositionReady = false; gravityPositionProvisional = true; gravityPositionAccuracy = 100
         gravityPositionStartedAt = 0; gravityPositionUpgradeUntil = 0
+        labPosition = 0; labNorth = 0
+        labManualPosition = nil; labManualYaw = nil
+        labSensorYaw.removeAll();labSensorTime.removeAll()
+        labDisplayYaw = nil;labDisplayOffset = nil;labDisplayNote = ""
+        labLastGPS = nil
+        rebuildLabMenus()
     }
     func fusionRotate(_ p: SIMD2<Double>,_ angle:Double) -> SIMD2<Double> {
         let c = cos(angle), s = sin(angle)
@@ -2654,7 +2699,9 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                 }
             }
         }
-        fusionPairs.append(FusionPair(time:fixTime,geo:geo,ar:p,accuracy:f.horizontalAccuracy,poseLag:lag))
+        let pair = FusionPair(time:fixTime,geo:geo,ar:p,accuracy:f.horizontalAccuracy,poseLag:lag)
+        fusionPairs.append(pair)
+        if gravityFusionTest { labLastGPS = pair }
         fusionPairs = Array(fusionPairs.filter{frame.timestamp-$0.time <= 75}.suffix(90))
         fusionAccepted += 1
         fusionResidual = fusionLength(p-fusionRotate(geo,fusionYaw)-fusionOffset)
@@ -3006,14 +3053,170 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         return gravityFusionTest ? gravityRawToContinuous(raw) : raw-stableShift
     }
+    func rebuildLabMenus() {
+        labPositionButton.setTitle("Позиция: "+labPositionNames[labPosition]+" ▾",for:.normal)
+        labNorthButton.setTitle("Север: "+labNorthNames[labNorth]+" ▾",for:.normal)
+        var positions:[UIAction] = (0...2).map { i in
+            UIAction(title:self.labPositionNames[i],state:i == self.labPosition ? .on : .off) { [weak self] _ in
+                guard let self = self else { return }
+                if i == 2 && self.labManualPosition == nil { self.labEnterPosition();return }
+                self.labPosition = i;self.labChanged("position")
+            }
+        }
+        positions.append(UIAction(title:"Задать координаты вручную…"){ [weak self] _ in self?.labEnterPosition() })
+        labPositionButton.menu = UIMenu(title:"Источник позиции",children:positions)
+        var north:[UIAction] = (0...4).map { i in
+            UIAction(title:self.labNorthNames[i],attributes:(i == 4 && self.labManualYaw == nil) ? .disabled : [],state:i == self.labNorth ? .on : .off) { [weak self] _ in
+                guard let self = self else { return }
+                self.labNorth = i;self.labChanged("north")
+            }
+        }
+        north.append(UIAction(title:"Прицел → КБ"){ [weak self] _ in self?.labAimNorth("6b2a5fc73a133954defb76e2") })
+        north.append(UIAction(title:"Прицел → Ростикс"){ [weak self] _ in self?.labAimNorth("6b2a5e0c3a133954defb76e1") })
+        north.append(UIAction(title:"Сброс сравнения (Fusion + Fusion)"){ [weak self] _ in
+            guard let self = self else { return }
+            self.labPosition = 0;self.labNorth = 0;self.labChanged("baseline")
+        })
+        labNorthButton.menu = UIMenu(title:"Источник севера",children:north)
+    }
+    func labChanged(_ reason:String) {
+        logEvent("LAB switch reason=\(reason) position=\(labPositionNames[labPosition]) north=\(labNorthNames[labNorth])")
+        rebuildLabMenus();refresh()
+        if let frame = validARFrame(),gravityFusionTest {
+            let t = frame.camera.transform.columns.3
+            renderStableFusion(frame,camera:gravityRawToContinuous(SIMD3<Double>(Double(t.x),Double(t.y),Double(t.z))))
+        }
+    }
+    func labMessage(_ message:String) {
+        let alert = UIAlertController(title:"Gravity Fusion Lab",message:message,preferredStyle:.alert)
+        alert.addAction(UIAlertAction(title:"OK",style:.default))
+        present(alert,animated:true)
+    }
+    func labCoordinate(_ geo:SIMD2<Double>) -> CLLocationCoordinate2D? {
+        guard let origin = fusionOrigin else { return nil }
+        let k = 111320*cos(origin.latitude * .pi/180)
+        guard abs(k)>1 else { return nil }
+        return CLLocationCoordinate2D(latitude:origin.latitude-geo.y/111132,longitude:origin.longitude+geo.x/k)
+    }
+    func labEnterPosition() {
+        guard gravityFusionTest,gravityPositionReady,let frame = validARFrame() else { labMessage("Дождитесь начальной привязки GPS и AR.");return }
+        let t = frame.camera.transform.columns.3
+        let p = gravityRawToContinuous(SIMD3<Double>(Double(t.x),Double(t.y),Double(t.z)))
+        let geo = fusionRotate(SIMD2<Double>(p.x,p.z)-fusionOffset,-fusionYaw)
+        let initial = labManualPosition?.coordinate ?? labCoordinate(geo) ?? fix?.coordinate
+        let alert = UIAlertController(title:"Ручная позиция телефона",message:"Введите точные координаты текущей физической точки. До подтверждения не перемещайтесь. Предзаполненные координаты — оценка, не эталон.",preferredStyle:.alert)
+        alert.addTextField { field in
+            field.placeholder = "Широта";field.keyboardType = .numbersAndPunctuation
+            field.text = initial.map{String(format:"%.7f",$0.latitude)}
+        }
+        alert.addTextField { field in
+            field.placeholder = "Долгота";field.keyboardType = .numbersAndPunctuation
+            field.text = initial.map{String(format:"%.7f",$0.longitude)}
+        }
+        alert.addAction(UIAlertAction(title:"Отмена",style:.cancel))
+        alert.addAction(UIAlertAction(title:"Зафиксировать",style:.default){ [weak self,weak alert] _ in
+            guard let self = self,let fields = alert?.textFields,fields.count==2,
+                  let a = self.number(fields[0]),let b = self.number(fields[1]),a.isFinite,b.isFinite,
+                  CLLocationCoordinate2DIsValid(CLLocationCoordinate2D(latitude:a,longitude:b)),
+                  let now = self.validARFrame(),self.gravityFusionTest,self.gravityPositionReady else {
+                self?.logEvent("LAB manual position rejected: invalid coordinates or tracking")
+                return
+            }
+            let t = now.camera.transform.columns.3
+            let p = self.gravityRawToContinuous(SIMD3<Double>(Double(t.x),Double(t.y),Double(t.z)))
+            self.labManualPosition = (CLLocationCoordinate2D(latitude:a,longitude:b),SIMD2<Double>(p.x,p.z))
+            self.labPosition = 2
+            self.logEvent("LAB manual position lat=\(a) lon=\(b) ar=\(p)")
+            self.labChanged("manual position")
+        })
+        present(alert,animated:true)
+    }
+    // Return the position reference in both coordinate systems, independently
+    // of the chosen north source. Raw GPS is the last accepted time-matched fix.
+    func labAnchor(_ camera:SIMD2<Double>) -> (geo:SIMD2<Double>,ar:SIMD2<Double>) {
+        if labPosition == 1,let pair = labLastGPS { return (pair.geo,pair.ar) }
+        if labPosition == 2,let manual = labManualPosition { return (fusionGeo(manual.coordinate),manual.ar) }
+        return (fusionRotate(camera-fusionOffset,-fusionYaw),camera)
+    }
+    func labTransform(_ frame:ARFrame,camera:SIMD2<Double>) -> (Double,SIMD2<Double>) {
+        var yaw = fusionYaw
+        var notes:[String] = []
+        if labNorth == 1 { yaw = gravityFusionSeed ?? fusionYaw }
+        if labNorth == 2 || labNorth == 3 {
+            if stableTurnRate<65,let local = localCameraBearing(frame) {
+                let (cm,wmm) = northEstimates(frame)
+                if let global = labNorth == 2 ? cm : wmm {
+                    labSensorYaw[labNorth] = gravityAngle((local-global)*Double.pi/180-gravityFrameYaw)
+                    labSensorTime[labNorth] = frame.timestamp
+                }
+            }
+            if let value = labSensorYaw[labNorth] {
+                yaw = value
+                if frame.timestamp-(labSensorTime[labNorth] ?? 0)>1 { notes.append("север: старый замер") }
+            } else { notes.append("север: нет замера → Fusion") }
+        }
+        if labNorth == 4,let value = labManualYaw { yaw = value }
+        let anchor = labAnchor(camera)
+        let offset = labPosition == 0 && yaw == fusionYaw ? fusionOffset : anchor.ar-fusionRotate(anchor.geo,yaw)
+        if labPosition == 1 {
+            if let pair = labLastGPS {
+                if frame.timestamp-pair.time>5 { notes.append("GPS: старый замер") }
+            } else { notes.append("GPS: нет замера → Fusion") }
+        }
+        labDisplayYaw = yaw;labDisplayOffset = offset
+        labDisplayNote = notes.joined(separator:" · ")
+        return (yaw,offset)
+    }
+    func labAimNorth(_ id:String) {
+        guard gravityFusionTest,gravityPositionReady,let frame = validARFrame(),
+              let local = localCameraBearing(frame),let place = fieldPlaces.first(where:{$0._id==id}) else {
+            labMessage("Дождитесь привязки и наведите центр камеры на заведение.");return
+        }
+        let t = frame.camera.transform.columns.3
+        let raw = gravityRawToContinuous(SIMD3<Double>(Double(t.x),Double(t.y),Double(t.z)))
+        let p = SIMD2<Double>(raw.x,raw.z)
+        let anchor = labAnchor(p)
+        let v = fusionGeo(CLLocationCoordinate2D(latitude:place.lat,longitude:place.lon))-anchor.geo
+        let radius = fusionLength(v)
+        guard radius>5 else { labMessage("Для замера азимута отойдите минимум на 5 м.");return }
+        // Solve |p-anchorAR + range*ray| = |targetGeo-anchorGeo|.
+        // This keeps the position reference fixed even after moving from it.
+        let localAngle = local*Double.pi/180-gravityFrameYaw
+        let ray = SIMD2<Double>(sin(localAngle),-cos(localAngle))
+        let delta = p-anchor.ar
+        let dot = simd_dot(delta,ray)
+        let discriminant = dot*dot+radius*radius-simd_dot(delta,delta)
+        guard discriminant>=0 else { labMessage("Луч не пересекает возможное положение цели. Уточните позицию.");return }
+        let range = -dot+sqrt(discriminant)
+        guard range>5 else { labMessage("Цель слишком близко или позади. Уточните позицию.");return }
+        let w = delta+range*ray
+        let value = gravityAngle(atan2(w.y,w.x)-atan2(v.y,v.x))
+        labManualYaw = value;labNorth = 4
+        logEvent("LAB manual north target=\(id) positionSource=\(labPositionNames[labPosition]) anchorGeo=\(anchor.geo) range=\(range) localDeg=\(local) yawDeg=\(value*180/Double.pi) deltaDeg=\(gravityAngle(value-fusionYaw)*180/Double.pi)")
+        labChanged("aim")
+    }
+    func labVisibility(_ frame:ARFrame) -> String {
+        fieldPlaces.compactMap { place -> String? in
+            guard let node = fieldNodes[place._id] else { return nil }
+            let t = frame.camera.transform
+            let local = simd_inverse(t)*SIMD4<Float>(node.simdPosition.x,node.simdPosition.y,node.simdPosition.z,1)
+            let projected = scene.projectPoint(node.worldPosition)
+            let visible = !node.isHidden && local.z<0 && projected.z>=0 && projected.z<=1 && scene.bounds.contains(CGPoint(x:CGFloat(projected.x),y:CGFloat(projected.y)))
+            let d = node.simdPosition-SIMD3<Float>(t.columns.3.x,t.columns.3.y,t.columns.3.z)
+            let label = place._id=="6b2a5fc73a133954defb76e2" ? "КБ" : "Ростикс"
+            let angle = atan2(Double(local.x),Double(-local.z))*180/Double.pi
+            return String(format:"%@ %.0fм %+.0f° %@",label,Double(hypot(d.x,d.z)),angle,node.isHidden ? "далеко" : visible ? "в кадре" : "вне кадра")
+        }.joined(separator:" | ")
+    }
     func renderStableFusion(_ frame:ARFrame,camera:SIMD3<Double>) {
         guard fusionOrigin != nil,(!gravityFusionTest || (gravityPositionReady && gravityFusionSeed != nil)) else { return }
+        let (displayYaw,displayOffset) = gravityFusionTest ? labTransform(frame,camera:SIMD2<Double>(camera.x,camera.z)) : (fusionYaw,fusionOffset)
         // Position both signs in one SceneKit transaction. Rotation of the
         // actual AR camera stays untouched. Render even while GPS is paused.
         SCNTransaction.begin()
         SCNTransaction.disableActions = true
         for place in fieldPlaces {
-            let horizontal = fusionRotate(fusionGeo(CLLocationCoordinate2D(latitude:place.lat,longitude:place.lon)),fusionYaw)+fusionOffset
+            let horizontal = fusionRotate(fusionGeo(CLLocationCoordinate2D(latitude:place.lat,longitude:place.lon)),displayYaw)+displayOffset
             let h = Float(max(3.0,min(12.0,place.height ?? 4.5)))-1.5
             if fieldNodes[place._id] == nil {
                 // fieldBases stores the uncompensated, continuous height.
@@ -3369,7 +3572,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let gps = fix.map { String(format:"±%.1f м",$0.horizontalAccuracy) } ?? "ожидание"
             let yaw = String(format:"%+.1f°",fusionYaw*180/Double.pi)
             let scale = fusionScaleDiagnostic.map{String(format:"%.2f",$0)} ?? "—"
-            let name = gravityFusionTest ? "GRAVITY FUSION · OFFLINE" : stableTest ? "FUSION STABLE" : "GEO FUSION"
+            let name = gravityFusionTest ? "GRAVITY FUSION v5 · OFFLINE LAB" : stableTest ? "FUSION STABLE" : "GEO FUSION"
             let source = gravityYawGPSLocked ? "GPS" : (gravityHeadingGoal != nil ? "уточнение" : "компас")
             let position = gravityPositionReady ? String(format:"%@ ±%.0f м",gravityPositionProvisional ? "предв." : "старт",gravityPositionAccuracy) : "ожидание"
             let detail = gravityFusionTest ? "\nСкачки \(stableJumpCount) · развороты осей \(gravityRebaseCount)\nGPS: \(position) · север: \(gravityFusionSeed == nil ? "ожидание" : source)" : stableTest ? "\nСкачки \(stableJumpCount) · поворот \(Int(stableTurnRate.rounded()))°/с" : ""
