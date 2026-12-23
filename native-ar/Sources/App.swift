@@ -3814,7 +3814,7 @@ final class LabMapCanvas: UIView {
     var dots:[Dot] = []
     var links:[Line] = []
     var rays:[Ray] = []
-    var center = SIMD2<Double>(repeating:0)
+    var gridCenter = SIMD2<Double>(repeating:0)
     var extent = SIMD2<Double>(repeating:240)
     var satellite = false
     var externalProject: ((SIMD2<Double>)->CGPoint)?
@@ -3825,11 +3825,11 @@ final class LabMapCanvas: UIView {
     }
     func point(_ p:SIMD2<Double>) -> CGPoint {
         if satellite,let project = externalProject { return project(p) }
-        return CGPoint(x:bounds.midX+CGFloat(p.x-center.x)*scale,y:bounds.midY+CGFloat(p.y-center.y)*scale)
+        return CGPoint(x:bounds.midX+CGFloat(p.x-gridCenter.x)*scale,y:bounds.midY+CGFloat(p.y-gridCenter.y)*scale)
     }
     func inverse(_ p:CGPoint) -> SIMD2<Double> {
         if satellite,let inv = externalInverse { return inv(p) }
-        return center+SIMD2<Double>(Double((p.x-bounds.midX)/scale),Double((p.y-bounds.midY)/scale))
+        return gridCenter+SIMD2<Double>(Double((p.x-bounds.midX)/scale),Double((p.y-bounds.midY)/scale))
     }
     override init(frame:CGRect) {
         super.init(frame:frame)
@@ -3994,7 +3994,7 @@ final class LabDiagnosticMap: UIView {
             let points = dots.map{$0.point}+[SIMD2<Double>(repeating:0)]
             let minX=points.map{$0.x}.min() ?? -100,maxX=points.map{$0.x}.max() ?? 100
             let minY=points.map{$0.y}.min() ?? -100,maxY=points.map{$0.y}.max() ?? 100
-            canvas.center = SIMD2<Double>((minX+maxX)/2,(minY+maxY)/2)
+            canvas.gridCenter = SIMD2<Double>((minX+maxX)/2,(minY+maxY)/2)
             canvas.extent = SIMD2<Double>(max(180,maxX-minX+70),max(220,maxY-minY+70))
             centerReady=true
             updateRegion()
@@ -4009,7 +4009,7 @@ final class LabDiagnosticMap: UIView {
         if lastSize != plot.bounds.size { lastSize=plot.bounds.size;updateRegion() }
     }
     func updateRegion() {
-        guard satellite,let map=map,let c=coordinate(canvas.center),plot.bounds.width>1,plot.bounds.height>1 else { return }
+        guard satellite,let map=map,let c=coordinate(canvas.gridCenter),plot.bounds.width>1,plot.bounds.height>1 else { return }
         let scale = Double(canvas.scale)
         map.setRegion(MKCoordinateRegion(center:c,latitudinalMeters:Double(plot.bounds.height)/scale,longitudinalMeters:Double(plot.bounds.width)/scale),animated:false)
         canvas.setNeedsDisplay()
