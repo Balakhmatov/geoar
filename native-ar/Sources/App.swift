@@ -349,7 +349,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         scene.session.delegate = self
         scene.session.delegateQueue = .main
         restorePhotoPack()
-        logEvent("build gravity-fusion-v6-map-offline")
+        logEvent("build gravity-fusion-v6.1-map-toolbar")
         auditHealthy = NorthAudit.selfTest()
         logEvent("North audit self-test passed=\(auditHealthy)")
         rawFitHealthy = RawNorthFit.selfTest()
@@ -524,10 +524,32 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         labMapMode.selectedSegmentTintColor = .systemBlue
         labMapMode.setTitleTextAttributes([.foregroundColor:UIColor.white],for:.normal)
         labMapMode.addTarget(self,action:#selector(labMapChanged),for:.valueChanged)
+        // Keep the map selector outside the crowded bottom stack. It stays
+        // visible above the map and AR even when settings are collapsed.
         labMapBar.axis = .vertical
+        labMapBar.spacing = 3
+        labMapBar.backgroundColor = UIColor.black.withAlphaComponent(0.88)
+        labMapBar.layer.cornerRadius = 9
+        labMapBar.isLayoutMarginsRelativeArrangement = true
+        labMapBar.layoutMargins = UIEdgeInsets(top:4,left:5,bottom:4,right:5)
+        labMapBar.translatesAutoresizingMaskIntoConstraints = false
+        let mapVersion = UILabel()
+        mapVersion.text = "v6.1 · MAP LAB"
+        mapVersion.textColor = .white
+        mapVersion.textAlignment = .center
+        mapVersion.font = .monospacedSystemFont(ofSize:11,weight:.semibold)
+        labMapBar.addArrangedSubview(mapVersion)
+        labMapMode.backgroundColor = UIColor(white:0.22,alpha:1)
+        labMapMode.setTitleTextAttributes([.foregroundColor:UIColor.white],for:.selected)
+        labMapMode.heightAnchor.constraint(equalToConstant:34).isActive = true
         labMapBar.addArrangedSubview(labMapMode)
         labMapBar.isHidden = true
-        panel.addArrangedSubview(labMapBar)
+        view.addSubview(labMapBar)
+        NSLayoutConstraint.activate([
+            labMapBar.topAnchor.constraint(equalTo:view.safeAreaLayoutGuide.topAnchor,constant:4),
+            labMapBar.leadingAnchor.constraint(equalTo:view.safeAreaLayoutGuide.leadingAnchor,constant:8),
+            labMapBar.trailingAnchor.constraint(equalTo:view.safeAreaLayoutGuide.trailingAnchor,constant:-8)
+        ])
         // The ARSCNView stays attached, visible and running beneath the map.
         // No session.run/pause/reset is called by any map control.
         labMap.translatesAutoresizingMaskIntoConstraints = false
@@ -536,7 +558,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         NSLayoutConstraint.activate([
             labMap.leadingAnchor.constraint(equalTo:view.safeAreaLayoutGuide.leadingAnchor,constant:8),
             labMap.trailingAnchor.constraint(equalTo:view.safeAreaLayoutGuide.trailingAnchor,constant:-8),
-            labMap.topAnchor.constraint(equalTo:view.safeAreaLayoutGuide.topAnchor,constant:4)
+            labMap.topAnchor.constraint(equalTo:labMapBar.bottomAnchor,constant:4)
         ])
         labMapFullBottom = labMap.bottomAnchor.constraint(equalTo:panel.topAnchor,constant:-4)
         labMapFullBottom?.priority = .defaultHigh
@@ -2097,7 +2119,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v6-map-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v6.1-map-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -3250,6 +3272,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         if mode==1 { labMapFullBottom?.isActive = true }
         else { labMapMiniHeight?.isActive = true }
         locator.isHidden = mode != 0
+        if gravityFusionTest { view.bringSubviewToFront(labMapBar) }
         aim.isHidden = photoMode || (fieldTest && !gravityFusionTest) || mode==1
         if gravityFusionTest {
             logEvent("MAP view mode=\(mode) generation=\(arStartGeneration) noReset=true")
@@ -3737,7 +3760,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let gps = fix.map { String(format:"±%.1f м",$0.horizontalAccuracy) } ?? "ожидание"
             let yaw = String(format:"%+.1f°",fusionYaw*180/Double.pi)
             let scale = fusionScaleDiagnostic.map{String(format:"%.2f",$0)} ?? "—"
-            let name = gravityFusionTest ? "GRAVITY FUSION v6 · MAP LAB" : stableTest ? "FUSION STABLE" : "GEO FUSION"
+            let name = gravityFusionTest ? "GRAVITY FUSION v6.1 · MAP LAB" : stableTest ? "FUSION STABLE" : "GEO FUSION"
             let source = gravityYawGPSLocked ? "GPS" : (gravityHeadingGoal != nil ? "уточнение" : "компас")
             let position = gravityPositionReady ? String(format:"%@ ±%.0f м",gravityPositionProvisional ? "предв." : "старт",gravityPositionAccuracy) : "ожидание"
             let detail = gravityFusionTest ? "\nСкачки \(stableJumpCount) · развороты осей \(gravityRebaseCount)\nGPS: \(position) · север: \(gravityFusionSeed == nil ? "ожидание" : source)" : stableTest ? "\nСкачки \(stableJumpCount) · поворот \(Int(stableTurnRate.rounded()))°/с" : ""
