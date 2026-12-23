@@ -67,7 +67,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     let labPositionButton = UIButton(type:.system)
     let labNorthButton = UIButton(type:.system)
     let labControls = UIStackView()
-    let labMap = LabDiagnosticMap()
+    let labMap = LabDiagnosticMap(frame:.zero)
     let labMapMode = UISegmentedControl(items:["AR","Карта","AR + карта"])
     let labMapBar = UIStackView()
     var labMapFullBottom: NSLayoutConstraint?
@@ -3956,7 +3956,7 @@ final class LabDiagnosticMap: UIView {
         }
         legend.numberOfLines = 2
         legend.font = .systemFont(ofSize:10);legend.textColor = .white
-        let legendText = NSMutableAttributedString()
+        let legendText = NSMutableAttributedString(string:"")
         for (i,pair) in [("GPS",UIColor.systemBlue),("Fusion",UIColor.systemPurple),("Выбр.",UIColor.systemCyan),("Сохр.",UIColor.systemGreen),("AR",UIColor.systemOrange),("CM",UIColor.systemYellow),("WMM",UIColor.systemPink),("Эт./старт",UIColor.white)].enumerated() {
             if i>0 { legendText.append(NSAttributedString(string:"  ")) }
             legendText.append(NSAttributedString(string:"● "+pair.0,attributes:[.foregroundColor:pair.1]))
