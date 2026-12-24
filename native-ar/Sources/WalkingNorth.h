@@ -42,12 +42,18 @@ static inline WalkFit walkingNorth(const WalkPoint *input, int count, double now
     int n = 0;
     double accuracy = 0;
     WalkFit empty = {0};
+    double best=25;
+    for(int i=0;i<count;i++)if(input[i].accuracy>0 && now-input[i].t<=150 && input[i].t<=now)
+        best=fmin(best,input[i].accuracy);
+    double lastFix=-INFINITY;
     for (int i = 0; i < count; ++i) {
         WalkPoint q = input[i];
-        if (!(q.accuracy > 0 && q.accuracy <= 25 && q.lag >= 0 && q.lag <= .65
+        if (!(q.accuracy > 0 && q.accuracy <= fmin(25,fmax(10,best*1.65)) && q.lag >= 0 && q.lag <= .65
               && now >= q.t && now-q.t <= 150)) continue;
         if (n && q.t-p[n-1].t < .7) continue;
-        if (n && q.t-p[n-1].t > 6) { n = 0; accuracy = 0; }
+        if (q.t-lastFix>6) { n=0; accuracy=0; }
+        lastFix=q.t;
+        if(n && hypot(q.ax-p[n-1].ax,q.az-p[n-1].az)<1.25)continue;
         if (n == 180) return empty;
         p[n++] = q;
         accuracy += q.accuracy;
@@ -59,8 +65,12 @@ static inline WalkFit walkingNorth(const WalkPoint *input, int count, double now
         full.accepted = 0;
         return full;
     }
-    // Disjoint halves guard against a change of GPS bias mid-walk.
-    WalkFit left = walkSegment(p,n/2), right = walkSegment(p+n/2,n-n/2);
+    double distance[180]={0};
+    for(int i=1;i<n;i++) distance[i]=distance[i-1]+hypot(p[i].ax-p[i-1].ax,p[i].az-p[i-1].az);
+    int split=1;
+    while(split<n-1 && distance[split]<distance[n-1]*.5)split++;
+    if(split<5 || n-split<5){full.accepted=0;return full;}
+    WalkFit left=walkSegment(p,split),right=walkSegment(p+split,n-split);
     full.accepted = left.accepted && right.accepted &&
         fmin(left.span,right.span) >= .35*required &&
         fabs(remainder(left.yaw-right.yaw, 2*M_PI)) <= 5*M_PI/180 &&
@@ -211,4 +221,33 @@ static inline int walkRebase(double dt,double first,double last,double maxGap,
           last>=dt-.010 && last<=dt+.036 && maxGap<=.030 &&
           rate>=0 && tilt>=0 && tilt<.05)) return 0;
     return fabs(yaw)>fmax(8*M_PI/180,rate*(dt+.02)+5*M_PI/180);
+}
+#include "CityLock.h"
+
+// Stationary observer. Coordinates east/south, bearings clockwise from
+// local north. Eliminate translation using range to the first point.
+typedef struct { double x,z,yaw; int valid; } SightPose;
+static inline SightPose sightPose(double x,double z,double a,
+                                  double x1,double z1,double b,
+                                  double x2,double z2,double c) {
+    SightPose bad={0};
+    // Require landmarks around the observer. Narrow fans amplify tap errors.
+    double ab=walkWrap(b-a),bc=walkWrap(c-b),ca=walkWrap(a-c);
+    if(ab*bc<=0 || ab*ca<=0 ||
+       fmax(fabs(ab),fmax(fabs(bc),fabs(ca)))>165*M_PI/180)return bad;
+    x1-=x;z1-=z;x2-=x;z2-=z;
+    double d=hypot(x1,z1),e=hypot(x2,z2);
+    if(d<8 || e<8 || hypot(x1-x2,z1-z2)<8)return bad;
+    // Each subsequent ray gives a linear constraint on cos, sin, range.
+    double A=x1*cos(b)+z1*sin(b), B=x1*sin(b)-z1*cos(b), C=sin(a-b);
+    double D=x2*cos(c)+z2*sin(c), E=x2*sin(c)-z2*cos(c), F=sin(a-c);
+    double u=B*F-C*E,v=C*D-A*F,r=A*E-B*D;
+    if(fabs(r)<.15*d*e)return bad; // near the danger circle
+    double scale=copysign(hypot(u,v),r);
+    if(!(fabs(scale)>1e-8))return bad;
+    u/=scale;v/=scale;r/=scale;
+    double s=r*cos(a-b)+u*B-v*A,t=r*cos(a-c)+u*E-v*D;
+    if(!(r>=8 && s>=8 && t>=8 && r<=500 && s<=500 && t<=500))return bad;
+    double yaw=atan2(v,u);
+    return (SightPose){x-r*sin(a-yaw),z+r*cos(a-yaw),yaw,1};
 }

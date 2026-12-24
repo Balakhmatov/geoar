@@ -66,7 +66,31 @@ static void testConsensus(void) {
     puts("Consensus, pause, duplicate, fallback, stale gyro and tilt OK");
 }
 
+static void testCity(void) {
+    CityLock city={0};
+    WalkPoint p[80];
+    for(int i=1;i<=70;i++){
+        double x=i*1.25, drift=i>=30?18:0;
+        p[i-1]=(WalkPoint){i,x,0,4+x+drift,-8,i<=10?20:6,0};
+        cityObserve(&city,p,i,i,0,0,0);
+        if(i<=10)assert(!city.fixed);
+        if(i>=22 && i<=44)assert(city.fixed && city.x==4 && city.z==-8);
+    }
+    assert(city.updates==2 && city.x==22);
+    cityPause(&city);
+    assert(city.fixed && !city.pending);
+    puts("City lock: provisional, transient rejection, sustained recovery OK");
+}
+
 int main(int argc, char **argv) {
+    for(int i=-180;i<180;i++){
+        double y=i*M_PI/180;
+        SightPose q=sightPose(10,-20,y,50,60,y+3*M_PI/4,-30,60,y-3*M_PI/4);
+        assert(q.valid && hypot(q.x-10,q.z-20)<1e-6 && fabs(walkWrap(q.yaw-y))<1e-6);
+    }
+    assert(!sightPose(0,0,0,0,10,0,0,20,0).valid);
+    assert(!sightPose(0,0,0,0,0,1,20,20,2).valid);
+    testCity();
     testConsensus();
     testCourse();
     WalkPoint p[300];

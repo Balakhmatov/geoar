@@ -83,6 +83,15 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var labMapReference: (yaw:Double,offset:SIMD2<Double>,source:String)?
     var labMapInitial: (yaw:Double,offset:SIMD2<Double>)?
     var labMapLastFrame: TimeInterval = 0
+    private var city = CityLock()
+    private var cityEnabled = true
+    private var cityActive: Bool { cityEnabled && labPosition == 0 && labNorth == 0 }
+    private var cityLabel: String {
+        if labPosition == 2 { return "Ручная привязка" }
+        if !cityActive { return "Сравнение" }
+        if city.fixed == 0 { return "Предварительно" }
+        return city.pending != 0 ? "Проверка сдвига" : "Мир зафиксирован"
+    }
     var labPosition = 0
     var labNorth = 0
     var labManualPosition: (coordinate:CLLocationCoordinate2D,ar:SIMD2<Double>)?
@@ -364,7 +373,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build gravity-fusion-v9.1-course-north")
+        logEvent("build gravity-fusion-v9.3-city-north")
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
         logEvent("North audit self-test passed=\(auditHealthy)")
@@ -550,11 +559,32 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         labMapBar.layoutMargins = UIEdgeInsets(top:4,left:5,bottom:4,right:5)
         labMapBar.translatesAutoresizingMaskIntoConstraints = false
         let mapVersion = UILabel()
-        mapVersion.text = "v9.1 · COURSE"
+        mapVersion.text = "v9.3 · LANDMARK"
         mapVersion.textColor = .white
         mapVersion.textAlignment = .center
         mapVersion.font = .monospacedSystemFont(ofSize:11,weight:.semibold)
-        labMapBar.addArrangedSubview(mapVersion)
+        refineButton.setTitle("Уточнить положение",for:.normal)
+        refineButton.tintColor = .white
+        refineButton.backgroundColor = .systemBlue
+        refineButton.addTarget(self,action:#selector(chooseVenue),for:.touchUpInside)
+        let header = UIStackView(arrangedSubviews:[mapVersion,refineButton])
+        header.spacing = 8
+        header.heightAnchor.constraint(equalToConstant:34).isActive = true
+        labMapBar.addArrangedSubview(header)
+        venueHint.textColor = .white
+        venueHint.font = .systemFont(ofSize:14,weight:.semibold)
+        venueHint.numberOfLines = 3
+        venueActions.spacing = 4
+        venueActions.distribution = .fillProportionally
+        for b in [button("Фиксировать",#selector(captureVenue)),button("Три",#selector(startTripleVenue)),button("Ещё",#selector(chooseVenue)),button("Отмена",#selector(stopVenue))] {
+            b.titleLabel?.font = .systemFont(ofSize:14,weight:.medium)
+            b.titleLabel?.adjustsFontSizeToFitWidth = true
+            venueActions.addArrangedSubview(b)
+        }
+        venueActions.arrangedSubviews[0].backgroundColor = .systemBlue
+        labMapBar.addArrangedSubview(venueHint)
+        labMapBar.addArrangedSubview(venueActions)
+        closeVenue()
         labMapMode.backgroundColor = UIColor(white:0.22,alpha:1)
         labMapMode.setTitleTextAttributes([.foregroundColor:UIColor.white],for:.selected)
         labMapMode.heightAnchor.constraint(equalToConstant:34).isActive = true
@@ -2166,7 +2196,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v9.1-course-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v9.3-city-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -2596,7 +2626,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                 FieldPlace(_id:"6b2a5e0c3a133954defb76e1",title:"Rostic's",lat:58.525491,lon:31.231575,height:3.0)
             ]
             fieldMessage = "Офлайн · 2 заведения"
-            logEvent("FIELD source=bundled-offline networkRequest=false")
+            loadVenues(generation)
+            logEvent("FIELD source=bundled-offline landmarks=optional")
             logEvent("FIELD places "+fieldPlaces.map { "\($0._id):\($0.title):\($0.lat),\($0.lon):height=\(String(describing:$0.height))" }.joined(separator:";"))
             refresh()
             return
@@ -2729,6 +2760,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         gravityNorthLatest=nil;gravityLastMatchedTime=0;gravityLastNormal=false;gravityHeadingEvidenceAt=0
         gravityFrameYaw = 0; gravityRebaseCount = 0; gravityLastARHeading = nil
         gravityStartupAt = 0; gravitySeedAccuracy = 180; gravitySeedAt = 0
+        cancelSights()
+        city = CityLock(); cityEnabled = true
         consensus = WalkConsensus(); walkConflict = false
         gravityHeadingGoal = nil; gravityHeadingRefined = false; gravityYawGPSLocked = false
         gravityPositionReady = false; gravityPositionProvisional = true; gravityPositionAccuracy = 100
@@ -3153,10 +3186,12 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     func stablePause(_ frame:ARFrame,reason:String) {
         stableResumeAt = max(stableResumeAt,frame.timestamp+1.25)
         stableMinFixTime = frame.timestamp
+        cityPause(&city)
         stablePauseReason = reason
         walkPause(&consensus)
         walkConflict = false
         if !stablePaused {
+            if pendingSight != nil || !sights.isEmpty { cancelSights();rebuildLabMenus() }
             stablePaused = true
             stablePauseCount += 1
             fusionPoses.removeAll();fusionVotes.removeAll()
@@ -3264,7 +3299,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         return gravityFusionTest ? gravityRawToContinuous(raw) : raw-stableShift
     }
     func rebuildLabMenus() {
-        labPositionButton.setTitle("Позиция: "+labPositionNames[labPosition]+" ▾",for:.normal)
+        let positionTitle = cityActive ? "Город" : labPositionNames[labPosition]
+        labPositionButton.setTitle("Позиция: "+positionTitle+" ▾",for:.normal)
         labNorthButton.setTitle("Север: "+labNorthNames[labNorth]+" ▾",for:.normal)
         var positions:[UIAction] = (0...2).map { i in
             UIAction(title:self.labPositionNames[i],state:i == self.labPosition ? .on : .off) { [weak self] _ in
@@ -3278,12 +3314,31 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             }
         }
         positions.append(UIAction(title:"Задать координаты вручную…"){ [weak self] _ in self?.labEnterPosition() })
+        for enabled in [true,false] {
+            let title = enabled ? "Город · автофиксация" : "Fusion · живое сравнение"
+            positions.append(UIAction(title:title,state:labPosition == 0 && labNorth == 0 && cityEnabled == enabled ? .on : .off) { [weak self] _ in
+                guard let self = self else { return }
+                self.cityEnabled = enabled
+                self.labPosition = 0
+                self.labNorth = 0
+                self.labChanged("city")
+            })
+        }
         labPositionButton.menu = UIMenu(title:"Источник позиции",children:positions)
         var north:[UIAction] = (0...4).map { i in
             UIAction(title:self.labNorthNames[i],attributes:(i == 4 && self.labManualYaw == nil) ? .disabled : [],state:i == self.labNorth ? .on : .off) { [weak self] _ in
                 guard let self = self else { return }
                 self.labNorth = i;self.labChanged("north")
             }
+        }
+        if pendingSight == nil {
+            north.append(UIAction(title:"Прицел → угол на карте"){ [weak self] _ in self?.takeSight(false) })
+            north.append(UIAction(title:"Три ориентира · замер \(sights.count+1)/3"){ [weak self] _ in self?.takeSight(true) })
+        }
+        if pendingSight != nil || !sights.isEmpty {
+            north.append(UIAction(title:"Отменить замеры"){ [weak self] _ in
+                self?.cancelSights();self?.rebuildLabMenus()
+            })
         }
         north.append(UIAction(title:"Прицел → КБ"){ [weak self] _ in self?.labAimNorth("6b2a5fc73a133954defb76e2") })
         north.append(UIAction(title:"Прицел → Ростикс"){ [weak self] _ in self?.labAimNorth("6b2a5e0c3a133954defb76e1") })
@@ -3294,6 +3349,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         labNorthButton.menu = UIMenu(title:"Источник севера",children:north)
     }
     func labChanged(_ reason:String) {
+        cancelSights()
         logEvent("LAB switch reason=\(reason) position=\(labPositionNames[labPosition]) north=\(labNorthNames[labNorth])")
         rebuildLabMenus();refresh()
         if let frame = validARFrame(),gravityFusionTest {
@@ -3351,6 +3407,9 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     // Return the position reference in both coordinate systems, independently
     // of the chosen north source. Raw GPS is the last accepted time-matched fix.
     func labAnchor(_ camera:SIMD2<Double>) -> (geo:SIMD2<Double>,ar:SIMD2<Double>) {
+        if cityActive && city.fixed != 0 {
+            return (fusionRotate(camera-SIMD2<Double>(city.x,city.z),-city.yaw),camera)
+        }
         if labPosition == 1,let pair = labLastGPS { return (pair.geo,pair.ar) }
         if labPosition == 2,let manual = labManualPosition { return (fusionGeo(manual.coordinate),manual.ar) }
         return (fusionRotate(camera-fusionOffset,-fusionYaw),camera)
@@ -3380,9 +3439,265 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                 if frame.timestamp-pair.time>5 { notes.append("GPS: старый замер") }
             } else { notes.append("GPS: нет замера → Fusion") }
         }
+        if cityActive && city.fixed != 0 {
+            yaw = city.yaw
+            offset = SIMD2<Double>(city.x,city.z)
+            notes.append(cityLabel)
+        }
         labDisplayYaw = yaw;labDisplayOffset = offset
         labDisplayNote = notes.joined(separator:" · ")
         return (yaw,offset)
+    }
+    private struct Venue: Decodable {
+        let _id:String, title:String, lat:Double, lon:Double
+        var type:String?
+        var enabled:Bool?
+        struct Target:Decodable { let lat:Double,lon:Double; var hint:String? }
+        var arLandmark:Target?
+        var center:CLLocationCoordinate2D { CLLocationCoordinate2D(latitude:lat,longitude:lon) }
+        var key:String { "landmark.v1."+_id }
+        var destination:(CLLocationCoordinate2D,String,Bool) {
+            var target = arLandmark
+            if let pair = UserDefaults.standard.array(forKey:key) as? [Double],pair.count == 2 {
+                target = Target(lat:pair[0],lon:pair[1],hint:"центр входа")
+            }
+            if let t = target {
+                let c = CLLocationCoordinate2D(latitude:t.lat,longitude:t.lon)
+                if CLLocationCoordinate2DIsValid(c), CLLocation(latitude:t.lat,longitude:t.lon).distance(from:CLLocation(latitude:lat,longitude:lon))<100 {
+                    return (c,t.hint ?? "центр входа",true)
+                }
+            }
+            return (center,"центр заведения · примерно по маркеру карты",false)
+        }
+    }
+    private var venues:[Venue] = []
+    private var selectedVenue:Venue?
+    private var editingEntrance = false
+    private var venueTriple = false
+    private let refineButton = UIButton(type:.system)
+    private let venueHint = UILabel()
+    private let venueActions = UIStackView()
+    private func loadVenues(_ generation:Int) {
+        venues = fieldPlaces.map { Venue(_id:$0._id,title:$0.title,lat:$0.lat,lon:$0.lon) }
+        URLSession.shared.dataTask(with:URL(string:"https://pullup.website/api/objects")!) { [weak self] data,response,_ in
+            guard let data = data,(response as? HTTPURLResponse)?.statusCode == 200,
+                  let rows = try? JSONSerialization.jsonObject(with:data) as? [[String:Any]] else { return }
+            let valid = rows.compactMap { row -> Venue? in
+                guard let bytes = try? JSONSerialization.data(withJSONObject:row),
+                      let v = try? JSONDecoder().decode(Venue.self,from:bytes),
+                      v.enabled != false, v.type == "business", CLLocationCoordinate2DIsValid(v.center),
+                      !v.title.isEmpty, !v.title.lowercased().hasPrefix("тестов") else { return nil }
+                return v
+            }
+            DispatchQueue.main.async {
+                guard let self = self,self.fieldGeneration == generation,self.gravityFusionTest else { return }
+                if !valid.isEmpty { self.venues = valid }
+                self.logEvent("LANDMARK catalog=\\(self.venues.count)")
+            }
+        }.resume()
+    }
+    private func closeVenue() {
+        if editingEntrance {
+            labMap.picking = false
+            labMap.pickButton.isEnabled = true
+            labMap.pickButton.setTitle("Моя точка",for:.normal)
+        }
+        editingEntrance = false
+        selectedVenue = nil
+        venueHint.isHidden = true
+        venueActions.isHidden = true
+        refineButton.isHidden = false
+    }
+    @objc private func stopVenue() {
+        cancelSights()
+        rebuildLabMenus()
+    }
+    @objc private func chooseVenue() {
+        guard gravityPositionReady,let frame = validARFrame() else { labMessage("Дождитесь определения положения.");return }
+        if selectedVenue == nil { cancelSights();venueTriple = false }
+        let t = frame.camera.transform.columns.3
+        let raw = gravityRawToContinuous(SIMD3<Double>(Double(t.x),Double(t.y),Double(t.z)))
+        let p = SIMD2<Double>(raw.x,raw.z)
+        let transform = labTransform(frame,camera:p)
+        let here = fusionRotate(p-transform.1,-transform.0)
+        var options:[(Venue,Double)] = []
+        for v in venues {
+            let target = fusionGeo(v.destination.0)
+            let distance = fusionLength(target-here)
+            if distance>10 && distance<=500 && !sights.contains(where:{fusionLength($0.point-target)<8}) {
+                options.append((v,distance))
+            }
+        }
+        options.sort {
+            if $0.0.destination.2 != $1.0.destination.2 { return $0.0.destination.2 }
+            return $0.1 < $1.1
+        }
+        let title = sights.isEmpty ? "Выберите видимое заведение" : "Ориентир \\(sights.count+1) из 3"
+        let menu = UIAlertController(title:title,message:options.isEmpty ? "Нет подходящих заведений в 10–500 м. Используйте углы зданий в меню «Север»." : "Цельтесь в реальный объект. Приблизительная точка может дать ошибку.",preferredStyle:.alert)
+        for (v,d) in options.prefix(12) {
+            let label = "\\(v.title) · ~\\(Int(d)) м" + (v.destination.2 ? " · ориентир" : " · примерно")
+            menu.addAction(UIAlertAction(title:label,style:.default){ [weak self] _ in
+                guard let self = self else { return }
+                self.selectedVenue = v
+                self.labMapMode.selectedSegmentIndex = 0
+                self.labMapChanged()
+                self.refineButton.isHidden = true
+                self.venueHint.isHidden = false
+                self.venueActions.isHidden = false
+                self.venueHint.text = "\\(v.title) · ~\\(Int(d)) м · наведите прицел на \\(v.destination.1)"
+                self.venueActions.arrangedSubviews[1].isHidden = self.venueTriple || options.count<3
+            })
+        }
+        if let v = selectedVenue, sights.isEmpty {
+            menu.addAction(UIAlertAction(title:"Отметить вход · "+v.title,style:.default){ [weak self] _ in
+                guard let self = self else { return }
+                self.editingEntrance = true
+                self.labMapMode.selectedSegmentIndex = 1
+                self.labMapChanged()
+                if !self.labMap.satellite { self.labMap.toggleBackground() }
+                self.labMap.picking = true
+                self.labMap.pickButton.isEnabled = false
+                self.labMap.pickButton.setTitle("Выберите вход",for:.normal)
+                self.venueActions.isHidden = true
+                self.venueHint.text = "Коснитесь входа в "+v.title+" на карте. Для отмены нажмите AR."
+            })
+            if UserDefaults.standard.object(forKey:v.key) != nil {
+                menu.addAction(UIAlertAction(title:"Сбросить местный вход",style:.destructive){ [weak self] _ in
+                    UserDefaults.standard.removeObject(forKey:v.key)
+                    self?.stopVenue()
+                })
+            }
+        }
+        menu.addAction(UIAlertAction(title:"Отмена",style:.cancel){ [weak self] _ in self?.stopVenue() })
+        present(menu,animated:true)
+    }
+    @objc private func startTripleVenue() { venueTriple = true; captureVenue() }
+    @objc private func captureVenue() {
+        guard let v = selectedVenue,gravityPositionReady, let frame = validARFrame(),
+              case .normal = frame.camera.trackingState,!stablePaused,stableTurnRate<20,
+              let local = localCameraBearing(frame) else { labMessage("Удерживайте телефон неподвижно.");return }
+        let t = frame.camera.transform.columns.3
+        let raw = gravityRawToContinuous(SIMD3<Double>(Double(t.x),Double(t.y),Double(t.z)))
+        let p = SIMD2<Double>(raw.x,raw.z)
+        let target = fusionGeo(v.destination.0)
+        let angle = local*Double.pi/180-gravityFrameYaw
+        let transform = labTransform(frame,camera:p)
+        let here = fusionRotate(p-transform.1,-transform.0)
+        let delta = target-here
+        guard fusionLength(delta)>10 else { labMessage("Подойдите к другому ориентиру или отойдите дальше.");return }
+        logEvent("LANDMARK id=\\(v._id) exactTarget=\\(v.destination.2) triple=\\(venueTriple) angle=\\(angle) target=\\(target)")
+        if venueTriple {
+            if let first = sights.first,fusionLength(p-first.ray.camera)>0.75 {
+                stopVenue();labMessage("Повторите три замера с одного места.");return
+            }
+            let ray = Sight(camera:p,angle:angle,triple:true)
+            if sights.count<2 { sights.append((ray,target));chooseVenue();return }
+            closeVenue()
+            finishSight(ray,target)
+            return
+        }
+        let yaw = gravityAngle(angle-atan2(delta.x,-delta.y))
+        let correction = gravityAngle(yaw-transform.0)*180/Double.pi
+        guard abs(correction)<65 else { labMessage("Слишком большой поворот. Проверьте выбранное заведение.");return }
+        guard let coordinate = labCoordinate(here) else { return }
+        labManualPosition = (coordinate,p)
+        labManualYaw = yaw
+        aimOffset = p-fusionRotate(here,yaw)
+        labPosition = 2
+        labNorth = 4
+        labMapReference = nil
+        labChanged("venue id=\\(v._id) correction=\\(correction)")
+    }
+    private struct Sight {
+        let camera: SIMD2<Double>
+        let angle: Double
+        let triple: Bool
+    }
+    private var pendingSight: Sight?
+    private var sights: [(ray:Sight,point:SIMD2<Double>)] = []
+    private func cancelSights() {
+        closeVenue()
+        sights.removeAll()
+        if pendingSight != nil {
+            pendingSight = nil
+            labMap.picking = false
+            labMap.pickButton.isEnabled = true
+            labMap.pickButton.setTitle("Моя точка",for:.normal)
+        }
+    }
+    private func takeSight(_ triple:Bool) {
+        if selectedVenue != nil { stopVenue() }
+        guard gravityPositionReady,let frame = validARFrame(),case .normal = frame.camera.trackingState,
+              !stablePaused,let local = localCameraBearing(frame) else {
+            labMessage("Дождитесь устойчивого трекинга.");return
+        }
+        if !triple && labPosition != 2 {
+            labMessage("Сначала отметьте себя на карте кнопкой «Моя точка».");return
+        }
+        let t = frame.camera.transform.columns.3
+        let raw = gravityRawToContinuous(SIMD3<Double>(Double(t.x),Double(t.y),Double(t.z)))
+        let camera = SIMD2<Double>(raw.x,raw.z)
+        if !triple { cancelSights() }
+        if let first = sights.first, fusionLength(camera-first.ray.camera)>0.75 {
+            cancelSights();rebuildLabMenus();labMessage("Замеры сброшены. Поворачивайтесь на месте.");return
+        }
+        pendingSight = Sight(camera:camera,angle:local*Double.pi/180-gravityFrameYaw,triple:triple)
+        labMapMode.selectedSegmentIndex = 1
+        labMapChanged()
+        if !labMap.satellite { labMap.toggleBackground() }
+        labMap.picking = true
+        labMap.pickButton.isEnabled = false
+        labMap.pickButton.setTitle("Укажите ориентир",for:.normal)
+        rebuildLabMenus()
+    }
+    private func finishSight(_ ray:Sight,_ point:SIMD2<Double>) {
+        pendingSight = nil
+        labMap.pickButton.isEnabled = true
+        labMapMode.selectedSegmentIndex = 0
+        labMapChanged()
+        defer { rebuildLabMenus() }
+        let position:SIMD2<Double>, camera:SIMD2<Double>, yaw:Double
+        if ray.triple {
+            sights.append((ray,point))
+            if sights.count<3 {
+                labMessage("Сохранено \\(sights.count) из 3. Оставаясь на месте, наведитесь на другой ориентир. Точки должны окружать вас. Снова откройте «Север».");return
+            }
+            let a = sights[0], b = sights[1]
+            sights.removeAll()
+            let q = sightPose(a.point.x,a.point.y,a.ray.angle,b.point.x,b.point.y,b.ray.angle,point.x,point.y,ray.angle)
+            camera = a.ray.camera
+            position = SIMD2<Double>(q.x,q.z)
+            yaw = q.yaw
+            guard q.valid != 0, fusionLength(position-fusionRotate(camera-fusionOffset,-fusionYaw))<50 else {
+                labMessage("Решение ненадёжно. Выберите три разнесённых ориентира в разных направлениях.");return
+            }
+        } else {
+            guard labPosition == 2,let manual = labManualPosition else { return }
+            position = fusionGeo(manual.coordinate)
+            camera = manual.ar
+            let v = point-position
+            guard fusionLength(camera-ray.camera)<0.75,fusionLength(v)>10 else {
+                labMessage("Отметьте себя заново и выберите ориентир дальше 10 м.");return
+            }
+            yaw = gravityAngle(ray.angle-atan2(v.x,-v.y))
+        }
+        guard let coordinate = labCoordinate(position) else { return }
+        let shift = fusionLength(position-fusionRotate(camera-fusionOffset,-fusionYaw))
+        let delta = gravityAngle(yaw-fusionYaw)*180/Double.pi
+        let generation = arStartGeneration
+        let alert = UIAlertController(title:"Ручная привязка",message:String(format:"Относительно Fusion %.1f м, поворот %+.1f°. Ошибка выбора точки может сместить всю сцену.",shift,delta),preferredStyle:.alert)
+        alert.addAction(UIAlertAction(title:"Отмена",style:.cancel))
+        alert.addAction(UIAlertAction(title:"Применить",style:.default){ [weak self] _ in
+            guard let self = self,self.arStartGeneration == generation,self.gravityPositionReady else { return }
+            self.labManualPosition = (coordinate,camera)
+            self.labPosition = 2
+            self.labManualYaw = yaw
+            self.aimOffset = camera-self.fusionRotate(position,yaw)
+            self.labNorth = 4
+            self.labMapReference = nil
+            self.labChanged("sight triple=\\(ray.triple) shift=\\(shift) delta=\\(delta)")
+        })
+        present(alert,animated:true)
     }
     func labAimNorth(_ id:String) {
         guard gravityFusionTest,gravityPositionReady,let frame = validARFrame(),
@@ -3424,6 +3739,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     @objc func labMapChanged() {
         let mode = gravityFusionTest ? labMapMode.selectedSegmentIndex : 0
+        if mode != 1 && editingEntrance { closeVenue() }
+        if mode != 1 && pendingSight != nil { cancelSights();rebuildLabMenus() }
         labMap.isHidden = mode==0
         labMapFullBottom?.isActive = false
         labMapMiniHeight?.isActive = false
@@ -3442,6 +3759,18 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
               let frame = validARFrame() else { labMessage("Сначала дождитесь готовой AR-привязки.");return }
         let t = frame.camera.transform.columns.3
         let p = gravityRawToContinuous(SIMD3<Double>(Double(t.x),Double(t.y),Double(t.z)))
+        if editingEntrance,let v = selectedVenue {
+            closeVenue()
+            labMapMode.selectedSegmentIndex = 0
+            labMapChanged()
+            guard fusionLength(fusionGeo(coordinate)-fusionGeo(v.center))<100 else {
+                labMessage("Вход дальше 100 м от заведения. Проверьте точку.");return
+            }
+            UserDefaults.standard.set([coordinate.latitude,coordinate.longitude],forKey:v.key)
+            labMessage("Вход сохранён на этом телефоне. Нажмите «Уточнить положение» и выберите "+v.title+".")
+            return
+        }
+        if let ray = pendingSight { finishSight(ray,fusionGeo(coordinate));return }
         let latlon = String(format:"%.7f, %.7f",coordinate.latitude,coordinate.longitude)
         // Capture at the tap, not after dismissing the confirmation dialog.
         let generation = arStartGeneration
@@ -3522,9 +3851,9 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let fusionHeading = wrapDegrees(localDegrees-fusionYaw*180/Double.pi)
             let selectedHeading = wrapDegrees(localDegrees-displayYaw*180/Double.pi)
             rays.append(.init(start:refCamera,degrees:refHeading,color:.white))
-            rays.append(.init(start:refCamera,degrees:fusionHeading,color:.systemPurple))
-            if abs(signedDegrees(selectedHeading-fusionHeading))>0.3 {
-                rays.append(.init(start:refCamera,degrees:selectedHeading,color:.systemCyan))
+            rays.append(.init(start:fusionCamera,degrees:fusionHeading,color:.systemPurple))
+            if abs(signedDegrees(selectedHeading-fusionHeading))>0.3 || fusionLength(displayCamera-fusionCamera)>0.3 {
+                rays.append(.init(start:displayCamera,degrees:selectedHeading,color:.systemCyan))
             }
             let (cm,wmm) = northEstimates(frame)
             if let cm = cm { rays.append(.init(start:refCamera,degrees:cm,color:.systemYellow)) }
@@ -3682,6 +4011,21 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                 let amount = min(length,min(speed*dt,length*(1-exp(-dt/2.5))))
                 fusionOffset += delta*(amount/length)
             }
+        }
+        if gravityFusionTest, let latest = fusionPairs.last, latest.time > city.last,
+           latest.time >= stableMinFixTime {
+            let recent = fusionPairs.filter { $0.time >= stableMinFixTime && latest.time-$0.time <= 11 }.map {
+                WalkPoint(t:$0.time,x:$0.geo.x,z:$0.geo.y,ax:$0.ar.x,az:$0.ar.y,accuracy:$0.accuracy,lag:$0.poseLag)
+            }
+            let turning = gravityYawGPSLocked && abs(gravityAngle(fusionYawGoal-fusionYaw)) > .pi/180
+            let blocked: Int32 = walkConflict || turning ? 1 : 0
+            let confirmed: Int32 = gravityYawGPSLocked ? 1 : 0
+            let seed = city.fixed != 0 && !gravityYawGPSLocked ? city.yaw : fusionYaw
+            let changed = recent.withUnsafeBufferPointer { buf in
+                cityObserve(&city,buf.baseAddress,Int32(buf.count),frame.timestamp,seed,confirmed,blocked)
+            }
+            city.last = latest.time
+            logEvent("CITY fixed=\(city.fixed) pending=\(city.pending) changed=\(changed) updates=\(city.updates) yaw=\(city.yaw) x=\(city.x) z=\(city.z) acc=\(city.quality) live=\(fusionOffset)")
         }
         renderStableFusion(frame,camera:continuous)
     }
@@ -3939,15 +4283,17 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     func refresh() {
         if fusionTest {
             let gps = fix.map { String(format:"±%.1f м",$0.horizontalAccuracy) } ?? "ожидание"
-            let yaw = String(format:"%+.1f°",fusionYaw*180/Double.pi)
+            let shown = gravityFusionTest ? (labDisplayYaw ?? fusionYaw) : fusionYaw
+            let yaw = String(format:"%+.1f°",shown*180/Double.pi)
             let scale = fusionScaleDiagnostic.map{String(format:"%.2f",$0)} ?? "—"
-            let name = gravityFusionTest ? "GRAVITY FUSION v9.1 · COURSE" : stableTest ? "FUSION STABLE" : "GEO FUSION"
+            let name = gravityFusionTest ? "GRAVITY FUSION v9.3 · LANDMARK" : stableTest ? "FUSION STABLE" : "GEO FUSION"
             let remaining = abs(gravityAngle(fusionYawGoal-fusionYaw))*180/Double.pi
             let walkState = remaining > 0.5 ? String(format:"поворот ещё %.1f°",remaining) : (walkSource == 2 ? "Course + AR" : "по пути GPS")
             let source = walkConflict ? "расхождение" : gravityYawGPSLocked ? walkState : (gravityHeadingGoal != nil ? "уточнение" : "компас")
             let position = gravityPositionReady ? String(format:"%@ ±%.0f м",gravityPositionProvisional ? "предв." : "старт",gravityPositionAccuracy) : "ожидание"
-            let detail = gravityFusionTest ? "\nСкачки \(stableJumpCount) · развороты осей \(gravityRebaseCount)\nGPS: \(position) · север: \(gravityFusionSeed == nil ? "ожидание" : source)" : stableTest ? "\nСкачки \(stableJumpCount) · поворот \(Int(stableTurnRate.rounded()))°/с" : ""
-            status.text = "\(name) | \(fieldNodes.count)/\(fieldPlaces.count) | GPS \(gps)\n\(fusionState)\nСевер Δ \(yaw) · масштаб AR/GPS \(scale)\nAR: \(tracking) · замеров \(fusionAccepted)"+detail
+            let detail = gravityFusionTest ? "\nСкачки \(stableJumpCount) · развороты осей \(gravityRebaseCount)\nGPS: \(position) · фон: \(gravityFusionSeed == nil ? "ожидание" : source)" : stableTest ? "\nСкачки \(stableJumpCount) · поворот \(Int(stableTurnRate.rounded()))°/с" : ""
+            let stateText = gravityFusionTest && gravityPositionReady ? cityLabel : fusionState
+            status.text = "\(name) | \(fieldNodes.count)/\(fieldPlaces.count) | GPS \(gps)\n\(stateText)\nСевер Δ \(yaw) · масштаб AR/GPS \(scale)\nAR: \(tracking) · замеров \(fusionAccepted)"+detail
             return
         }
         if fieldTest {
