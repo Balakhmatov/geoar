@@ -16,4 +16,5 @@ targets:
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Geographic anchor test
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         TARGETED_DEVICE_FAMILY: 1
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/WalkingNorth.h
         SWIFT_VERSION: 5.0
