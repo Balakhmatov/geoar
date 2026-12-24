@@ -55,7 +55,9 @@ enum GravityOrientationMath {
             let device=camera*deviceToCamera
             let motion=device.transpose*yawMatrix(expected)*earthToNWU.transpose
             let d=11.9*Double.pi/180
-            let b=device.transpose*yawMatrix(expected)*SIMD3<Double>(15*sin(d),-50,-15*cos(d))
+            let field = SIMD3<Double>(15*sin(d), -50, -15*cos(d))
+            let rotated: SIMD3<Double> = simd_mul(yawMatrix(expected), field)
+            let b: SIMD3<Double> = simd_mul(device.transpose, rotated)
             guard let result=alignment(camera:camera,motion:motion,gravity:device.transpose*(-up),field:b,declination:d),
                   let wmm=result.wmm,abs(wrap(result.yaw-expected))<1e-8,
                   abs(wrap(wmm-expected))<1e-8 else { return false }

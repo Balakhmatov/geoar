@@ -6,12 +6,12 @@ on:
   workflow_dispatch:
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: cc -Wall -Wextra -Werror native-ar/Tests/walk.c -lm -o /tmp/walk && /tmp/walk
       - run: swiftc -import-objc-header native-ar/Sources/WalkingNorth.h native-ar/Sources/GravityOrientationMath.swift native-ar/Tests/main.swift -o /tmp/bridge && /tmp/bridge
-      - run: brew install xcodegen
+      - run: command -v xcodegen || brew install xcodegen
       - run: |
           cd native-ar
           xcodegen generate
