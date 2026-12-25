@@ -64,3 +64,36 @@ static inline int cityObserve(CityLock *s,const WalkPoint *p,int n,double now,
     s->fixed=1;s->updates++;cityPause(s);
     return 1;
 }
+
+// Provisional translation only. Never infer north from a stationary GPS cloud.
+// Return diagnostic codes for the first failed condition.
+static inline int stillCheck(const WalkPoint *p,int n,double now,double since,
+                             double yaw,double baseline,double *out) {
+    double x[16],z[16],a[16],r[16],old=now+1;
+    int k=0;
+    for(int i=n-1;i>=0 && k<16;i--){
+        WalkPoint q=p[i];
+        if(q.t<since || q.t>now || now-q.t>9 || old-q.t<0.7 ||
+           !isfinite(q.t+q.x+q.z+q.ax+q.az+q.lag+q.accuracy) ||
+           q.lag<0 || q.lag>0.35 || q.accuracy<=0 || q.accuracy>22)continue;
+        if(!k && now-q.t>2)return -1;
+        old=q.t;
+        x[k]=q.ax-cos(yaw)*q.x+sin(yaw)*q.z;
+        z[k]=q.az-sin(yaw)*q.x-cos(yaw)*q.z;
+        a[k++]=q.accuracy;
+    }
+    if(k<5 || now-old<5)return -2;
+    double quality=cityMedian(a,k);
+    if(quality>19 || quality>baseline-2)return -3;
+    double u[16],v[16];
+    for(int i=0;i<k;i++){u[i]=x[i];v[i]=z[i];}
+    double mx=cityMedian(u,k),mz=cityMedian(v,k);
+    int good=0;
+    for(int i=0;i<k;i++){
+        r[i]=hypot(x[i]-mx,z[i]-mz);
+        if(r[i]<=4)good++;
+    }
+    if(r[0]>4 || good*5<4*k || cityMedian(r,k)>2.5)return -4;
+    out[0]=mx;out[1]=mz;out[2]=quality;
+    return 1;
+}

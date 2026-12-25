@@ -8,6 +8,8 @@ targets:
     platform: iOS
     sources:
       - path: Sources
+      - path: Resources/LaunchCat.png
+        buildPhase: resources
       - path: Resources/pullup-ar-transition-v15.html
         buildPhase: resources
     settings:
