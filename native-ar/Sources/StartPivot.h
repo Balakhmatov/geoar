@@ -4,6 +4,8 @@
 typedef struct {
     double previous, latest, stamp, lastFix, appliedAt, delta, duration;
     int count, applied, support;
+    int checks, recovered;
+    double checked,checkAt,candidate,fromYaw,fromX,fromZ,cameraX,cameraZ,toX,toZ;
 } StartPivot;
 
 typedef struct { double yaw,x,z; } PivotPose;
@@ -11,11 +13,21 @@ typedef struct { double yaw,x,z; } PivotPose;
 static inline PivotPose pivotPose(CityLock base, StartPivot state, double now) {
     double u = state.applied ? fmin(1,fmax(0,(now-state.appliedAt)/state.duration)) : 0;
     double d = state.delta*u*u*(3-2*u);
+    if(state.recovered){
+        // Use the last matched camera as a fixed pivot. Blend its inferred
+        // geographic position as well as yaw. Never follow subsequent frames.
+        double f=u*u*(3-2*u),x=state.cameraX,z=state.cameraZ;
+        double a=state.fromX-x,b=state.fromZ-z,h=d-state.delta;
+        double e=state.toX-x,g=state.toZ-z;
+        return (PivotPose){walkWrap(state.fromYaw+d),
+            x+(1-f)*(cos(d)*a-sin(d)*b)+f*(cos(h)*e-sin(h)*g),
+            z+(1-f)*(sin(d)*a+cos(d)*b)+f*(sin(h)*e+cos(h)*g)};
+    }
     return (PivotPose){walkWrap(base.yaw+d),cos(d)*base.x-sin(d)*base.z,
                        sin(d)*base.x+cos(d)*base.z};
 }
 
-static inline void pivotPause(StartPivot *s) { s->count=0; }
+static inline void pivotPause(StartPivot *s) { s->checks=0;s->count=0; }
 
 // One decision per session. Votes use overlapping windows, so also check
 // displacement and the absolute position implied by rotating around launch.
@@ -89,5 +101,78 @@ static inline int pivotVote(StartPivot *s, CityLock base, const WalkPoint *p,
     s->support=course?1:road.valid?2:3;
     s->delta=delta;s->appliedAt=now;s->duration=fmax(2, fabs(delta)/(6*deg));
     s->applied=1;s->count=0;
+    return 1;
+}
+
+// A second, long-baseline check is allowed even after the one-shot launch
+// pivot. Keep the original city immutable so comparison modes are unchanged.
+static inline int recoveryVote(StartPivot *s,CityLock city,const WalkPoint *p,int n,
+                               double now,WalkFit fit,WalkDecision d,WalkConsensus votes) {
+    const double deg=M_PI/180;
+    if(!city.fixed || s->recovered || !votes.locked || !p || n<16 || n>300 ||
+       !isfinite(now) || (s->applied && now<s->appliedAt+s->duration+3))return 0;
+    WalkPoint last=p[n-1];
+    if(!d.source || d.conflict || !isfinite(votes.goal) || !isfinite(d.selectedYaw) ||
+       fabs(walkWrap(votes.goal-d.selectedYaw))>3*deg ||
+       !(now>=last.t && now-last.t<=2 && last.accuracy>0 && last.accuracy<=12 &&
+         last.lag>=0 && last.lag<=.35)) {s->checks=0;return 0;}
+    if(last.t<=s->checked)return 0;
+    int start=n-1;
+    while(start>0 && last.t-p[start-1].t<=50 && p[start].t-p[start-1].t<=4)start--;
+    WalkPoint clean[80];int k=0;
+    for(int i=start;i<n;i++){
+        WalkPoint q=p[i];
+        if(!(q.accuracy>0 && q.accuracy<=12 && q.lag>=0 && q.lag<=.35 &&
+            isfinite(q.t+q.x+q.z+q.ax+q.az)))continue;
+        if(k && q.t-clean[k-1].t<.65)continue;
+        if(k>=80 || (k && q.t-clean[k-1].t>5)){s->checks=0;return 0;}
+        clean[k++]=q;
+    }
+    if(k<16 || last.t-clean[k-1].t>1){s->checks=0;return 0;}
+    WalkPoint prev=clean[k-4];
+    double speed=hypot(last.ax-prev.ax,last.az-prev.az)/(last.t-prev.t);
+    WalkFit recent=walkSegment(clean,k);
+    if(!(speed>=.5 && speed<=2.8 && recent.accepted && recent.span>=40 &&
+         recent.rms<=2.8 && fabs(walkWrap(recent.yaw-votes.goal))<=7*deg)){
+        s->checks=0;return 0;
+    }
+    int course=d.courseOK && d.samples>=16 && d.spread<=7*deg &&
+        fabs(walkWrap(d.courseYaw-votes.goal))<=3*deg;
+    // Without course, reject stretches and cross-track drift even if the
+    // short window happens to give a stable but incorrect direction.
+    if(!course && !(fit.accepted && fit.span>=48 && fit.rms<=1.8 &&
+        fabs(fit.scale-1)<=.012 && fabs(recent.scale-1)<=.018 &&
+        fabs(walkWrap(fit.yaw-votes.goal))<=2*deg &&
+        fabs(walkWrap(recent.yaw-votes.goal))<=2*deg)){
+        s->checks=0;return 0;
+    }
+    PivotPose old=pivotPose(city,*s,now);
+    double delta=walkWrap(votes.goal-old.yaw);
+    if(fabs(delta)<(course?4:22)*deg || fabs(delta)>105*deg){s->checks=0;return 0;}
+    double x[80],z[80],before[80],after[80];
+    double c=cos(votes.goal),b=sin(votes.goal);
+    for(int i=0;i<k;i++){
+        WalkPoint q=clean[i];
+        x[i]=q.ax-c*q.x+b*q.z; z[i]=q.az-b*q.x-c*q.z;
+        before[i]=hypot(q.ax-old.x-cos(old.yaw)*q.x+sin(old.yaw)*q.z,
+                        q.az-old.z-sin(old.yaw)*q.x-cos(old.yaw)*q.z);
+    }
+    double tx=cityMedian(x,k),tz=cityMedian(z,k);
+    for(int i=0;i<k;i++){
+        WalkPoint q=clean[i];
+        after[i]=hypot(q.ax-tx-c*q.x+b*q.z,q.az-tz-b*q.x-c*q.z);
+    }
+    double tail=after[k-1],rms=cityMedian(after,k);
+    if(!(tail<=7 && rms<=3 && cityMedian(before,k)>rms+2)){
+        s->checks=0;return 0;
+    }
+    if(now-s->checkAt>4.5 || fabs(walkWrap(s->candidate-votes.goal))>2*deg)s->checks=0;
+    if(s->checks && now-s->checkAt<2.5)return 0;
+    s->checked=last.t;s->checkAt=now;s->candidate=votes.goal;
+    if(++s->checks<3)return 0;
+    s->recovered=1;s->support=course?4:5;s->applied=1;s->appliedAt=now;
+    s->duration=fmax(3,fabs(delta)/(6*deg));s->delta=delta;
+    s->fromYaw=old.yaw;s->fromX=old.x;s->fromZ=old.z;
+    s->cameraX=last.ax;s->cameraZ=last.az;s->toX=tx;s->toZ=tz;
     return 1;
 }

@@ -143,6 +143,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         if city.fixed == 0 { return "Можно идти · привязка предварительная" }
         if cityTransition != nil { return "Коррекция привязки" }
         if !showLaunchTurn { return "Исходная фиксация" }
+        if launchTurn.recovered != 0 { return launchTurning ? "Уточняем направление" : "Курс проверен ходьбой" }
         if launchTurn.applied != 0 { return launchTurning ? "Поворот вокруг старта" : "Курс по ходьбе · старт" }
         if stableStationary { return "Идите прямо для проверки курса" }
         return launchTurn.count > 0 ? "Проверка курса" : "Курс ещё не проверен"
@@ -431,7 +432,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build gravity-fusion-v10.3.1-isolation")
+        logEvent("build gravity-fusion-v10.4-recovery")
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
         logEvent("North audit self-test passed=\(auditHealthy)")
@@ -617,7 +618,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         labMapBar.layoutMargins = UIEdgeInsets(top:4,left:5,bottom:4,right:5)
         labMapBar.translatesAutoresizingMaskIntoConstraints = false
         let mapVersion = UILabel()
-        mapVersion.text = "v10.3.1 · © OpenStreetMap\ncontributors · ODbL"
+        mapVersion.text = "v10.4 · © OpenStreetMap\ncontributors · ODbL"
         mapVersion.numberOfLines = 2
         mapVersion.textColor = .white
         mapVersion.textAlignment = .center
@@ -2452,7 +2453,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v10.3.1-isolation-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v10.4-recovery-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -3442,6 +3443,14 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         let time = source == 2 ? decision.lastTime : (pairs.last?.time ?? 0)
         let changed = walkVote(&consensus,decision,time,fusionYaw)
+        // Re-evaluate the frozen display even when the internal goal did not change.
+        if city.fixed != 0 && cityTransition == nil && launchTurn.recovered == 0 {
+            let recovered = points.withUnsafeBufferPointer { buf in
+                recoveryVote(&launchTurn,city,buf.baseAddress,Int32(buf.count),now,fit,decision,consensus)
+            }
+            if recovered != 0 { obstruction.removeAll() }
+            logEvent("RECOVERY t=\(now) checks=\(launchTurn.checks) applied=\(recovered) support=\(launchTurn.support) deltaDeg=\(launchTurn.delta*degrees) duration=\(launchTurn.duration) visible=\(cityActive && showLaunchTurn)")
+        }
         guard changed != 0 else { return }
         fusionYawGoal = consensus.goal
         gravityYawGPSLocked = true
@@ -5208,7 +5217,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let shown = gravityFusionTest ? (labDisplayYaw ?? fusionYaw) : fusionYaw
             let yaw = String(format:"%+.1f°",shown*180/Double.pi)
             let scale = fusionScaleDiagnostic.map{String(format:"%.2f",$0)} ?? "—"
-            let name = gravityFusionTest ? "GRAVITY FUSION v10.3.1 · A–D" : stableTest ? "FUSION STABLE" : "GEO FUSION"
+            let name = gravityFusionTest ? "GRAVITY FUSION v10.4 · A–D" : stableTest ? "FUSION STABLE" : "GEO FUSION"
             let remaining = abs(gravityAngle(fusionYawGoal-fusionYaw))*180/Double.pi
             let walkState = remaining > 0.5 ? String(format:"поворот ещё %.1f°",remaining) : (walkSource == 2 ? "Course + AR" : "по пути GPS")
             let source = walkConflict ? "расхождение" : gravityYawGPSLocked ? walkState : (gravityHeadingGoal != nil ? "уточнение" : "компас")

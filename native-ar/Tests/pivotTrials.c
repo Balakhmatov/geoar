@@ -50,7 +50,7 @@ int main(void){
             CityLock b={.fixed=1,.yaw=walkWrap(yaw+initial)};
             b.x=-cos(b.yaw)*(ox+dx)+sin(b.yaw)*(oz+dz);
             b.z=-sin(b.yaw)*(ox+dx)-cos(b.yaw)*(oz+dz);
-            StartPivot s={0};
+            StartPivot s={0}; WalkConsensus votes={0};
             WalkPoint p[91];WalkMotion m[91];
             double x=0,z=0,gx=0,gz=0,path=0,velocity=1.1+.5*uniform();
             double drift=uniform()<.5?-.18:.18;
@@ -73,12 +73,14 @@ int main(void){
                     scenario==11?20:7,.05};
                 m[t]=(WalkMotion){-1,-1,step,-1};
                 if(course && moving)m[t]=(WalkMotion){fmod(450+h/rad+normal()*3,360),6,step,.2};
-                if(t%3==0 && !s.applied){
+                if(t%3==0){
                     WalkFit f=walkingNorth(p,t+1,t);
                     WalkDecision d=walkCompare(p,m,t+1,t,f,NAN);
-                    pivotVote(&s,b,p,t+1,t,d,
+                    if(!s.applied)pivotVote(&s,b,p,t+1,t,d,
                        mapped?58.5264578+oz/111132:NAN,
                        mapped?31.2313938-ox/(111320*cos(58.5264578*rad)):NAN);
+                    walkVote(&votes,d,d.source==2?d.lastTime:t,b.yaw);
+                    recoveryVote(&s,b,p,t+1,t,f,d,votes);
                 }
             }
             if(s.applied)times[turns++]=s.appliedAt;

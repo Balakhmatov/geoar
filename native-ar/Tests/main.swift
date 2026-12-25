@@ -26,3 +26,8 @@ let noVote = p.withUnsafeBufferPointer {
 }
 precondition(noVote == 0 && pivotPose(base,pivot,24).x == 2)
 pivotPause(&pivot)
+
+let noRecovery = p.withUnsafeBufferPointer {
+    recoveryVote(&pivot,base,$0.baseAddress,Int32($0.count),24,WalkFit(),WalkDecision(),state)
+}
+precondition(noRecovery == 0 && pivot.recovered == 0)
