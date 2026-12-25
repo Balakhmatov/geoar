@@ -431,7 +431,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build gravity-fusion-v10.2-north-diag")
+        logEvent("build gravity-fusion-v10.3-isolation")
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
         logEvent("North audit self-test passed=\(auditHealthy)")
@@ -617,7 +617,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         labMapBar.layoutMargins = UIEdgeInsets(top:4,left:5,bottom:4,right:5)
         labMapBar.translatesAutoresizingMaskIntoConstraints = false
         let mapVersion = UILabel()
-        mapVersion.text = "v10.2 · © OpenStreetMap\ncontributors · ODbL"
+        mapVersion.text = "v10.3 · © OpenStreetMap\ncontributors · ODbL"
         mapVersion.numberOfLines = 2
         mapVersion.textColor = .white
         mapVersion.textAlignment = .center
@@ -626,10 +626,19 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         refineButton.tintColor = .white
         refineButton.backgroundColor = .systemBlue
         refineButton.addTarget(self,action:#selector(chooseVenue),for:.touchUpInside)
-        let header = UIStackView(arrangedSubviews:[mapVersion,refineButton])
+        isoButton.setTitle("Тест A–D",for:.normal)
+        isoButton.tintColor = .white
+        isoButton.backgroundColor = .systemIndigo
+        isoButton.addTarget(self,action:#selector(isoToggle),for:.touchUpInside)
+        for item in [isoButton,refineButton] {
+            item.titleLabel?.font = .boldSystemFont(ofSize:14)
+            item.titleLabel?.adjustsFontSizeToFitWidth = true
+        }
+        let header = UIStackView(arrangedSubviews:[mapVersion,refineButton,isoButton])
         header.spacing = 8
         header.heightAnchor.constraint(equalToConstant:34).isActive = true
         labMapBar.addArrangedSubview(header)
+        setupIsolation()
         venueHint.textColor = .white
         venueHint.font = .systemFont(ofSize:14,weight:.semibold)
         venueHint.numberOfLines = 3
@@ -2391,6 +2400,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             if gravityFusionTest {
                 let seed = gravityFusionSeed.map{String($0*180/Double.pi)} ?? "none"
                 updateLabMap(frame,record:true)
+                if isoAnchor != nil && presentedViewController == nil { isoMeasure(frame,capture:false) }
                 let elapsed = frame.timestamp-arRunAt
                 let visiblePoints = fieldPlaces.compactMap { place -> String? in
                     guard let node = fieldNodes[place._id] else { return nil }
@@ -2442,7 +2452,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v10.2-north-diag-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v10.3-isolation-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -3005,6 +3015,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         logEvent("FIELD spawn id=\(place._id) pos=\(position)")
     }
     func resetFusionState() {
+        isoReset()
         fusionOrigin = nil
         fusionPairs.removeAll(); fusionPoses.removeAll(); fusionVotes.removeAll()
         fusionLastFix = .distantPast; fusionLastFrame = 0; fusionLastFit = 0; fusionLastTarget = 0
@@ -4110,6 +4121,212 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     private var selectedVenue:Venue?
     private var editingEntrance = false
     private var venueTriple = false
+    private let isoButton = UIButton(type:.system)
+    // Read-only experiment. Never write into the production pose or facade pins.
+    private let isoPanel = UIStackView()
+    private let isoHint = UILabel()
+    private let isoAction = UIButton(type:.system)
+    private let isoOther = UIButton(type:.system)
+    private var isoHome: CLLocationCoordinate2D?
+    private var isoLandmark: CLLocationCoordinate2D?
+    private var isoControl: CLLocationCoordinate2D?
+    private var isoAnchor: (p:SIMD2<Double>, yaw:Double, jumps:Int, rebases:Int)?
+    private var isoNumber = 0
+
+    private func setupIsolation() {
+        isoPanel.axis = .vertical
+        isoHint.font = .systemFont(ofSize:13,weight:.medium)
+        isoHint.numberOfLines = 3
+        isoHint.textColor = .white
+        isoPanel.addArrangedSubview(isoHint)
+        let buttons = UIStackView(arrangedSubviews:[isoAction,isoOther])
+        buttons.distribution = .fillEqually
+        buttons.spacing = 4
+        for b in [isoAction,isoOther] {
+            b.tintColor = .white
+            b.titleLabel?.font = .boldSystemFont(ofSize:15)
+            b.backgroundColor = .systemBlue
+            b.heightAnchor.constraint(equalToConstant:40).isActive = true
+        }
+        isoAction.addTarget(self,action:#selector(isoNext),for:.touchUpInside)
+        isoOther.addTarget(self,action:#selector(isoChooseControl),for:.touchUpInside)
+        isoPanel.addArrangedSubview(buttons)
+        isoPanel.isHidden = true
+        labMapBar.addArrangedSubview(isoPanel)
+    }
+    private func isoReset() {
+        isoButton.setTitle("Тест A–D",for:.normal)
+        isoPanel.isHidden = true
+        isoHome = nil
+        isoLandmark = nil
+        isoControl = nil
+        isoAnchor = nil
+        refineButton.isEnabled = true
+    }
+    private func isoPrompt() {
+        isoOther.isHidden = isoAnchor == nil
+        isoOther.setTitle(isoControl == nil ? "Другая точка" : "Вернуть КБ",for:.normal)
+        if isoHome == nil {
+            isoHint.text = "1/4 · Отметьте положение камеры на карте. Оставайтесь на месте."
+            isoAction.setTitle("Моя точка",for:.normal)
+        } else if isoLandmark == nil {
+            isoHint.text = "2/4 · Выберите видимый угол другого здания или дальний торец. Не КБ."
+            isoAction.setTitle("Выбрать ориентир",for:.normal)
+        } else if isoAnchor == nil {
+            isoHint.text = "3/4 · Наведите + на выбранный угол и удерживайте телефон ровно."
+            isoAction.setTitle("Зафиксировать направление",for:.normal)
+        } else {
+            isoHint.text = isoControl == nil ? "4/4 · Наведите + на реальное место КБ. Если его не видно, выберите другой контрольный угол." : "4/4 · Наведите + на контрольный угол. Можно повторять замер."
+            isoAction.setTitle(isoControl == nil ? "Замер КБ" : "Замер угла",for:.normal)
+        }
+    }
+    @objc private func isoToggle() {
+        if !isoPanel.isHidden {
+            logEvent("ISO end")
+            isoReset()
+            return
+        }
+        guard gravityFusionTest,labPosition == 0,labNorth == 0,selectedVenue == nil,
+              labMapMode.selectedSegmentIndex == 0 else {
+            labMessage("Выберите AR и Fusion для позиции и севера. Закройте ручное уточнение.")
+            return
+        }
+        endGuide()
+        isoReset()
+        isoButton.setTitle("Закрыть",for:.normal)
+        refineButton.isEnabled = false
+        isoPanel.isHidden = false
+        isoPrompt()
+        isoNext()
+    }
+    private var isoKB: FieldPlace? { fieldPlaces.first { $0._id == "6b2a5fc73a133954defb76e2" } }
+    private func isoPin(_ step:Int) {
+        guard let start = isoHome ?? fix?.coordinate ?? isoKB.map({ markerPoint($0) }) else { return }
+        let picker = FacadePicker()
+        picker.original = start
+        picker.title = ["Камера","Ориентир","Контроль"][step]
+        picker.instructions = [
+            "Совместите крест с местом под телефоном у окна. Метка GPS приблизительна. Увеличьте карту.",
+            "Отметьте хорошо видимый угол здания в 20–500 м. Не используйте КБ. Запомните этот угол.",
+            "Выберите второй видимый угол, отличный от ориентира. Его координаты не повлияют на привязку."
+        ][step]
+        let generation = arStartGeneration
+        picker.onSave = { [weak self] value in
+            guard let self = self,let point = value,!self.isoPanel.isHidden,self.arStartGeneration == generation else { return }
+            func distance(_ c:CLLocationCoordinate2D)->Double {
+                CLLocation(latitude:c.latitude,longitude:c.longitude).distance(from: CLLocation(latitude:point.latitude,longitude:point.longitude))
+            }
+            if step == 0 {
+                self.isoHome = point
+            } else {
+                guard let home = self.isoHome,distance(home)>=20,distance(home)<=500 else {
+                    self.isoHint.text = "Нужна точка в 20–500 м от камеры. Повторите выбор."
+                    return
+                }
+                if step == 1 {
+                    guard let kb = self.isoKB,distance(self.markerPoint(kb))>=15 else {
+                        self.isoHint.text = "Для ориентира выберите угол хотя бы в 15 м от КБ."
+                        return
+                    }
+                    self.isoLandmark = point
+                } else {
+                    guard let reference = self.isoLandmark,distance(reference)>=15 else {
+                        self.isoHint.text = "Контроль должен быть хотя бы в 15 м от ориентира."
+                        return
+                    }
+                    self.isoControl = point
+                }
+            }
+            self.logEvent("ISO pin step=\(step) lat=\(point.latitude) lon=\(point.longitude)")
+            self.isoPrompt()
+        }
+        present(UINavigationController(rootViewController:picker),animated:true)
+    }
+    @objc private func isoChooseControl() {
+        if isoControl != nil { isoControl = nil; isoPrompt() }
+        else { isoPin(2) }
+    }
+    @objc private func isoNext() {
+        if isoHome == nil { isoPin(0);return }
+        if isoLandmark == nil { isoPin(1);return }
+        guard let frame = validARFrame(),!stablePaused,
+              ProcessInfo.processInfo.systemUptime-frame.timestamp < 0.5,
+              stableTurnRate < 12,labMapMode.selectedSegmentIndex == 0,
+              labPosition == 0,labNorth == 0,localCameraBearing(frame) != nil else {
+            isoHint.text = "Нужен режим AR, обе настройки Fusion и стабильная камера. Повторите замер."
+            return
+        }
+        isoMeasure(frame,capture:true)
+    }
+    private func isoMeasure(_ frame:ARFrame,capture:Bool) {
+        guard !isoPanel.isHidden, let home = isoHome, let ref = isoLandmark,
+              let local = localCameraBearing(frame),!stablePaused,case .normal = frame.camera.trackingState else { return }
+        let t = frame.camera.transform.columns.3
+        let c = gravityRawToContinuous(SIMD3<Double>(Double(t.x),Double(t.y),Double(t.z)))
+        let camera = SIMD2<Double>(c.x,c.z)
+        let aimAngle = local*Double.pi/180-gravityFrameYaw
+        func geo(_ point:CLLocationCoordinate2D)->IsoPoint {
+            isoGeo(home.latitude,home.longitude,point.latitude,point.longitude)
+        }
+        if isoAnchor == nil && capture {
+            let y = isoReference(geo(ref),aimAngle)
+            isoAnchor = (camera,y,stableJumpCount,gravityRebaseCount)
+            logEvent("ISO reference yawDeg=\(y*180/Double.pi) ar=\(camera) frame=\(frame.timestamp)")
+            isoPrompt()
+            return
+        }
+        guard let anchor = isoAnchor,let kb = isoKB else { return }
+        guard anchor.jumps == stableJumpCount,anchor.rebases == gravityRebaseCount else {
+            logEvent("ISO invalidated tracking discontinuity")
+            isoAnchor = nil
+            isoPrompt()
+            isoHint.text = "Скачок AR. Вернитесь в исходную точку и повторите направление."
+            return
+        }
+        let target = isoControl ?? markerPoint(kb)
+        let goal = geo(target)
+        let step = camera-anchor.p
+        let autoYaw:Double? = gravityFusionSeed == nil ? nil : fusionYaw
+        let age = fix.map { -$0.timestamp.timeIntervalSinceNow } ?? -1
+        var gps: IsoPoint?
+        if let f = fix, f.horizontalAccuracy > 0,age >= -0.5,age <= 4,CLLocationCoordinate2DIsValid(f.coordinate) {
+            gps = geo(f.coordinate)
+        }
+        func ray(_ position:IsoPoint?,_ yaw:Double?)->IsoRay? {
+            guard let pos = position,let y = yaw else { return nil }
+            let r = isoRay(goal,pos,y,aimAngle)
+            return r.degrees.isFinite ? r : nil
+        }
+        let a = ray(gps,autoYaw)
+        let b = ray(autoYaw.map { isoMoved(step.x,step.y,$0) },autoYaw)
+        let cc = ray(gps,anchor.yaw)
+        let d = ray(isoMoved(step.x,step.y,anchor.yaw),anchor.yaw)
+        var live:IsoRay?
+        if gravityPositionReady,let y = labDisplayYaw,let offset = labDisplayOffset {
+            let delta = fusionRotate(fusionGeo(target),y)+offset-camera
+            live = isoRay(IsoPoint(x:delta.x,z:delta.y),IsoPoint(x:0,z:0),0,aimAngle)
+        }
+        func text(_ r:IsoRay?)->String {
+            guard let r = r else { return "—" }
+            return String(format:"%+.1f°",r.degrees)
+        }
+        let summary = "A \(text(a))   B \(text(b))   C \(text(cc))   D \(text(d))"
+        if capture { isoNumber += 1 }
+        let kind = isoControl == nil ? "KB" : "corner"
+        var record = "ISO \(capture ? "SHOT" : "trace") n=\(isoNumber) target=\(kind) frame=\(frame.timestamp) arDelta=\(step) local=\(aimAngle) reference=\(anchor.yaw)"
+        record += " fusion=\(String(describing:autoYaw)) display=\(String(describing:labDisplayYaw)) gpsAge=\(age) acc=\(fix?.horizontalAccuracy ?? -1) city=\(city.fixed) pausedCount=\(stablePauseCount)"
+        record += " goal=\(goal.x),\(goal.z) gps=\(String(describing:gps))"
+        for (name,value) in [("A",a),("B",b),("C",cc),("D",d),("live",live)] {
+            if let r = value { record += " \(name)=\(r.degrees),\(r.range)" }
+            else { record += " \(name)=NA" }
+        }
+        logEvent(record)
+        if capture {
+            let label = isoControl == nil ? "КБ" : "Угол"
+            isoHint.text = "\(label) №\(isoNumber) · Привязка \(text(live)) · + вправо\n\(summary)\n" + (gps == nil ? "Нет свежего GPS. Повторите замер." : "Замер сохранён в лог. Можно повторить.")
+        }
+    }
+
     private let refineButton = UIButton(type:.system)
     private let venueHint = UILabel()
     private let venueActions = UIStackView()
@@ -4946,7 +5163,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let shown = gravityFusionTest ? (labDisplayYaw ?? fusionYaw) : fusionYaw
             let yaw = String(format:"%+.1f°",shown*180/Double.pi)
             let scale = fusionScaleDiagnostic.map{String(format:"%.2f",$0)} ?? "—"
-            let name = gravityFusionTest ? "GRAVITY FUSION v10.2 · NORTH DIAG" : stableTest ? "FUSION STABLE" : "GEO FUSION"
+            let name = gravityFusionTest ? "GRAVITY FUSION v10.3 · A–D" : stableTest ? "FUSION STABLE" : "GEO FUSION"
             let remaining = abs(gravityAngle(fusionYawGoal-fusionYaw))*180/Double.pi
             let walkState = remaining > 0.5 ? String(format:"поворот ещё %.1f°",remaining) : (walkSource == 2 ? "Course + AR" : "по пути GPS")
             let source = walkConflict ? "расхождение" : gravityYawGPSLocked ? walkState : (gravityHeadingGoal != nil ? "уточнение" : "компас")
@@ -5361,6 +5578,7 @@ final class SurveyController: UIViewController, MKMapViewDelegate {
 }
 
 private final class FacadePicker: UIViewController {
+    var instructions: String?
     var original = CLLocationCoordinate2D()
     var saved: CLLocationCoordinate2D?
     var onSave: ((CLLocationCoordinate2D?) -> Void)?
@@ -5373,13 +5591,14 @@ private final class FacadePicker: UIViewController {
         let help = UILabel()
         help.numberOfLines = 0
         help.font = .preferredFont(forTextStyle:.subheadline)
-        help.text = "Совместите крест с местом под центром вывески у стены. Исходная точка отмечена булавкой. Изменится только AR на этом телефоне."
+        help.text = instructions ?? "Совместите крест с местом под центром вывески у стены. Исходная точка отмечена булавкой. Изменится только AR на этом телефоне."
         let reset = UIButton(type:.system)
         reset.setTitle("Удалить точку AR и вернуть исходную",for:.normal)
         reset.addTarget(self,action:#selector(clearPoint),for:.touchUpInside)
         reset.isHidden = saved == nil
         let mode = UISegmentedControl(items:["Карта","Спутник"])
-        mode.selectedSegmentIndex = 0
+        mode.selectedSegmentIndex = instructions == nil ? 0 : 1
+        switchMap(mode)
         mode.addTarget(self,action:#selector(switchMap(_:)),for:.valueChanged)
         let stack = UIStackView(arrangedSubviews:[help,mode,map,reset])
         stack.axis = .vertical
@@ -5406,9 +5625,10 @@ private final class FacadePicker: UIViewController {
         map.isRotateEnabled = false
         let pin = MKPointAnnotation()
         pin.coordinate = original
-        pin.title = "На карте"
+        pin.title = instructions == nil ? "На карте" : "Исходная точка"
         map.addAnnotation(pin)
-        map.setRegion(MKCoordinateRegion(center:saved ?? original,latitudinalMeters:85,longitudinalMeters:85),animated:false)
+        let span = instructions == nil ? 85.0 : 180.0
+        map.setRegion(MKCoordinateRegion(center:saved ?? original,latitudinalMeters:span,longitudinalMeters:span),animated:false)
     }
     @objc private func switchMap(_ sender:UISegmentedControl) {
         map.mapType = sender.selectedSegmentIndex == 0 ? .standard : .satellite
@@ -5419,8 +5639,8 @@ private final class FacadePicker: UIViewController {
         let point = map.convert(CGPoint(x:map.bounds.midX,y:map.bounds.midY),toCoordinateFrom:map)
         let base = CLLocation(latitude:original.latitude,longitude:original.longitude)
         guard CLLocationCoordinate2DIsValid(point),
-              base.distance(from:CLLocation(latitude:point.latitude,longitude:point.longitude))<=100 else {
-            let alert = UIAlertController(title:"Проверьте точку",message:"Выберите фасад в пределах 100 м от заведения.",preferredStyle:.alert)
+              base.distance(from:CLLocation(latitude:point.latitude,longitude:point.longitude)) <= (instructions == nil ? 100 : 500) else {
+            let alert = UIAlertController(title:"Проверьте точку",message:instructions == nil ? "Выберите фасад в пределах 100 м от заведения." : "Выберите точку в пределах 500 м.",preferredStyle:.alert)
             alert.addAction(UIAlertAction(title:"OK",style:.default))
             present(alert,animated:true)
             return
