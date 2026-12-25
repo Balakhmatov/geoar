@@ -431,7 +431,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build gravity-fusion-v10.3-isolation")
+        logEvent("build gravity-fusion-v10.3.1-isolation")
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
         logEvent("North audit self-test passed=\(auditHealthy)")
@@ -617,7 +617,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         labMapBar.layoutMargins = UIEdgeInsets(top:4,left:5,bottom:4,right:5)
         labMapBar.translatesAutoresizingMaskIntoConstraints = false
         let mapVersion = UILabel()
-        mapVersion.text = "v10.3 · © OpenStreetMap\ncontributors · ODbL"
+        mapVersion.text = "v10.3.1 · © OpenStreetMap\ncontributors · ODbL"
         mapVersion.numberOfLines = 2
         mapVersion.textColor = .white
         mapVersion.textAlignment = .center
@@ -2452,7 +2452,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v10.3-isolation-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v10.3.1-isolation-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -4132,11 +4132,20 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     private var isoControl: CLLocationCoordinate2D?
     private var isoAnchor: (p:SIMD2<Double>, yaw:Double, jumps:Int, rebases:Int)?
     private var isoNumber = 0
+    private var isoGood = 0
+    private var isoLastShot = -Double.infinity
+    private let isoExport = UIButton(type:.system)
+    private func isoNewSeries() {
+        isoGood = 0
+        isoLastShot = -Double.infinity
+        isoExport.isHidden = true
+    }
 
     private func setupIsolation() {
         isoPanel.axis = .vertical
         isoHint.font = .systemFont(ofSize:13,weight:.medium)
-        isoHint.numberOfLines = 3
+        isoHint.numberOfLines = 0
+        isoPanel.spacing = 4
         isoHint.textColor = .white
         isoPanel.addArrangedSubview(isoHint)
         let buttons = UIStackView(arrangedSubviews:[isoAction,isoOther])
@@ -4151,10 +4160,20 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         isoAction.addTarget(self,action:#selector(isoNext),for:.touchUpInside)
         isoOther.addTarget(self,action:#selector(isoChooseControl),for:.touchUpInside)
         isoPanel.addArrangedSubview(buttons)
+        isoExport.tintColor = .black
+        isoExport.backgroundColor = .systemMint
+        isoExport.titleLabel?.font = .boldSystemFont(ofSize:15)
+        let exportHeight = isoExport.heightAnchor.constraint(equalToConstant:40)
+        exportHeight.priority = .defaultHigh
+        exportHeight.isActive = true
+        isoExport.addTarget(self,action:#selector(exportLog),for:.touchUpInside)
+        isoExport.isHidden = true
+        isoPanel.addArrangedSubview(isoExport)
         isoPanel.isHidden = true
         labMapBar.addArrangedSubview(isoPanel)
     }
     private func isoReset() {
+        isoNewSeries()
         isoButton.setTitle("Тест A–D",for:.normal)
         isoPanel.isHidden = true
         isoHome = nil
@@ -4167,16 +4186,16 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         isoOther.isHidden = isoAnchor == nil
         isoOther.setTitle(isoControl == nil ? "Другая точка" : "Вернуть КБ",for:.normal)
         if isoHome == nil {
-            isoHint.text = "1/4 · Отметьте положение камеры на карте. Оставайтесь на месте."
+            isoHint.text = "1/5 · Нажмите «Моя точка». Отметьте своё окно и оставайтесь на месте."
             isoAction.setTitle("Моя точка",for:.normal)
         } else if isoLandmark == nil {
-            isoHint.text = "2/4 · Выберите видимый угол другого здания или дальний торец. Не КБ."
+            isoHint.text = "2/5 · Окно отмечено. Нажмите «Выбрать ориентир» и отметьте видимый угол здания вдали от КБ."
             isoAction.setTitle("Выбрать ориентир",for:.normal)
         } else if isoAnchor == nil {
-            isoHint.text = "3/4 · Наведите + на выбранный угол и удерживайте телефон ровно."
+            isoHint.text = "3/5 · Наведите + на тот же угол в камере. Замрите и нажмите «Зафиксировать направление»."
             isoAction.setTitle("Зафиксировать направление",for:.normal)
         } else {
-            isoHint.text = isoControl == nil ? "4/4 · Наведите + на реальное место КБ. Если его не видно, выберите другой контрольный угол." : "4/4 · Наведите + на контрольный угол. Можно повторять замер."
+            isoHint.text = isoControl == nil ? "4/5 · Наведите + на реальное место КБ и нажмите «Замер КБ». Если входа не видно, нажмите «Другая точка»." : "4/5 · Наведите + на второй угол в камере и нажмите «Замер угла». Оставайтесь у окна."
             isoAction.setTitle(isoControl == nil ? "Замер КБ" : "Замер угла",for:.normal)
         }
     }
@@ -4206,9 +4225,9 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         picker.original = start
         picker.title = ["Камера","Ориентир","Контроль"][step]
         picker.instructions = [
-            "Совместите крест с местом под телефоном у окна. Метка GPS приблизительна. Увеличьте карту.",
-            "Отметьте хорошо видимый угол здания в 20–500 м. Не используйте КБ. Запомните этот угол.",
-            "Выберите второй видимый угол, отличный от ориентира. Его координаты не повлияют на привязку."
+            "1/5 · Увеличьте карту. Подведите своё окно под крест и нажмите «Сохранить». Метка GPS приблизительна.",
+            "2/5 · Подведите под крест видимый угол здания в 20–500 м, вдали от КБ. Запомните угол и нажмите «Сохранить».",
+            "4/5 · Подведите под крест второй видимый угол, минимум в 15 м от первого. Нажмите «Сохранить»."
         ][step]
         let generation = arStartGeneration
         picker.onSave = { [weak self] value in
@@ -4234,6 +4253,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                         self.isoHint.text = "Контроль должен быть хотя бы в 15 м от ориентира."
                         return
                     }
+                    self.isoNewSeries()
                     self.isoControl = point
                 }
             }
@@ -4243,7 +4263,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         present(UINavigationController(rootViewController:picker),animated:true)
     }
     @objc private func isoChooseControl() {
-        if isoControl != nil { isoControl = nil; isoPrompt() }
+        if isoControl != nil { isoNewSeries(); isoControl = nil; isoPrompt() }
         else { isoPin(2) }
     }
     @objc private func isoNext() {
@@ -4254,6 +4274,10 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
               stableTurnRate < 12,labMapMode.selectedSegmentIndex == 0,
               labPosition == 0,labNorth == 0,localCameraBearing(frame) != nil else {
             isoHint.text = "Нужен режим AR, обе настройки Fusion и стабильная камера. Повторите замер."
+            return
+        }
+        if frame.timestamp-isoLastShot < 2 {
+            isoHint.text = "Уже записано \(isoGood) из 3. Подождите две секунды, снова наведите + на ту же точку и повторите замер."
             return
         }
         isoMeasure(frame,capture:true)
@@ -4275,9 +4299,13 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             isoPrompt()
             return
         }
-        guard let anchor = isoAnchor,let kb = isoKB else { return }
+        guard let anchor = isoAnchor,let kb = isoKB else {
+            if capture { isoHint.text = "Дождитесь загрузки мест и повторите замер." }
+            return
+        }
         guard anchor.jumps == stableJumpCount,anchor.rebases == gravityRebaseCount else {
             logEvent("ISO invalidated tracking discontinuity")
+            isoNewSeries()
             isoAnchor = nil
             isoPrompt()
             isoHint.text = "Скачок AR. Вернитесь в исходную точку и повторите направление."
@@ -4323,7 +4351,24 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         logEvent(record)
         if capture {
             let label = isoControl == nil ? "КБ" : "Угол"
-            isoHint.text = "\(label) №\(isoNumber) · Привязка \(text(live)) · + вправо\n\(summary)\n" + (gps == nil ? "Нет свежего GPS. Повторите замер." : "Замер сохранён в лог. Можно повторить.")
+            let button = isoControl == nil ? "Замер КБ" : "Замер угла"
+            isoExport.isHidden = false
+            isoExport.setTitle("Экспорт лога",for:.normal)
+            guard a != nil, b != nil, cc != nil, d != nil else {
+                let reason = gps == nil ? "Ждём свежий GPS" : "Ждём направление"
+                isoHint.text = "\(reason). Сохранены частичные данные.\n\(summary)\nНаведите + на ту же точку и повторите «\(button)»."
+                logEvent("ISO progress partial good=\(isoGood)")
+                return
+            }
+            isoLastShot = frame.timestamp
+            isoGood = min(3,isoGood+1)
+            logEvent("ISO progress target=\(kind) good=\(isoGood)/3")
+            let result = "\(label) · \(isoGood)/3 · Привязка \(text(live)) · + вправо\n\(summary)\n"
+            if isoGood < 3 {
+                isoHint.text = result + "Слегка отведите телефон, снова наведите + на ту же точку и через 2 секунды нажмите «\(button)»."
+            } else {
+                isoHint.text = result + "5/5 · Готово. Нажмите «Экспорт лога» и сохраните файл. " + (isoControl == nil ? "Для дополнительной проверки можно выбрать «Другая точка»." : "")
+            }
         }
     }
 
@@ -5163,7 +5208,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let shown = gravityFusionTest ? (labDisplayYaw ?? fusionYaw) : fusionYaw
             let yaw = String(format:"%+.1f°",shown*180/Double.pi)
             let scale = fusionScaleDiagnostic.map{String(format:"%.2f",$0)} ?? "—"
-            let name = gravityFusionTest ? "GRAVITY FUSION v10.3 · A–D" : stableTest ? "FUSION STABLE" : "GEO FUSION"
+            let name = gravityFusionTest ? "GRAVITY FUSION v10.3.1 · A–D" : stableTest ? "FUSION STABLE" : "GEO FUSION"
             let remaining = abs(gravityAngle(fusionYawGoal-fusionYaw))*180/Double.pi
             let walkState = remaining > 0.5 ? String(format:"поворот ещё %.1f°",remaining) : (walkSource == 2 ? "Course + AR" : "по пути GPS")
             let source = walkConflict ? "расхождение" : gravityYawGPSLocked ? walkState : (gravityHeadingGoal != nil ? "уточнение" : "компас")
