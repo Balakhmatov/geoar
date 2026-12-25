@@ -84,13 +84,47 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var labMapInitial: (yaw:Double,offset:SIMD2<Double>)?
     var labMapLastFrame: TimeInterval = 0
     private var city = CityLock()
+    private var launchTurn = StartPivot()
+    private var showLaunchTurn = true
+    private var launchTurning = false
+    private var warmLocations:[CLLocation] = []
+    private var launchMap: LaunchMap?
+    private var cloudTransition: ARCloudTransition?
+    private var preparedAt: Date?
+    private var mapSensorTimes: [Date] = []
+    private var warmSince = Date()
+    private static let pilotPlaces = [
+        FieldPlace(_id:"6b2a5fc73a133954defb76e2",title:"Красное&Белое",lat:58.52656,lon:31.231618,height:3.0),
+        FieldPlace(_id:"6b2a5e0c3a133954defb76e1",title:"Rostic's",lat:58.525491,lon:31.231575,height:3.0)
+    ]
+    private var cityTransition:(time:Double,duration:Double,yaw:Double,offset:SIMD2<Double>)?
+    private var physicalSigns = true
+    private var obstruction:[String:(time:Double,blocked:Bool)] = [:]
+    private func cityPose(_ time:Double) -> (Double,SIMD2<Double>) {
+        let target = SIMD2<Double>(city.x,city.z)
+        if showLaunchTurn && launchTurn.applied != 0 {
+            let pose = pivotPose(city,launchTurn,time)
+            launchTurning = time < launchTurn.appliedAt + launchTurn.duration
+            return (pose.yaw,SIMD2<Double>(pose.x,pose.z))
+        }
+        guard let from = cityTransition else { return (city.yaw,target) }
+        let u = max(0,min(1,(time-from.time)/from.duration))
+        if u>=1 { cityTransition = nil;return (city.yaw,target) }
+        let f = u*u*(3-2*u)
+        return (from.yaw+gravityAngle(city.yaw-from.yaw)*f,from.offset+(target-from.offset)*f)
+    }
     private var cityEnabled = true
     private var cityActive: Bool { cityEnabled && labPosition == 0 && labNorth == 0 }
     private var cityLabel: String {
         if labPosition == 2 { return "Ручная привязка" }
         if !cityActive { return "Сравнение" }
-        if city.fixed == 0 { return "Предварительно" }
-        return city.pending != 0 ? "Проверка сдвига" : "Мир зафиксирован"
+        if stablePaused { return "Пауза трекинга" }
+        if city.fixed == 0 { return "Можно идти · привязка предварительная" }
+        if cityTransition != nil { return "Коррекция привязки" }
+        if !showLaunchTurn { return "Исходная фиксация" }
+        if launchTurn.applied != 0 { return launchTurning ? "Поворот вокруг старта" : "Курс по ходьбе · старт" }
+        if stableStationary { return "Идите прямо для проверки курса" }
+        return launchTurn.count > 0 ? "Проверка курса" : "Курс ещё не проверен"
     }
     var labPosition = 0
     var labNorth = 0
@@ -373,7 +407,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build gravity-fusion-v9.3-city-north")
+        logEvent("build gravity-fusion-v9.9-city-north")
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
         logEvent("North audit self-test passed=\(auditHealthy)")
@@ -559,10 +593,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         labMapBar.layoutMargins = UIEdgeInsets(top:4,left:5,bottom:4,right:5)
         labMapBar.translatesAutoresizingMaskIntoConstraints = false
         let mapVersion = UILabel()
-        mapVersion.text = "v9.3 · LANDMARK"
+        mapVersion.text = "v9.9 · © OpenStreetMap\ncontributors · ODbL"
+        mapVersion.numberOfLines = 2
         mapVersion.textColor = .white
         mapVersion.textAlignment = .center
-        mapVersion.font = .monospacedSystemFont(ofSize:11,weight:.semibold)
+        mapVersion.font = .monospacedSystemFont(ofSize:10,weight:.semibold)
         refineButton.setTitle("Уточнить положение",for:.normal)
         refineButton.tintColor = .white
         refineButton.backgroundColor = .systemBlue
@@ -671,7 +706,100 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         collapsedScrollHeight = settingsScroll.heightAnchor.constraint(equalToConstant:112)
         collapsedScrollHeight?.priority = .defaultHigh
         setSettingsVisible(false)
+        installGuide()
+        let map = LaunchMap(places: Self.pilotPlaces) { [weak self] in self?.enterAR() }
+        launchMap = map
+        map.frame = view.bounds
+        map.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        map.accessibilityViewIsModal = true
+        view.addSubview(map)
+        // Let the map render first. Loading the bundled HTML does not start AR.
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, let map = self.launchMap else { return }
+            self.prepareCloudTransition(behind: map)
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(clearMapStart),
+            name: UIApplication.didEnterBackgroundNotification, object: nil)
+        if location.authorizationStatus == .denied || location.authorizationStatus == .restricted {
+            map.clear(denied: true)
+        }
+        logEvent("MAP startup location only")
+    }
+
+    private func prepareCloudTransition(behind map: LaunchMap) {
+        guard cloudTransition == nil, let overlay = ARCloudTransition(behind: map) else { return }
+        cloudTransition = overlay
+        overlay.onFinish = { [weak self, weak overlay] completed in
+            guard let self = self, let overlay = overlay, self.cloudTransition === overlay else { return }
+            if completed {
+                // A tracking interruption can race the last WebKit frame.
+                guard let frame = self.validARFrame(), !self.stablePaused,
+                      self.gravityPositionReady, self.gravityFusionSeed != nil,
+                      ProcessInfo.processInfo.systemUptime-frame.timestamp < 0.5 else {
+                    overlay.update(.init(gps: self.gravityPositionReady, heading: self.gravityFusionSeed != nil))
+                    return
+                }
+            }
+            let wasActive = overlay.active
+            self.removeCloudTransition()
+            if wasActive {
+                self.logEvent("AR transition v15 completed=\(completed)")
+                self.startGuide(afterClouds: completed)
+            }
+        }
+    }
+
+    private func removeCloudTransition() {
+        cloudTransition?.remove()
+        cloudTransition = nil
+    }
+
+    private func updateCloudTransition(_ frame: ARFrame) {
+        guard let overlay = cloudTransition, overlay.active else { return }
+        var normal = false
+        if case .normal = frame.camera.trackingState { normal = true }
+        overlay.update(.init(gps: gravityPositionReady, tracking: normal && !stablePaused,
+                             heading: gravityFusionSeed != nil, normalFrame: normal, pairs: fusionPairs.count,
+                             samples: gravityFusionSamples.count))
+    }
+
+    private func enterAR() {
+        guard let map = launchMap else { return }
+        preparedAt = stationaryGPSReady() ? Date() : nil
+        logEvent("MAP enterAR prepared=\(preparedAt != nil) samples=\(warmLocations.count)")
+        prepareCloudTransition(behind: map)
+        launchMap = nil
+        map.removeFromSuperview()
         changeNorthMode()
+        if let overlay = cloudTransition, ARWorldTrackingConfiguration.isSupported,
+           location.authorizationStatus != .denied, location.authorizationStatus != .restricted,
+           gravityOrientationHealthy, gravityFusionTest {
+            overlay.begin(above: scene)
+        } else {
+            removeCloudTransition()
+            startGuide()
+        }
+    }
+
+    @objc private func clearMapStart() {
+        if cloudTransition?.active == true { removeCloudTransition() }
+        endGuide()
+        warmSince = Date()
+        mapSensorTimes.removeAll()
+        preparedAt = nil
+        warmLocations.removeAll()
+        if launchMap != nil { fix = nil }
+        launchMap?.clear(denied: location.authorizationStatus == .denied || location.authorizationStatus == .restricted)
+    }
+
+    private func stationaryGPSReady() -> Bool {
+        guard let latest = warmLocations.last else { return false }
+        let now = Date()
+        let data = warmLocations.map {
+            MapStartFix(age: now.timeIntervalSince($0.timestamp), distance: $0.distance(from: latest),
+                        accuracy: $0.horizontalAccuracy, speed: $0.speed)
+        }
+        return data.withUnsafeBufferPointer { mapStartReady($0.baseAddress, Int32($0.count)) != 0 }
     }
     func setSettingsVisible(_ visible: Bool) {
         controls.isHidden = !visible
@@ -779,6 +907,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         if photoMode { requestNearbyPhotoSigns() }
     }
     func restartTracking() {
+        if cloudTransition?.active == true { removeCloudTransition() }
+        endGuide()
         clear()
         samples.removeAll()
         walking = false
@@ -837,8 +967,19 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                 abs(ProcessInfo.processInfo.systemUptime-$0.timestamp) <= 0.3
             } ?? false
             arReadyStreak = hReady && mReady && !motionNeedsMovement && !sensorRestarting ? arReadyStreak+1 : 0
-            if nonMagneticMode || (elapsed >= 1 && arReadyStreak >= 3) || elapsed >= 8 {
-                let ready = arReadyStreak >= 3
+            // On the first foreground launch, the map may already have
+            // completed the sensor availability check. AR still seeds its own yaw.
+            var warmSensors = false
+            if generation == 1, gravityFusionTest, !motionNeedsMovement, !sensorRestarting,
+               let first = mapSensorTimes.first, let last = mapSensorTimes.last,
+               let sample = motion.deviceMotion, heading?.timestamp == last {
+                warmSensors = mapSensorsReady(last.timeIntervalSince(first), Int32(mapSensorTimes.count),
+                    -last.timeIntervalSinceNow, ProcessInfo.processInfo.systemUptime-sample.timestamp) != 0
+            }
+            mapSensorTimes.removeAll()
+            if nonMagneticMode || warmSensors || (elapsed >= 1 && arReadyStreak >= 3) || elapsed >= 8 {
+                let ready = warmSensors || arReadyStreak >= 3
+                if warmSensors { logEvent("MAP sensors ready before AR") }
                 arStartPending = false
                 arRunAt = ProcessInfo.processInfo.systemUptime
                 lastFrame = 0
@@ -1150,6 +1291,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         if photoMode { updatePhotoSign(frame) }
         if fusionTest { updateFusion(frame) }
         else if fieldTest { updateFieldTest(frame) }
+        if cloudTransition != nil { updateCloudTransition(frame) }
         checkAROrientation(frame)
         if !nonMagneticMode {
             collectNorthCandidates(frame)
@@ -1485,6 +1627,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
     }
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        if manager.authorizationStatus == .denied || manager.authorizationStatus == .restricted {
+            clearMapStart()
+            fix = nil
+            return
+        }
         startMotionIfAvailable()
     }
     func horizontalBearing(north: Double, east: Double) -> Double? {
@@ -2069,6 +2216,19 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
         guard !nonMagneticMode else { return }
         heading = newHeading
+        if launchMap != nil {
+            let time = newHeading.timestamp
+            if time >= warmSince, time > (mapSensorTimes.last ?? .distantPast),
+               abs(time.timeIntervalSinceNow)<=0.75, newHeading.trueHeading>=0, newHeading.headingAccuracy>=0,
+               let m = motion.deviceMotion, abs(ProcessInfo.processInfo.systemUptime-m.timestamp)<=0.3,
+               !motionNeedsMovement, !sensorRestarting {
+                if let last = mapSensorTimes.last, time.timeIntervalSince(last)>1.5 { mapSensorTimes.removeAll() }
+                mapSensorTimes.append(time)
+                mapSensorTimes.removeAll { time.timeIntervalSince($0)>4 }
+            } else {
+                mapSensorTimes.removeAll()
+            }
+        }
         collectNorth(newHeading)
         refresh()
     }
@@ -2088,7 +2248,33 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                 logEvent("V9 fix stamp=\(f.timestamp.timeIntervalSince1970) acc=\(f.horizontalAccuracy) course=\(f.course) courseAccuracy=\(f.courseAccuracy) speed=\(f.speed) speedAccuracy=\(f.speedAccuracy)")
             }
         }
-        fix = locations.last
+        // A bad or moving fix breaks the window. Never join two stops.
+        let now = Date()
+        for f in locations {
+            guard f.timestamp >= warmSince, f.timestamp > (fix?.timestamp ?? .distantPast),
+                  now.timeIntervalSince(f.timestamp) >= -0.5,
+                  CLLocationCoordinate2DIsValid(f.coordinate) else { continue }
+            fix = f
+            if let previous = warmLocations.last, f.timestamp.timeIntervalSince(previous.timestamp) > 2.5 {
+                warmLocations.removeAll()
+                preparedAt = nil
+            }
+            guard f.horizontalAccuracy > 0, f.horizontalAccuracy <= 10,
+                  f.speed >= 0, f.speed < 0.4 else {
+                warmLocations.removeAll()
+                preparedAt = nil
+                continue
+            }
+            if warmLocations.contains(where: { $0.distance(from: f) >= 3 }) {
+                preparedAt = nil
+            }
+            warmLocations.append(f)
+            warmLocations = Array(warmLocations.filter { now.timeIntervalSince($0.timestamp) < 10 }.suffix(12))
+        }
+        if let map = launchMap {
+            if let f = fix { map.update(f, ready: stationaryGPSReady()) }
+            return
+        }
         if photoMode { requestNearbyPhotoSigns() }
         if let f = fix, let frame = validARFrame(),
            abs(f.timestamp.timeIntervalSinceNow) < 3, f.horizontalAccuracy > 0 {
@@ -2101,11 +2287,20 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
         guard !arStartPending, !arInterrupted else { return }
+        if let overlay = cloudTransition, overlay.active {
+            if case .normal = camera.trackingState {
+                // Wait for the matching processed frame before marking AR ready.
+            } else {
+                overlay.update(.init(gps: gravityPositionReady, heading: gravityFusionSeed != nil))
+            }
+        }
         tracking = String(describing: camera.trackingState)
         logEvent("AR tracking state \(tracking)")
         refresh()
     }
     func sessionWasInterrupted(_ session: ARSession) {
+        removeCloudTransition()
+        endGuide()
         cancelNorthAudit("AR interrupted")
         cancelRawCalibration("AR interrupted")
         rawNorthYaw=nil
@@ -2121,10 +2316,12 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     func sessionInterruptionEnded(_ session: ARSession) {
         logEvent("AR interruption ended; discard previous coordinate frame")
         arInterrupted = false
-        if arStartPending { return }
+        if arStartPending || launchMap != nil { return }
         reset()
     }
     func session(_ session: ARSession, didFailWithError error: Error) {
+        removeCloudTransition()
+        endGuide()
         cancelNorthAudit("AR failure")
         cancelRawCalibration("AR failure")
         rawNorthYaw=nil
@@ -2158,6 +2355,13 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             if gravityFusionTest {
                 let seed = gravityFusionSeed.map{String($0*180/Double.pi)} ?? "none"
                 updateLabMap(frame,record:true)
+                let elapsed = frame.timestamp-arRunAt
+                let visiblePoints = fieldPlaces.compactMap { place -> String? in
+                    guard let node = fieldNodes[place._id] else { return nil }
+                    let screen = scene.projectPoint(node.worldPosition)
+                    return "\(place._id)=\(screen.x),\(screen.y),\(screen.z) hidden=\(node.isHidden)"
+                }
+                logEvent("PIVOT screen seconds=\(elapsed) size=\(scene.bounds.size) enabled=\(showLaunchTurn) points=\(visiblePoints)")
                 logEvent("LAB frame position=\(labPositionNames[labPosition]) north=\(labNorthNames[labNorth]) displayYawDeg=\(String(describing:labDisplayYaw.map{$0*180/Double.pi})) displayOffset=\(String(describing:labDisplayOffset)) note=\(labDisplayNote) visibility=\(labVisibility(frame))")
                 logEvent("GRAVITY startup positionReady=\(gravityPositionReady) provisional=\(gravityPositionProvisional) positionAcc=\(gravityPositionAccuracy) northSpreadDeg=\(gravitySeedAccuracy) northGPS=\(gravityYawGPSLocked) northRefined=\(gravityHeadingRefined) headingGoal=\(String(describing:gravityHeadingGoal))")
                 if let n=freshGravityNorth(frame) {
@@ -2196,7 +2400,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v9.3-city-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v9.9-city-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -2208,7 +2412,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         if gravityFusionTest {
             if let frame = validARFrame(),!fieldNodes.isEmpty {
                 if !labMap.isHidden { updateLabMap(frame,record:false) }
-                locator.text = labVisibility(frame)+"\n"+(labDisplayNote.isEmpty ? "Позиция: "+labPositionNames[labPosition]+" · Север: "+labNorthNames[labNorth] : labDisplayNote)
+                locator.text = labVisibility(frame)+"\n"+String(format:"%.1f с · ",frame.timestamp-arRunAt)+(labDisplayNote.isEmpty ? "Позиция: "+labPositionNames[labPosition]+" · Север: "+labNorthNames[labNorth] : labDisplayNote)
             } else { locator.text = "OFFLINE LAB · "+fusionState }
             return
         }
@@ -2621,11 +2825,16 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         // experiment must not depend on network availability or a prior
         // successful online session. 3 m is a display default, not surveyed height.
         if gravityFusionTest {
-            fieldPlaces = [
-                FieldPlace(_id:"6b2a5fc73a133954defb76e2",title:"Красное&Белое",lat:58.52656,lon:31.231618,height:3.0),
-                FieldPlace(_id:"6b2a5e0c3a133954defb76e1",title:"Rostic's",lat:58.525491,lon:31.231575,height:3.0)
-            ]
+            fieldPlaces = Self.pilotPlaces
             fieldMessage = "Офлайн · 2 заведения"
+            facadePoints.removeAll()
+            for place in fieldPlaces {
+                if let pair = UserDefaults.standard.array(forKey:"arFacade.v1."+place._id) as? [Double],pair.count == 2 {
+                    let c = CLLocationCoordinate2D(latitude:pair[0],longitude:pair[1])
+                    if CLLocationCoordinate2DIsValid(c) { facadePoints[place._id] = c }
+                }
+            }
+            rebuildLabMenus()
             loadVenues(generation)
             logEvent("FIELD source=bundled-offline landmarks=optional")
             logEvent("FIELD places "+fieldPlaces.map { "\($0._id):\($0.title):\($0.lat),\($0.lon):height=\(String(describing:$0.height))" }.joined(separator:";"))
@@ -2736,8 +2945,18 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         let root = SCNNode()
         let kb = place._id == "6b2a5fc73a133954defb76e2"
         let sign = plate(kb ? "КБ" : "ROSTIC’S",icon:kb ? "КБ" : "🍗",color:UIColor(red:0.88,green:0.10,blue:0.13,alpha:1))
-        sign.constraints = [SCNBillboardConstraint()]
+        // Rotate the centered plate only. The anchor and stem remain upright.
+        let facing = SCNBillboardConstraint()
+        if gravityFusionTest { facing.freeAxes = .Y }
+        sign.constraints = [facing]
         root.addChildNode(sign)
+        if gravityFusionTest {
+            let stem = SCNNode(geometry:SCNCylinder(radius:0.045,height:3))
+            stem.geometry?.firstMaterial?.diffuse.contents = UIColor.white
+            stem.position.y = -1.5
+            stem.name = "stem"
+            root.addChildNode(stem)
+        }
         root.simdPosition = position
         scene.scene.rootNode.addChildNode(root)
         fieldNodes[place._id] = root; fieldBases[place._id] = position; markers.append(root)
@@ -2761,6 +2980,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         gravityFrameYaw = 0; gravityRebaseCount = 0; gravityLastARHeading = nil
         gravityStartupAt = 0; gravitySeedAccuracy = 180; gravitySeedAt = 0
         cancelSights()
+        launchTurn = StartPivot(); launchTurning = false; showLaunchTurn = true; cityTransition = nil
+        obstruction.removeAll()
         city = CityLock(); cityEnabled = true
         consensus = WalkConsensus(); walkConflict = false
         gravityHeadingGoal = nil; gravityHeadingRefined = false; gravityYawGPSLocked = false
@@ -2822,7 +3043,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             logEvent("V9 reject non-monotonic fix")
             return
         }
-        if stableTest && fixTime < stableMinFixTime {
+        if stableTest && fixTime < max(stableMinFixTime, arRunAt) {
             // Consume stale fixes exactly once. Never pair a pre-pause GPS fix
             // with a camera pose from after a tracking discontinuity.
             fusionLastFix = f.timestamp
@@ -2902,24 +3123,46 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                 inliers.append(usable[i]);errors.append(error)
             }
         }
-        guard weight>0,let first = inliers.first,let final = inliers.last else { return false }
+        guard weight>0,let first = inliers.first,let latestPair = inliers.last else { return false }
         let accuracy = fusionMedian(inliers.map{$0.accuracy})
         let spread = fusionMedian(errors)
-        let sufficient = inliers.count>=3 && final.time-first.time>=1.5 &&
+        let sufficient = inliers.count>=3 && latestPair.time-first.time>=1.5 &&
             accuracy<=20 && spread<=max(3,accuracy*0.35)
-        let fallback = frame.timestamp-gravityPositionStartedAt>=5 && frame.timestamp-final.time<=6
-        guard sufficient || fallback else {
+        let fallback = frame.timestamp-gravityPositionStartedAt>=5 && frame.timestamp-latestPair.time<=6
+        // Only a real post-start GPS/AR pair can confirm the map position.
+        // Never feed samples from the map to the walk, lock or north estimators.
+        let measured = sum/weight
+        var prior: SIMD2<Double>?
+        if stationaryGPSReady(), let f = fix, f.timestamp == fusionLastFix,
+           f.timestamp == warmLocations.last?.timestamp,
+           frame.timestamp-latestPair.time <= 2, latestPair.time >= arRunAt,
+           latestPair.time == fusionPairs.last?.time,
+           inliers.allSatisfy({fusionLength($0.ar-latestPair.ar)<0.6}) {
+            let history = warmLocations.map { latestPair.ar-fusionRotate(fusionGeo($0.coordinate),fusionYaw) }
+            let candidate = SIMD2<Double>(fusionMedian(history.map{$0.x}),fusionMedian(history.map{$0.y}))
+            if fusionLength(candidate-measured)<3 { prior = candidate }
+        }
+        let fast = arStartGeneration == 1 && prior != nil &&
+            preparedAt.map({ $0.timeIntervalSinceNow > -9 }) == true &&
+            fusionPoses.allSatisfy { fusionLength($0.ar-latestPair.ar)<0.6 }
+        guard sufficient || fallback || fast else {
             fusionState = "Старт GPS · \(inliers.count)/3 замера"
             return false
         }
-        fusionOffset = sum/weight;fusionOffsetGoal = fusionOffset
+        fusionOffset = measured
+        if let prior = prior {
+            fusionOffset += (prior-measured)*0.35
+            logEvent("MAP prior samples=\(warmLocations.count) accelerated=\(fast && !sufficient && !fallback) elapsed=\(frame.timestamp-arRunAt)")
+        }
+        preparedAt = nil
+        fusionOffsetGoal = fusionOffset
         gravityPositionReady = true
         gravityPositionProvisional = !sufficient || accuracy>12
         gravityPositionAccuracy = accuracy
-        fusionResidual = fusionLength(final.ar-fusionRotate(final.geo,fusionYaw)-fusionOffset)
+        fusionResidual = fusionLength(latestPair.ar-fusionRotate(latestPair.geo,fusionYaw)-fusionOffset)
         fusionLastTarget = frame.timestamp
         fusionState = gravityPositionProvisional ? "GPS · предварительная привязка" : "GPS · начальная привязка"
-        logEvent("GRAVITY position seed n=\(inliers.count) span=\(final.time-first.time) reportedAcc=\(accuracy) spread=\(spread) provisional=\(gravityPositionProvisional) offset=\(fusionOffset)")
+        logEvent("GRAVITY position seed n=\(inliers.count) span=\(latestPair.time-first.time) reportedAcc=\(accuracy) spread=\(spread) provisional=\(gravityPositionProvisional) offset=\(fusionOffset)")
         return true
     }
     // Same physical device axis in AR and CoreMotion true-north frames.
@@ -3050,6 +3293,16 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         let source = Int(decision.source)
         walkConflict = decision.conflict != 0
         logEvent("V9 compare time=\(now) gpsOK=\(fit.accepted) gpsDeg=\(fit.yaw*degrees) earlyOK=\(decision.earlyOK) earlyDeg=\(decision.earlyYaw*degrees) cmDeg=\(magnetic*degrees) courseOK=\(decision.courseOK) courseDeg=\(decision.courseYaw*degrees) blendDeg=\(decision.blendYaw*degrees) samples=\(decision.samples) spreadDeg=\(decision.spread*degrees) conflict=\(walkConflict) source=\(source) selectedDeg=\(decision.selectedYaw*degrees) shownDeg=\(fusionYaw*degrees)")
+        // A/B modes share the first fixed transform. Only the automatic
+        // display can use the correction. A manual sight keeps its own pose.
+        if let blend = cityTransition, now >= blend.time+blend.duration { cityTransition = nil }
+        if city.fixed != 0 && launchTurn.applied == 0 && cityTransition == nil, let origin = fusionOrigin {
+            let applied = points.withUnsafeBufferPointer { buf in
+                pivotVote(&launchTurn,city,buf.baseAddress,Int32(buf.count),now,decision,origin.latitude,origin.longitude)
+            }
+            if applied != 0 { obstruction.removeAll() }
+            logEvent("PIVOT t=\(now) votes=\(launchTurn.count) support=\(launchTurn.support) applied=\(applied) deltaDeg=\(launchTurn.delta*degrees) duration=\(launchTurn.duration) visible=\(cityActive && showLaunchTurn)")
+        }
         let time = source == 2 ? decision.lastTime : (pairs.last?.time ?? 0)
         let changed = walkVote(&consensus,decision,time,fusionYaw)
         guard changed != 0 else { return }
@@ -3186,7 +3439,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     func stablePause(_ frame:ARFrame,reason:String) {
         stableResumeAt = max(stableResumeAt,frame.timestamp+1.25)
         stableMinFixTime = frame.timestamp
-        cityPause(&city)
+        cityPause(&city); pivotPause(&launchTurn)
         stablePauseReason = reason
         walkPause(&consensus)
         walkConflict = false
@@ -3281,7 +3534,12 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             stablePause(frame,reason:"Перерыв трекинга")
             logEvent("STABLE frame gap=\(elapsed); GPS recovery without assuming zero physical movement")
         }
-        stableRawPrevious = raw;stableRawTime = frame.timestamp;stableRotationPrevious = rotation
+        // After reset, a notAvailable frame can still report the last pose of
+        // the previous session. Only start measuring jumps at normal tracking.
+        // Later interruptions within this session still need continuity.
+        if !gravityFusionTest || normal || stableRawPrevious != nil {
+            stableRawPrevious = raw;stableRawTime = frame.timestamp;stableRotationPrevious = rotation
+        }
         if !normal { stablePause(frame,reason:"ARKit ограничен") }
         else if turning && !gravityFusionTest { stablePause(frame,reason:"Резкий поворот") }
         else if stablePaused && frame.timestamp >= stableResumeAt {
@@ -3297,6 +3555,32 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             updateGravityNorth(frame,normal:normal)
         }
         return gravityFusionTest ? gravityRawToContinuous(raw) : raw-stableShift
+    }
+    private var facadePoints:[String:CLLocationCoordinate2D] = [:]
+    private var showFacades = true
+    private func markerPoint(_ place:FieldPlace) -> CLLocationCoordinate2D {
+        if gravityFusionTest && showFacades,let c = facadePoints[place._id] { return c }
+        return CLLocationCoordinate2D(latitude:place.lat,longitude:place.lon)
+    }
+    private func editFacade(_ place:FieldPlace) {
+        let picker = FacadePicker()
+        picker.title = place.title
+        picker.original = CLLocationCoordinate2D(latitude:place.lat,longitude:place.lon)
+        picker.saved = facadePoints[place._id]
+        picker.onSave = { [weak self] point in
+            guard let self = self else { return }
+            self.facadePoints[place._id] = point
+            let key = "arFacade.v1."+place._id
+            if let c = point {
+                UserDefaults.standard.set([c.latitude,c.longitude],forKey:key)
+                self.showFacades = true
+            } else { UserDefaults.standard.removeObject(forKey:key) }
+            self.obstruction.removeAll()
+            self.labChanged("facade id=\(place._id) point=\(String(describing:point))")
+        }
+        let nav = UINavigationController(rootViewController:picker)
+        nav.modalPresentationStyle = .pageSheet
+        present(nav,animated:true)
     }
     func rebuildLabMenus() {
         let positionTitle = cityActive ? "Город" : labPositionNames[labPosition]
@@ -3324,6 +3608,30 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                 self.labChanged("city")
             })
         }
+        positions.append(UIAction(title:"Поворот вокруг старта",state:showLaunchTurn ? .on : .off) { [weak self] _ in
+            guard let self = self else { return }
+            self.showLaunchTurn.toggle()
+            self.obstruction.removeAll()
+            self.labChanged("pivot enabled=\(self.showLaunchTurn)")
+        })
+        positions.append(UIAction(title:"Физические таблички",state:physicalSigns ? .on : .off) { [weak self] _ in
+            guard let self = self else { return }
+            self.physicalSigns.toggle()
+            self.obstruction.removeAll()
+            self.rebuildLabMenus()
+            self.logEvent("STREET physical=\(self.physicalSigns)")
+        })
+        for place in fieldPlaces {
+            positions.append(UIAction(title:"Фасад · "+place.title) { [weak self] _ in self?.editFacade(place) })
+        }
+        if !facadePoints.isEmpty {
+            positions.append(UIAction(title:"Показывать точки фасадов",state:showFacades ? .on : .off) { [weak self] _ in
+                guard let self = self else { return }
+                self.showFacades.toggle()
+                self.obstruction.removeAll()
+                self.labChanged("facades=\(self.showFacades)")
+            })
+        }
         labPositionButton.menu = UIMenu(title:"Источник позиции",children:positions)
         var north:[UIAction] = (0...4).map { i in
             UIAction(title:self.labNorthNames[i],attributes:(i == 4 && self.labManualYaw == nil) ? .disabled : [],state:i == self.labNorth ? .on : .off) { [weak self] _ in
@@ -3349,6 +3657,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         labNorthButton.menu = UIMenu(title:"Источник севера",children:north)
     }
     func labChanged(_ reason:String) {
+        endGuide()
         cancelSights()
         logEvent("LAB switch reason=\(reason) position=\(labPositionNames[labPosition]) north=\(labNorthNames[labNorth])")
         rebuildLabMenus();refresh()
@@ -3408,7 +3717,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     // of the chosen north source. Raw GPS is the last accepted time-matched fix.
     func labAnchor(_ camera:SIMD2<Double>) -> (geo:SIMD2<Double>,ar:SIMD2<Double>) {
         if cityActive && city.fixed != 0 {
-            return (fusionRotate(camera-SIMD2<Double>(city.x,city.z),-city.yaw),camera)
+            let pose = cityPose(validARFrame()?.timestamp ?? city.last)
+            return (fusionRotate(camera-pose.1,-pose.0),camera)
         }
         if labPosition == 1,let pair = labLastGPS { return (pair.geo,pair.ar) }
         if labPosition == 2,let manual = labManualPosition { return (fusionGeo(manual.coordinate),manual.ar) }
@@ -3440,14 +3750,152 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             } else { notes.append("GPS: нет замера → Fusion") }
         }
         if cityActive && city.fixed != 0 {
-            yaw = city.yaw
-            offset = SIMD2<Double>(city.x,city.z)
+            (yaw,offset) = cityPose(frame.timestamp)
             notes.append(cityLabel)
         }
         labDisplayYaw = yaw;labDisplayOffset = offset
         labDisplayNote = notes.joined(separator:" · ")
         return (yaw,offset)
     }
+    // Keep the coach separate from positioning. The user can ignore it,
+    // dismiss it, or opt into exactly the same manual sight as the venue menu.
+    private let guide = OrientationGuide(frame: .zero)
+    private let halo = AimHalo(frame: .zero)
+    private var guideClock: Timer?
+    private var guideStart: TimeInterval = 0
+    private var guideReady: TimeInterval?
+    private var guideTarget: Venue?
+
+    private func installGuide() {
+        guide.onDismiss = { [weak self] in self?.endGuide() }
+        guide.onSelect = { [weak self] in self?.acceptGuideTarget() }
+        guide.translatesAutoresizingMaskIntoConstraints = false
+        halo.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(guide)
+        view.addSubview(halo)
+        NSLayoutConstraint.activate([
+            guide.topAnchor.constraint(equalTo: labMapBar.bottomAnchor, constant: 7),
+            guide.leadingAnchor.constraint(equalTo: labMapBar.leadingAnchor),
+            guide.trailingAnchor.constraint(equalTo: labMapBar.trailingAnchor),
+            halo.centerXAnchor.constraint(equalTo: aim.centerXAnchor),
+            halo.centerYAnchor.constraint(equalTo: aim.centerYAnchor),
+            halo.widthAnchor.constraint(equalToConstant: 64),
+            halo.heightAnchor.constraint(equalToConstant: 64)
+        ])
+    }
+
+    private func endGuide() {
+        guideClock?.invalidate()
+        guideClock = nil
+        guideReady = nil
+        guideTarget = nil
+        guide.hide()
+        halo.stop()
+        locator.isHidden = gravityFusionTest && labMapMode.selectedSegmentIndex != 0
+    }
+
+    private func startGuide(afterClouds: Bool = false) {
+        endGuide()
+        guard gravityFusionTest, labMapMode.selectedSegmentIndex == 0 else { return }
+        guideStart = ProcessInfo.processInfo.systemUptime
+        locator.isHidden = true
+        if afterClouds { updateGuide() } else { guide.show(.opening) }
+        guideClock = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] timer in
+            guard let self = self else { timer.invalidate(); return }
+            self.updateGuide()
+        }
+    }
+
+    private func updateGuide() {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard gravityFusionTest, cityActive, selectedVenue == nil, !arInterrupted,
+              labMapMode.selectedSegmentIndex == 0, presentedViewController == nil,
+              now-guideStart < 18 else { endGuide(); return }
+        if location.authorizationStatus == .denied || location.authorizationStatus == .restricted {
+            guide.show(.denied)
+            return
+        }
+        guard let frame = validARFrame(), now-frame.timestamp < 0.5,
+              !stablePaused, gravityPositionReady else {
+            guideTarget = nil
+            if now-guideStart >= 2 {
+                guide.show(gravityFusionSeed == nil || stablePaused ? .tracking : .gps)
+            }
+            return
+        }
+        if guideReady == nil {
+            guideReady = now
+            halo.pulse()
+            // Only offer a separately marked, nearby reference. The centre
+            // of a business on the map is not an entrance.
+            if let f = fix {
+                var best = Double.infinity
+                for venue in venues {
+                    // A marked point is at most 100 m from its catalogue centre.
+                    let centre = CLLocation(latitude: venue.lat, longitude: venue.lon)
+                    guard f.distance(from: centre) <= 220 else { continue }
+                    if let d = guideRange(venue, from: f), d < best {
+                        guideTarget = venue
+                        best = d
+                    }
+                }
+            }
+        }
+        if let venue = guideTarget, let f = fix, guideRange(venue, from: f) != nil {
+            guard now-(guideReady ?? now) < 8 else { endGuide(); return }
+            guide.show(.landmark(venue.title))
+        } else {
+            guideTarget = nil
+            guard now-(guideReady ?? now) < 4 else { endGuide(); return }
+            guide.show(.walk)
+        }
+    }
+
+    private func guideRange(_ venue: Venue, from f: CLLocation) -> Double? {
+        let (target, _, marked) = venue.destination
+        let d = f.distance(from: CLLocation(latitude: target.latitude, longitude: target.longitude))
+        return mapCanSuggestLandmark(marked ? 1 : 0, -f.timestamp.timeIntervalSinceNow,
+                                     f.horizontalAccuracy, d) != 0 ? d : nil
+    }
+
+    private func acceptGuideTarget() {
+        guard let target = guideTarget, let f = fix, let d = guideRange(target, from: f),
+              cityActive, gravityPositionReady, !stablePaused, let frame = validARFrame(),
+              ProcessInfo.processInfo.systemUptime-frame.timestamp < 0.5,
+              venues.contains(where: { $0._id == target._id && $0.destination.2 &&
+                  $0.destination.0.latitude == target.destination.0.latitude &&
+                  $0.destination.0.longitude == target.destination.0.longitude }) else {
+            endGuide()
+            return
+        }
+        cancelSights()
+        venueTriple = false
+        showVenue(target, distance: d, allowTriple: false)
+    }
+
+    private func showVenue(_ v: Venue, distance: Double, allowTriple: Bool) {
+        selectedVenue = v
+        labMapMode.selectedSegmentIndex = 0
+        labMapChanged()
+        refineButton.isHidden = true
+        venueHint.isHidden = false
+        venueActions.isHidden = false
+        venueHint.text = "\(v.title) · ~\(Int(distance)) м · наведите прицел на \(v.destination.1)"
+        venueActions.arrangedSubviews[1].isHidden = venueTriple || !allowTriple
+        halo.pulse()
+    }
+
+    private func showSightConfirmation() {
+        endGuide()
+        guard labMapMode.selectedSegmentIndex == 0 else { return }
+        locator.isHidden = true
+        guide.show(.applied)
+        halo.pulse()
+        guideClock = Timer.scheduledTimer(withTimeInterval: 2, repeats: false) { [weak self] _ in
+            self?.endGuide()
+        }
+    }
+
     private struct Venue: Decodable {
         let _id:String, title:String, lat:Double, lon:Double
         var type:String?
@@ -3492,11 +3940,12 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             DispatchQueue.main.async {
                 guard let self = self,self.fieldGeneration == generation,self.gravityFusionTest else { return }
                 if !valid.isEmpty { self.venues = valid }
-                self.logEvent("LANDMARK catalog=\\(self.venues.count)")
+                self.logEvent("LANDMARK catalog=\(self.venues.count)")
             }
         }.resume()
     }
     private func closeVenue() {
+        halo.stop()
         if editingEntrance {
             labMap.picking = false
             labMap.pickButton.isEnabled = true
@@ -3513,6 +3962,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         rebuildLabMenus()
     }
     @objc private func chooseVenue() {
+        endGuide()
         guard gravityPositionReady,let frame = validARFrame() else { labMessage("Дождитесь определения положения.");return }
         if selectedVenue == nil { cancelSights();venueTriple = false }
         let t = frame.camera.transform.columns.3
@@ -3532,20 +3982,13 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             if $0.0.destination.2 != $1.0.destination.2 { return $0.0.destination.2 }
             return $0.1 < $1.1
         }
-        let title = sights.isEmpty ? "Выберите видимое заведение" : "Ориентир \\(sights.count+1) из 3"
+        let title = sights.isEmpty ? "Выберите видимое заведение" : "Ориентир \(sights.count+1) из 3"
         let menu = UIAlertController(title:title,message:options.isEmpty ? "Нет подходящих заведений в 10–500 м. Используйте углы зданий в меню «Север»." : "Цельтесь в реальный объект. Приблизительная точка может дать ошибку.",preferredStyle:.alert)
         for (v,d) in options.prefix(12) {
-            let label = "\\(v.title) · ~\\(Int(d)) м" + (v.destination.2 ? " · ориентир" : " · примерно")
+            let label = "\(v.title) · ~\(Int(d)) м" + (v.destination.2 ? " · ориентир" : " · примерно")
             menu.addAction(UIAlertAction(title:label,style:.default){ [weak self] _ in
                 guard let self = self else { return }
-                self.selectedVenue = v
-                self.labMapMode.selectedSegmentIndex = 0
-                self.labMapChanged()
-                self.refineButton.isHidden = true
-                self.venueHint.isHidden = false
-                self.venueActions.isHidden = false
-                self.venueHint.text = "\\(v.title) · ~\\(Int(d)) м · наведите прицел на \\(v.destination.1)"
-                self.venueActions.arrangedSubviews[1].isHidden = self.venueTriple || options.count<3
+                self.showVenue(v, distance: d, allowTriple: options.count >= 3)
             })
         }
         if let v = selectedVenue, sights.isEmpty {
@@ -3585,7 +4028,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         let here = fusionRotate(p-transform.1,-transform.0)
         let delta = target-here
         guard fusionLength(delta)>10 else { labMessage("Подойдите к другому ориентиру или отойдите дальше.");return }
-        logEvent("LANDMARK id=\\(v._id) exactTarget=\\(v.destination.2) triple=\\(venueTriple) angle=\\(angle) target=\\(target)")
+        logEvent("LANDMARK id=\(v._id) exactTarget=\(v.destination.2) triple=\(venueTriple) angle=\(angle) target=\(target)")
         if venueTriple {
             if let first = sights.first,fusionLength(p-first.ray.camera)>0.75 {
                 stopVenue();labMessage("Повторите три замера с одного места.");return
@@ -3606,7 +4049,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         labPosition = 2
         labNorth = 4
         labMapReference = nil
-        labChanged("venue id=\\(v._id) correction=\\(correction)")
+        labChanged("venue id=\(v._id) correction=\(correction)")
+        showSightConfirmation()
     }
     private struct Sight {
         let camera: SIMD2<Double>
@@ -3660,7 +4104,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         if ray.triple {
             sights.append((ray,point))
             if sights.count<3 {
-                labMessage("Сохранено \\(sights.count) из 3. Оставаясь на месте, наведитесь на другой ориентир. Точки должны окружать вас. Снова откройте «Север».");return
+                labMessage("Сохранено \(sights.count) из 3. Оставаясь на месте, наведитесь на другой ориентир. Точки должны окружать вас. Снова откройте «Север».");return
             }
             let a = sights[0], b = sights[1]
             sights.removeAll()
@@ -3695,7 +4139,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             self.aimOffset = camera-self.fusionRotate(position,yaw)
             self.labNorth = 4
             self.labMapReference = nil
-            self.labChanged("sight triple=\\(ray.triple) shift=\\(shift) delta=\\(delta)")
+            self.labChanged("sight triple=\(ray.triple) shift=\(shift) delta=\(delta)")
         })
         present(alert,animated:true)
     }
@@ -3738,6 +4182,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         labChanged("aim")
     }
     @objc func labMapChanged() {
+        endGuide()
         let mode = gravityFusionTest ? labMapMode.selectedSegmentIndex : 0
         if mode != 1 && editingEntrance { closeVenue() }
         if mode != 1 && pendingSight != nil { cancelSights();rebuildLabMenus() }
@@ -3828,7 +4273,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             dots.append(.init(point:fusionGeo(manual.coordinate),label:"Моя точка",color:.systemPink,radius:0))
         }
         for place in fieldPlaces {
-            let target = fusionGeo(CLLocationCoordinate2D(latitude:place.lat,longitude:place.lon))
+            let target = fusionGeo(markerPoint(place))
             let title = place._id=="6b2a5fc73a133954defb76e2" ? "КБ" : "Ростикс"
             dots.append(.init(point:target,label:title,color:.systemGreen,radius:0))
             if let node = fieldNodes[place._id] {
@@ -3878,7 +4323,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let projected = scene.projectPoint(node.worldPosition)
             let point = CGPoint(x:CGFloat(projected.x),y:CGFloat(projected.y))
             let visible = !node.isHidden && local.z<0 && projected.z>=0 && projected.z<=1 && scene.bounds.contains(point)
-            let overlays: [UIView?] = [labMap,labMapBar,diagnosticPanel]
+            let overlays: [UIView?] = [labMap,labMapBar,diagnosticPanel,guide]
             let covered = visible && overlays.compactMap { $0 }.contains { overlay in
                 !overlay.isHidden && overlay.alpha > 0 && overlay.bounds.contains(overlay.convert(point,from:scene))
             }
@@ -3889,7 +4334,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let bearing=horizontalBearing(north:Double(-d.z),east:Double(d.x))
             let angle=bearing.flatMap{b in localCameraBearing(frame).map{signedDegrees(b-$0)}}
             let angleText=angle.map{String(format:"%+.0f°",$0)} ?? "—"
-            return String(format:"%@ %.0fм %@ %@",label,Double(hypot(d.x,d.z)),angleText,node.isHidden ? "далеко" : covered ? "под панелью" : visible ? "в кадре" : "вне кадра")
+            return String(format:"%@ %.0fм %@ %@",label,Double(hypot(d.x,d.z)),angleText,node.isHidden ? (simd_length(d)>200 ? "далеко" : "за зданием") : covered ? "под панелью" : visible ? "в кадре" : "вне кадра")
         }.joined(separator:" | ")
     }
     func renderStableFusion(_ frame:ARFrame,camera:SIMD3<Double>) {
@@ -3900,7 +4345,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         SCNTransaction.begin()
         SCNTransaction.disableActions = true
         for place in fieldPlaces {
-            let horizontal = fusionRotate(fusionGeo(CLLocationCoordinate2D(latitude:place.lat,longitude:place.lon)),displayYaw)+displayOffset
+            let marker = markerPoint(place)
+            let horizontal = fusionRotate(fusionGeo(marker),displayYaw)+displayOffset
             let h = Float(max(3.0,min(12.0,place.height ?? 4.5)))-1.5
             if fieldNodes[place._id] == nil {
                 // fieldBases stores the uncompensated, continuous height.
@@ -3914,9 +4360,21 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                 node.simdPosition = SIMD3<Float>(Float(horizontal.x+stableShift.x),base.y+Float(stableShift.y),Float(horizontal.y+stableShift.z))
             }
             let d = hypot(Float(horizontal.x-camera.x),Float(horizontal.y-camera.z))
-            let factor = max(0.8,min(20,d*0.10))/2.4
+            let physical = gravityFusionTest && physicalSigns
+            let factor:Float = physical ? 1 : max(0.8,min(20,d*0.10))/2.4
             node.simdScale = SIMD3<Float>(repeating:factor)
             node.isHidden = d > 200
+            if gravityFusionTest {
+                node.childNode(withName:"stem",recursively:false)?.isHidden = !physical
+                if physical {
+                    if frame.timestamp - (obstruction[place._id]?.time ?? -1) > 0.25 {
+                        let delta = fusionRotate(SIMD2<Double>(camera.x,camera.z)-horizontal,-displayYaw)
+                        let blocked = streetBlocked(marker.latitude,marker.longitude,delta.x,delta.y) != 0
+                        obstruction[place._id] = (frame.timestamp,blocked)
+                    }
+                    node.isHidden = node.isHidden || obstruction[place._id]?.blocked == true
+                }
+            }
         }
         SCNTransaction.commit()
     }
@@ -3968,6 +4426,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             fusionFitYaw(frame)
         } else {
             fusionVotes.removeAll()
+            pivotPause(&launchTurn)
             walkPause(&consensus)
             walkConflict = false
         }
@@ -3976,6 +4435,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         if !fresh {
             fusionOffsetGoal = fusionOffset
             if !walkingTarget { fusionYawGoal = fusionYaw }
+            pivotPause(&launchTurn)
             walkPause(&consensus)
             fusionVotes.removeAll()
         }
@@ -4012,19 +4472,24 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                 fusionOffset += delta*(amount/length)
             }
         }
-        if gravityFusionTest, let latest = fusionPairs.last, latest.time > city.last,
+        if gravityFusionTest, city.fixed == 0, let latest = fusionPairs.last, latest.time > city.last,
            latest.time >= stableMinFixTime {
             let recent = fusionPairs.filter { $0.time >= stableMinFixTime && latest.time-$0.time <= 11 }.map {
                 WalkPoint(t:$0.time,x:$0.geo.x,z:$0.geo.y,ax:$0.ar.x,az:$0.ar.y,accuracy:$0.accuracy,lag:$0.poseLag)
             }
             let turning = gravityYawGPSLocked && abs(gravityAngle(fusionYawGoal-fusionYaw)) > .pi/180
             let blocked: Int32 = walkConflict || turning ? 1 : 0
-            let confirmed: Int32 = gravityYawGPSLocked ? 1 : 0
-            let seed = city.fixed != 0 && !gravityYawGPSLocked ? city.yaw : fusionYaw
+            let previous = (fusionYaw,fusionOffset)
             let changed = recent.withUnsafeBufferPointer { buf in
-                cityObserve(&city,buf.baseAddress,Int32(buf.count),frame.timestamp,seed,confirmed,blocked)
+                cityObserve(&city,buf.baseAddress,Int32(buf.count),frame.timestamp,fusionYaw,0,blocked)
             }
             city.last = latest.time
+            if changed != 0 {
+                let turn = abs(gravityAngle(previous.0-city.yaw))
+                let shift = fusionLength(previous.1-SIMD2<Double>(city.x,city.z))
+                cityTransition = (frame.timestamp,min(8,max(1.5,max(shift/2,turn*25))),previous.0,previous.1)
+                obstruction.removeAll()
+            }
             logEvent("CITY fixed=\(city.fixed) pending=\(city.pending) changed=\(changed) updates=\(city.updates) yaw=\(city.yaw) x=\(city.x) z=\(city.z) acc=\(city.quality) live=\(fusionOffset)")
         }
         renderStableFusion(frame,camera:continuous)
@@ -4286,7 +4751,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let shown = gravityFusionTest ? (labDisplayYaw ?? fusionYaw) : fusionYaw
             let yaw = String(format:"%+.1f°",shown*180/Double.pi)
             let scale = fusionScaleDiagnostic.map{String(format:"%.2f",$0)} ?? "—"
-            let name = gravityFusionTest ? "GRAVITY FUSION v9.3 · LANDMARK" : stableTest ? "FUSION STABLE" : "GEO FUSION"
+            let name = gravityFusionTest ? "GRAVITY FUSION v9.9 · PIVOT" : stableTest ? "FUSION STABLE" : "GEO FUSION"
             let remaining = abs(gravityAngle(fusionYawGoal-fusionYaw))*180/Double.pi
             let walkState = remaining > 0.5 ? String(format:"поворот ещё %.1f°",remaining) : (walkSource == 2 ? "Course + AR" : "по пути GPS")
             let source = walkConflict ? "расхождение" : gravityYawGPSLocked ? walkState : (gravityHeadingGoal != nil ? "уточнение" : "компас")
@@ -4698,4 +5163,74 @@ final class SurveyController: UIViewController, MKMapViewDelegate {
         dismiss(animated:true) { self.onDone?(a,b,r,self.useOrigin.isOn) }
     }
     @objc func cancel() { dismiss(animated:true) }
+}
+
+private final class FacadePicker: UIViewController {
+    var original = CLLocationCoordinate2D()
+    var saved: CLLocationCoordinate2D?
+    var onSave: ((CLLocationCoordinate2D?) -> Void)?
+    private let map = MKMapView()
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        navigationItem.leftBarButtonItem = UIBarButtonItem(barButtonSystemItem:.cancel,target:self,action:#selector(cancel))
+        navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem:.save,target:self,action:#selector(save))
+        let help = UILabel()
+        help.numberOfLines = 0
+        help.font = .preferredFont(forTextStyle:.subheadline)
+        help.text = "Совместите крест с местом под центром вывески у стены. Исходная точка отмечена булавкой. Изменится только AR на этом телефоне."
+        let reset = UIButton(type:.system)
+        reset.setTitle("Удалить точку AR и вернуть исходную",for:.normal)
+        reset.addTarget(self,action:#selector(clearPoint),for:.touchUpInside)
+        reset.isHidden = saved == nil
+        let mode = UISegmentedControl(items:["Карта","Спутник"])
+        mode.selectedSegmentIndex = 0
+        mode.addTarget(self,action:#selector(switchMap(_:)),for:.valueChanged)
+        let stack = UIStackView(arrangedSubviews:[help,mode,map,reset])
+        stack.axis = .vertical
+        stack.spacing = 10
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(stack)
+        let guide = view.safeAreaLayoutGuide
+        let cross = UIImageView(image:UIImage(systemName:"plus.circle.fill"))
+        cross.tintColor = .systemBlue
+        cross.backgroundColor = .white
+        cross.layer.cornerRadius = 14
+        cross.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(cross)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo:guide.topAnchor,constant:8),
+            stack.bottomAnchor.constraint(equalTo:guide.bottomAnchor,constant:-8),
+            stack.leadingAnchor.constraint(equalTo:guide.leadingAnchor,constant:12),
+            stack.trailingAnchor.constraint(equalTo:guide.trailingAnchor,constant:-12),
+            cross.centerXAnchor.constraint(equalTo:map.centerXAnchor),
+            cross.centerYAnchor.constraint(equalTo:map.centerYAnchor),
+            cross.widthAnchor.constraint(equalToConstant:28),cross.heightAnchor.constraint(equalToConstant:28)
+        ])
+        map.isPitchEnabled = false
+        map.isRotateEnabled = false
+        let pin = MKPointAnnotation()
+        pin.coordinate = original
+        pin.title = "На карте"
+        map.addAnnotation(pin)
+        map.setRegion(MKCoordinateRegion(center:saved ?? original,latitudinalMeters:85,longitudinalMeters:85),animated:false)
+    }
+    @objc private func switchMap(_ sender:UISegmentedControl) {
+        map.mapType = sender.selectedSegmentIndex == 0 ? .standard : .satellite
+    }
+    @objc private func cancel() { dismiss(animated:true) }
+    @objc private func clearPoint() { onSave?(nil);cancel() }
+    @objc private func save() {
+        let point = map.convert(CGPoint(x:map.bounds.midX,y:map.bounds.midY),toCoordinateFrom:map)
+        let base = CLLocation(latitude:original.latitude,longitude:original.longitude)
+        guard CLLocationCoordinate2DIsValid(point),
+              base.distance(from:CLLocation(latitude:point.latitude,longitude:point.longitude))<=100 else {
+            let alert = UIAlertController(title:"Проверьте точку",message:"Выберите фасад в пределах 100 м от заведения.",preferredStyle:.alert)
+            alert.addAction(UIAlertAction(title:"OK",style:.default))
+            present(alert,animated:true)
+            return
+        }
+        onSave?(point)
+        cancel()
+    }
 }

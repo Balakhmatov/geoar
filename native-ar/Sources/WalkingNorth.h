@@ -1,4 +1,5 @@
 #pragma once
+#include "MapStart.h"
 #include <math.h>
 
 // Matched horizontal GPS and continuous AR positions in metres, east/south axes.
@@ -251,3 +252,5 @@ static inline SightPose sightPose(double x,double z,double a,
     double yaw=atan2(v,u);
     return (SightPose){x-r*sin(a-yaw),z+r*cos(a-yaw),yaw,1};
 }
+#include "StreetFit.h"
+#include "StartPivot.h"

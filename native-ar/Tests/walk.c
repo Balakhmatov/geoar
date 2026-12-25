@@ -82,7 +82,148 @@ static void testCity(void) {
     puts("City lock: provisional, transient rejection, sustained recovery OK");
 }
 
+static void testStreets(void) {
+    double lat=58.5264578,lon=31.2313938;
+    WalkPoint p[46];
+    double yaw=-2.6;
+    for(int i=0;i<46;i++){
+        double x=-.136*i,z=.99*i;
+        p[i]=(WalkPoint){i,x,z,x*cos(yaw)-z*sin(yaw),x*sin(yaw)+z*cos(yaw),6,.05};
+    }
+    StreetFit f=streetFit(p,46,lat,lon);
+    assert(f.valid && fabs(walkWrap(f.yaw-yaw))<.01);
+    assert(!streetFit(p,15,lat,lon).valid);
+    assert(!streetFit(p,46,0,0).valid);
+    p[23].ax+=10;
+    assert(!streetFit(p,46,lat,lon).valid);
+    StreetState s={0};CityLock lock={.fixed=1,.yaw=-2.4};
+    for(int i=1;i<=5;i++)assert(!streetVote(&s,&lock,f,i));
+    assert(streetVote(&s,&lock,f,6));
+    assert(!streetVote(&s,&lock,f,7));
+    assert(streetBlocked(58.52656,31.231618,0,110));
+    assert(!streetBlocked(58.52656,31.231618,-40,110));
+    assert(!streetBlocked(58.52656,31.231618,-12,0));
+    puts("Street alignment, short path, missing map, bend, voting and walls OK");
+}
+
+static void testEarlyStreet(void) {
+    const double lat=58.5264578,lon=31.2313938,deg=M_PI/180;
+    WalkPoint p[40];
+    for(int i=0;i<40;i++){
+        double x=-.136*1.1*i,z=.99*1.1*i;
+        p[i]=(WalkPoint){i,x,z,x,z,6,.05};
+    }
+    assert(!streetFitMinimum(p,22,lat,lon,24).valid);
+    assert(streetFitMinimum(p,25,lat,lon,24).valid);
+    assert(!streetFit(p,25,lat,lon).valid);
+    CityLock base={.fixed=1,.yaw=-13*deg};
+    for(int test=0;test<3;test++){
+        StartPivot s={0};
+        WalkDecision d={.earlyOK=1,.earlyYaw=test==1 ? 3*deg : 0};
+        double origin=test==2 ? NAN : lat;
+        for(int t=18;t<=21;t+=3)
+            assert(!pivotVote(&s,base,p,t+1,t,d,origin,lon));
+        int early=pivotVote(&s,base,p,25,24,d,origin,lon);
+        assert(early==(test==0));
+        if(early)assert(s.support==2);
+        if(test==1){
+            for(int t=27;t<=30;t+=3)
+                assert(!pivotVote(&s,base,p,t+1,t,d,lat,lon));
+            assert(pivotVote(&s,base,p,34,33,d,lat,lon));
+        }
+    }
+    puts("Early street: close match, missing map and fallback to long baseline OK");
+}
+
+static void testPivot(void) {
+    double deg=M_PI/180;
+    CityLock base={.fixed=1,.yaw=170*deg,.x=8,.z=-5};
+    // At every interpolation step, preserve the geographic point at AR zero
+    // and all radii, even across the +/-180 degree seam.
+    StartPivot s={.applied=1,.appliedAt=10,.duration=4,.delta=20*deg};
+    double x=-cos(base.yaw)*base.x-sin(base.yaw)*base.z;
+    double z=sin(base.yaw)*base.x-cos(base.yaw)*base.z;
+    for(int i=0;i<=60;i++){
+        PivotPose p=pivotPose(base,s,9+.1*i);
+        assert(fabs(p.x+x*cos(p.yaw)-z*sin(p.yaw))<1e-10);
+        assert(fabs(p.z+x*sin(p.yaw)+z*cos(p.yaw))<1e-10);
+        assert(fabs(hypot(p.x,p.z)-hypot(base.x,base.z))<1e-10);
+    }
+    assert(fabs(pivotPose(base,s,15).yaw+170*deg)<1e-10);
+    WalkPoint p[60];
+    base=(CityLock){.fixed=1,.yaw=150*deg};
+    for(int i=0;i<60;i++)p[i]=(WalkPoint){i,i,0,-i,0,6,.1};
+    s=(StartPivot){0};
+    WalkDecision d={.earlyOK=1,.earlyYaw=179*deg};
+    assert(!pivotVote(&s,base,p,31,30,d,NAN,NAN));
+    assert(!pivotVote(&s,base,p,31,30,d,NAN,NAN) && s.count==1);
+    pivotPause(&s);
+    assert(!s.count);
+    d.conflict=1;
+    assert(!pivotVote(&s,base,p,34,33,d,NAN,NAN) && !s.count);
+    d.conflict=0;
+    assert(!pivotVote(&s,base,p,34,37,d,NAN,NAN) && !s.count);
+    assert(!pivotVote(&s,base,p,37,36,d,NAN,NAN));
+    d.earlyYaw=-179*deg;
+    assert(!pivotVote(&s,base,p,40,39,d,NAN,NAN));
+    d.earlyYaw=M_PI;
+    assert(pivotVote(&s,base,p,43,42,d,NAN,NAN));
+    assert(fabs(s.delta-30*deg)<1e-8);
+    assert(!pivotVote(&s,base,p,46,45,d,NAN,NAN));
+    puts("Launch pivot, wrap, pause, duplicate, stale, conflict and single application OK");
+}
+
+static void testLandmarkSuggestion(void) {
+    assert(mapCanSuggestLandmark(1,1,7,60));
+    assert(mapCanSuggestLandmark(1,3,15,120));
+    assert(mapCanSuggestLandmark(1,0,5,20));
+    assert(!mapCanSuggestLandmark(0,1,7,60)); // centre only
+    assert(!mapCanSuggestLandmark(1,3.01,7,60));
+    assert(!mapCanSuggestLandmark(1,-1,7,60));
+    assert(!mapCanSuggestLandmark(1,1,0,60));
+    assert(!mapCanSuggestLandmark(1,1,16,60));
+    assert(!mapCanSuggestLandmark(1,1,5,19));
+    assert(!mapCanSuggestLandmark(1,1,10,29));
+    assert(!mapCanSuggestLandmark(1,1,10,121));
+    assert(!mapCanSuggestLandmark(1,1,NAN,60));
+    assert(!mapCanSuggestLandmark(1,1,7,NAN));
+    puts("Landmark suggestion: marked target, freshness, accuracy and range OK");
+}
+
+static void testMapStart(void) {
+    assert(mapSensorsReady(1.5,4,.5,.1));
+    assert(!mapSensorsReady(.8,5,.5,.1));
+    assert(!mapSensorsReady(1.5,2,.5,.1));
+    assert(!mapSensorsReady(1.5,4,1,.1));
+    assert(!mapSensorsReady(1.5,4,.5,.5));
+    assert(!mapSensorsReady(1.5,4,-.1,.1));
+    MapStartFix p[6];
+    for(int i=0;i<6;i++)p[i]=(MapStartFix){5-i,.5,6,.1};
+    assert(mapStartReady(p,6));
+    assert(!mapStartReady(p+2,4)); // too short
+    assert(!mapStartReady(p,3));
+    assert(!mapStartReady(NULL,6));
+    for(int i=0;i<6;i++){
+        MapStartFix original=p[i];
+        p[i].distance=3;assert(!mapStartReady(p,6));p[i]=original;
+        p[i].speed=.4;assert(!mapStartReady(p,6));p[i]=original;
+        p[i].speed=-1;assert(!mapStartReady(p,6));p[i]=original;
+        p[i].accuracy=11;assert(!mapStartReady(p,6));p[i]=original;
+        p[i].age=NAN;assert(!mapStartReady(p,6));p[i]=original;
+    }
+    p[0].age=9;assert(!mapStartReady(p,6)); // gap
+    p[0].age=4;assert(!mapStartReady(p,6)); // duplicate
+    for(int i=0;i<6;i++)p[i].age=8-i;
+    assert(!mapStartReady(p,6)); // stale
+    puts("Map start: stable, short, drift, movement, accuracy, gaps and stale fixes OK");
+}
+
 int main(int argc, char **argv) {
+    testLandmarkSuggestion();
+    testMapStart();
+    testEarlyStreet();
+    testPivot();
+    testStreets();
     for(int i=-180;i<180;i++){
         double y=i*M_PI/180;
         SightPose q=sightPose(10,-20,y,50,60,y+3*M_PI/4,-30,60,y-3*M_PI/4);
