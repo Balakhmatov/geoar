@@ -109,6 +109,11 @@ final class ARCloudTransition: NSObject, WKNavigationDelegate {
             guard let self = self, self.active else { return }
             self.dismissButton.isHidden = false
         }
+        // Independent of camera callbacks, including a stalled AR session.
+        DispatchQueue.main.asyncAfter(deadline: .now()+12) { [weak self] in
+            guard let self = self, self.active else { return }
+            self.onFinish?(false)
+        }
         send()
     }
 

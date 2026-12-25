@@ -3,9 +3,11 @@ import UIKit
 /// Temporary coach above the camera. It never schedules or gates an AR update.
 final class OrientationGuide: UIView {
     enum Step: Equatable {
-        case opening, tracking, gps, denied, walk, landmark(String), applied
+        case lift(String), waiting(String), opening, tracking, gps, denied, walk, landmark(String), applied
         var copy: (String, String, String) {
             switch self {
+            case .lift(let nearby): return ("Поднимите телефон", nearby, "iphone")
+            case .waiting(let nearby): return ("Наведите камеру на улицу", nearby, "viewfinder")
             case .opening: return ("Открываем AR", "Держите телефон ровно", "location.north.fill")
             case .tracking: return ("Ловим направление", "Держите телефон спокойно", "scope")
             case .gps: return ("Уточняем позицию", "Ждём свежий сигнал GPS", "mappin")

@@ -412,7 +412,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build gravity-fusion-v10.0-city-north")
+        logEvent("build gravity-fusion-v10.1-city-north")
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
         logEvent("North audit self-test passed=\(auditHealthy)")
@@ -598,7 +598,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         labMapBar.layoutMargins = UIEdgeInsets(top:4,left:5,bottom:4,right:5)
         labMapBar.translatesAutoresizingMaskIntoConstraints = false
         let mapVersion = UILabel()
-        mapVersion.text = "v10.0 · © OpenStreetMap\ncontributors · ODbL"
+        mapVersion.text = "v10.1 · © OpenStreetMap\ncontributors · ODbL"
         mapVersion.numberOfLines = 2
         mapVersion.textColor = .white
         mapVersion.textAlignment = .center
@@ -781,6 +781,12 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
            location.authorizationStatus != .denied, location.authorizationStatus != .restricted,
            gravityOrientationHealthy, gravityFusionTest {
             overlay.begin(above: scene)
+            DispatchQueue.main.asyncAfter(deadline: .now()+2) { [weak self, weak overlay] in
+                guard let self = self, let overlay = overlay, overlay.active,
+                      self.cloudTransition === overlay, self.faceUp else { return }
+                self.logEvent("START face-up preview")
+                overlay.onFinish?(false)
+            }
         } else {
             removeCloudTransition()
             startGuide()
@@ -2420,7 +2426,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v10.0-city-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v10.1-city-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -3832,6 +3838,32 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     private let guide = OrientationGuide(frame: .zero)
     private let halo = AimHalo(frame: .zero)
     private var guideClock: Timer?
+    // Gravity is available even when the camera sees only a tabletop.
+    private var faceUp: Bool {
+        guard let sample = motion.deviceMotion,
+              abs(ProcessInfo.processInfo.systemUptime-sample.timestamp) < 0.5 else { return false }
+        return sample.gravity.z < -0.90
+    }
+
+    // Geographic preview only. Never manufacture an AR pose for a GPS fix.
+    private var nearbyPreview: String {
+        guard let f = fix, (-0.5...12).contains(-f.timestamp.timeIntervalSinceNow),
+              f.horizontalAccuracy > 0, f.horizontalAccuracy <= 35 else {
+            return "Ждём свежие координаты GPS"
+        }
+        var nearby: [(Double, String)] = []
+        for place in fieldPlaces {
+            let c = markerPoint(place)
+            let d = f.distance(from: CLLocation(latitude: c.latitude, longitude: c.longitude))
+            if d <= 200 {
+                let name = place._id == "6b2a5fc73a133954defb76e2" ? "КБ" : place.title
+                nearby.append((d, "\(name) ≈ \(Int(d.rounded())) м"))
+            }
+        }
+        if nearby.isEmpty { return "В радиусе 200 м пока нет мест" }
+        return nearby.sorted { $0.0 < $1.0 }.prefix(2).map { $0.1 }.joined(separator: " · ")
+    }
+
     private var guideStart: TimeInterval = 0
     private var guideReady: TimeInterval?
     private var guideTarget: Venue?
@@ -3869,7 +3901,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         guard gravityFusionTest, labMapMode.selectedSegmentIndex == 0 else { return }
         guideStart = ProcessInfo.processInfo.systemUptime
         locator.isHidden = true
-        if afterClouds { updateGuide() } else { guide.show(.opening) }
+        if afterClouds || faceUp { updateGuide() } else { guide.show(.opening) }
         guideClock = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] timer in
             guard let self = self else { timer.invalidate(); return }
             self.updateGuide()
@@ -3879,17 +3911,22 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     private func updateGuide() {
         let now = ProcessInfo.processInfo.systemUptime
         guard gravityFusionTest, cityActive, selectedVenue == nil, !arInterrupted,
-              labMapMode.selectedSegmentIndex == 0, presentedViewController == nil,
-              now-guideStart < 18 else { endGuide(); return }
+              labMapMode.selectedSegmentIndex == 0, presentedViewController == nil else { endGuide(); return }
         if location.authorizationStatus == .denied || location.authorizationStatus == .restricted {
             guide.show(.denied)
+            return
+        }
+        if faceUp {
+            guideTarget = nil
+            guideReady = nil
+            guide.show(.lift(nearbyPreview))
             return
         }
         guard let frame = validARFrame(), now-frame.timestamp < 0.5,
               !stablePaused, gravityPositionReady else {
             guideTarget = nil
             if now-guideStart >= 2 {
-                guide.show(gravityFusionSeed == nil || stablePaused ? .tracking : .gps)
+                guide.show(.waiting(nearbyPreview))
             }
             return
         }
@@ -4480,6 +4517,12 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         if gravityFusionTest {
             // Collect location while the heading window settles: no serial
             // waiting for two independent sensors.
+            if faceUp && !gravityPositionReady {
+                stableMinFixTime = frame.timestamp
+                gravityFusionSamples.removeAll()
+                fusionState = "Поднимите телефон"
+                return
+            }
             fusionAcceptFix(frame)
             if !seedGravityFusion(frame) {
                 fusionState = "Начальный север · держите телефон спокойно"
@@ -4822,7 +4865,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let shown = gravityFusionTest ? (labDisplayYaw ?? fusionYaw) : fusionYaw
             let yaw = String(format:"%+.1f°",shown*180/Double.pi)
             let scale = fusionScaleDiagnostic.map{String(format:"%.2f",$0)} ?? "—"
-            let name = gravityFusionTest ? "GRAVITY FUSION v10.0 · PIVOT" : stableTest ? "FUSION STABLE" : "GEO FUSION"
+            let name = gravityFusionTest ? "GRAVITY FUSION v10.1 · PIVOT" : stableTest ? "FUSION STABLE" : "GEO FUSION"
             let remaining = abs(gravityAngle(fusionYawGoal-fusionYaw))*180/Double.pi
             let walkState = remaining > 0.5 ? String(format:"поворот ещё %.1f°",remaining) : (walkSource == 2 ? "Course + AR" : "по пути GPS")
             let source = walkConflict ? "расхождение" : gravityYawGPSLocked ? walkState : (gravityHeadingGoal != nil ? "уточнение" : "компас")
