@@ -65,6 +65,8 @@ final class Novgorod {
     }
     func match(_ pts:[HousePoint],_ lat:Double,_ lon:Double,_ yaw:Double)->HouseResult {
         var walls=[HouseEdge]()
+        // v10.10: 100 m observed points + 50 m translation search + 10 m margin.
+        // The map extent must cover the entire HouseFit search, not just GPS radius.
         for b in nearby(lat,lon,radius:160,labels:false) {
             let e=b.edges
             for j in stride(from:0,to:e.count,by:4) {
