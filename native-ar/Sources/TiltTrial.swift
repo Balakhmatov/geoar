@@ -123,3 +123,18 @@ struct TiltTrial {
         return true
     }
 }
+
+/// Only measures camera coverage. Does not gate GPS, matching or AR entry.
+struct FacadeSweep {
+    private var last:Double?
+    private var angle=0.0,low=0.0,high=0.0
+    var degrees:Double { min(360,high-low) }
+    var progress:Double {min(1,degrees/60)}
+    mutating func record(_ yaw:Double?) {
+        guard let value=yaw,value.isFinite else {last=nil;return}
+        defer {last=value}
+        guard let previous=last else {return}
+        angle += TiltPose.wrap(value-previous)
+        low=min(low,angle);high=max(high,angle)
+    }
+}

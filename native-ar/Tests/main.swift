@@ -108,3 +108,13 @@ do {
     precondition(db.nearby(60,30,radius:180,labels:true).isEmpty)
     print("Novgorod offline, west courtyard, pilot and degenerate points OK")
 }
+
+do {
+    var sweep=FacadeSweep()
+    for y in [350.0,5,350,5] {sweep.record(y)}
+    precondition(sweep.degrees==15)
+    sweep.record(nil);sweep.record(200)
+    precondition(sweep.degrees==15)
+    sweep.record(250)
+    precondition(sweep.progress==1)
+}

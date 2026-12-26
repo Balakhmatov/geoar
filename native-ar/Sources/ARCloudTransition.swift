@@ -75,6 +75,55 @@ final class ARCloudTransition: NSObject, WKNavigationDelegate {
         web.loadFileURL(file, allowingReadAccessTo: file)
     }
 
+    private let sweepPanel=UIStackView()
+    private let sweepTitle=UILabel()
+    private let sweepBar=UIProgressView(progressViewStyle:.default)
+    private let sweepArrow=UIImageView(image:UIImage(systemName:"arrow.right"))
+    private func installSweep(in parent:UIView) {
+        sweepPanel.axis = .vertical
+        sweepPanel.spacing=7
+        sweepPanel.isLayoutMarginsRelativeArrangement=true
+        sweepPanel.directionalLayoutMargins=NSDirectionalEdgeInsets(top:10,leading:16,bottom:13,trailing:16)
+        sweepPanel.backgroundColor=UIColor(red:0.03,green:0.10,blue:0.15,alpha:0.87)
+        sweepPanel.layer.cornerRadius=18
+        sweepPanel.translatesAutoresizingMaskIntoConstraints=false
+        sweepPanel.isUserInteractionEnabled=false
+        sweepTitle.textColor = .white
+        sweepTitle.textAlignment = .center
+        sweepTitle.numberOfLines=2
+        sweepTitle.font = .systemFont(ofSize:16,weight:.semibold)
+        sweepTitle.text="Поднимите камеру к домам"
+        sweepArrow.contentMode = .center
+        sweepArrow.tintColor = .systemMint
+        sweepArrow.isHidden=true
+        sweepBar.progressTintColor = .systemMint
+        sweepBar.trackTintColor = UIColor.white.withAlphaComponent(0.25)
+        sweepBar.accessibilityLabel="Обзор фасадов"
+        for item in [sweepTitle,sweepArrow,sweepBar] as [UIView] {sweepPanel.addArrangedSubview(item)}
+        parent.addSubview(sweepPanel)
+        NSLayoutConstraint.activate([
+            sweepPanel.centerXAnchor.constraint(equalTo:parent.centerXAnchor),
+            sweepPanel.widthAnchor.constraint(equalTo:parent.safeAreaLayoutGuide.widthAnchor,multiplier:0.90),
+            sweepPanel.topAnchor.constraint(equalTo:parent.safeAreaLayoutGuide.topAnchor,constant:12)
+        ])
+    }
+    func sweep(_ state:FacadeSweep,level:Bool,tracking:Bool) {
+        guard active else {return}
+        let moving=level && tracking && state.progress<1
+        sweepTitle.text = !level ? "Поднимите камеру к домам" : !tracking ? "Держите камеру спокойно" : moving ? "Медленно проведите камерой слева направо" : "Обзор выполнен · держите дома в кадре"
+        sweepBar.setProgress(Float(state.progress),animated:!UIAccessibility.isReduceMotionEnabled)
+        sweepArrow.isHidden = !moving
+        if moving && !UIAccessibility.isReduceMotionEnabled {
+            if sweepArrow.layer.animation(forKey:"sweep")==nil {
+                let animation=CABasicAnimation(keyPath:"transform.translation.x")
+                animation.fromValue = -60
+                animation.toValue = 60
+                animation.duration=2.2
+                animation.repeatCount = .infinity
+                sweepArrow.layer.add(animation,forKey:"sweep")
+            }
+        } else {sweepArrow.layer.removeAnimation(forKey:"sweep")}
+    }
     func begin(above camera: UIView) {
         guard let parent = web.superview else { onFinish?(false); return }
         active = true
@@ -87,6 +136,7 @@ final class ARCloudTransition: NSObject, WKNavigationDelegate {
         }
         // Poor indoor GPS can leave the overlay waiting indefinitely. The
         // user can dismiss it without changing the session or its readiness.
+        installSweep(in:parent)
         var config = UIButton.Configuration.tinted()
         config.title = "Скрыть заставку"
         config.baseForegroundColor = .white
@@ -102,7 +152,7 @@ final class ARCloudTransition: NSObject, WKNavigationDelegate {
         parent.addSubview(dismissButton)
         NSLayoutConstraint.activate([
             dismissButton.centerXAnchor.constraint(equalTo: parent.centerXAnchor),
-            dismissButton.topAnchor.constraint(equalTo: parent.safeAreaLayoutGuide.topAnchor, constant: 48),
+            dismissButton.topAnchor.constraint(equalTo: sweepPanel.bottomAnchor, constant: 8),
             dismissButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
         ])
         DispatchQueue.main.asyncAfter(deadline: .now()+10) { [weak self] in
@@ -143,6 +193,8 @@ final class ARCloudTransition: NSObject, WKNavigationDelegate {
         web.navigationDelegate = nil
         web.configuration.userContentController.removeScriptMessageHandler(forName: "pullupTransition")
         web.stopLoading()
+        sweepArrow.layer.removeAllAnimations()
+        sweepPanel.removeFromSuperview()
         dismissButton.removeFromSuperview()
         web.removeFromSuperview()
         for (view, alpha) in hud { view.alpha = alpha }
