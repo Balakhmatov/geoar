@@ -11,8 +11,10 @@ typedef struct { unsigned char weight; int wall; } HouseCell;
 static inline HouseResult houseSearch(const HousePoint *p,int n,double lat,double lon,double north,
                                       const HouseEdge *edges,int m){
     HouseResult best={0};
-    if(!p||n<32||n>320||!isfinite(lat+lon+north)||!m)return best;
-    enum { W=221, R=50, D=101 };
+    if(!p||!edges||n<32||n>320||!isfinite(lat+lon+north)||m<=0)return best;
+    // 100 m observation radius + 50 m translation search + rounding margin.
+    // Keep every rotated point and candidate inside the allocated grid.
+    enum { POINT_RANGE=100, R=50, H=POINT_RANGE+R+2, W=2*H+1, D=2*R+1 };
     HouseCell *grid=calloc(W*W,sizeof(*grid));
     int *scores=calloc(D*D,sizeof(int));
     if(!grid||!scores){free(grid);free(scores);return best;}
@@ -22,12 +24,12 @@ static inline HouseResult houseSearch(const HousePoint *p,int n,double lat,doubl
         double x=(e.b-lon)*k,z=(lat-e.a)*111132,u=(e.d-e.b)*k,v=(e.a-e.c)*111132;
         double l=u*u+v*v;
         if(l<.25)continue;
-        int x0=fmax(-110,floor(x+fmin(0,u)-2)),x1=fmin(110,ceil(x+fmax(0,u)+2));
-        int z0=fmax(-110,floor(z+fmin(0,v)-2)),z1=fmin(110,ceil(z+fmax(0,v)+2));
+        int x0=fmax(-H,floor(x+fmin(0,u)-2)),x1=fmin(H,ceil(x+fmax(0,u)+2));
+        int z0=fmax(-H,floor(z+fmin(0,v)-2)),z1=fmin(H,ceil(z+fmax(0,v)+2));
         for(int a=x0;a<=x1;a++)for(int b=z0;b<=z1;b++){
             double t=fmin(1,fmax(0,((a-x)*u+(b-z)*v)/l));
             double r=hypot(a-x-t*u,b-z-t*v);
-            HouseCell *cell=&grid[(b+110)*W+a+110];
+            HouseCell *cell=&grid[(b+H)*W+a+H];
             int weight=r<.65?4:r<1.25?3:r<2?1:0;
             if(weight>cell->weight)*cell=(HouseCell){weight,i};
         }
@@ -36,8 +38,8 @@ static inline HouseResult houseSearch(const HousePoint *p,int n,double lat,doubl
     for(int turn=-10;turn<=10;turn+=2){
         double y=north+turn*M_PI/180,c=cos(y),s=sin(y);
         for(int j=0;j<n;j++){
-            if(!isfinite(p[j].h)||!(hypot(p[j].x,p[j].z)<=59))goto release;
-            index[j]=(110+(int)round(c*p[j].z-s*p[j].x))*W+110+(int)round(c*p[j].x+s*p[j].z);
+            if(!isfinite(p[j].h)||!(hypot(p[j].x,p[j].z)<=POINT_RANGE))goto release;
+            index[j]=(H+(int)round(c*p[j].z-s*p[j].x))*W+H+(int)round(c*p[j].x+s*p[j].z);
         }
         for(int b=-R;b<=R;b++)for(int a=-R;a<=R;a++){
             if(a*a+b*b>R*R)continue;
@@ -58,8 +60,8 @@ static inline HouseResult houseSearch(const HousePoint *p,int n,double lat,doubl
     double dirs[320],span[320],c=cos(best.yaw),s=sin(best.yaw);
     long long ids[320];
     for(int j=0;j<n;j++){
-        int a=110+(int)best.dx+(int)round(c*p[j].x+s*p[j].z);
-        int b=110+(int)best.dz+(int)round(c*p[j].z-s*p[j].x);
+        int a=H+(int)best.dx+(int)round(c*p[j].x+s*p[j].z);
+        int b=H+(int)best.dz+(int)round(c*p[j].z-s*p[j].x);
         HouseCell cell=grid[b*W+a];
         HouseEdge e=edges[cell.wall];
         ids[j]=cell.weight>=3?e.id:0;
