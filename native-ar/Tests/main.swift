@@ -78,6 +78,14 @@ func testTiltTrial() {
     let camera=GravityOrientationMath.deviceToCamera.transpose
     let level=TiltPose(camera)
     precondition(abs(level.pitch)+abs(level.roll)+abs(level.yaw)<0.001)
+    for degrees in [-170,-90,-20,20,90,170] {
+        let r=GravityOrientationMath.yawMatrix(Double(degrees)*Double.pi/180)
+        let rotated=TiltPose(r*camera)
+        precondition(abs(rotated.yaw-Double(degrees))<0.001)
+        let pitch=simd_double3x3(simd_quatd(angle:0.3,axis:SIMD3<Double>(1,0,0)))
+        let inclined=TiltPose(r*pitch*camera)
+        precondition(abs(inclined.yaw-Double(degrees))<0.001 && abs(inclined.pitch-0.3*180/Double.pi)<0.001)
+    }
     var gyro=TrialGyro()
     gyro.anchor(camera,at:1)
     for n in 1...100 {gyro.ingest(SIMD3<Double>(0,Double.pi/2,0),at:1+Double(n)*0.01)}

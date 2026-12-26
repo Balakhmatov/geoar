@@ -12,7 +12,7 @@ struct TiltPose {
         pitch=atan2(-back.y,horizontal)*deg
         // Portrait screen right = camera Y, screen up = -camera X.
         roll=horizontal>0.1 ? atan2(camera.columns.1.y,-camera.columns.0.y)*deg : .nan
-        yaw=horizontal>0.1 ? atan2(-back.x,-back.z)*deg : .nan
+        yaw=horizontal>0.1 ? atan2(-back.x,back.z)*deg : .nan
     }
     init(yaw:Double,pitch:Double,roll:Double) {
         self.yaw=yaw; self.pitch=pitch; self.roll=roll
