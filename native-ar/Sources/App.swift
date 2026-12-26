@@ -433,7 +433,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build gravity-fusion-v10.11-resume")
+        logEvent("build gravity-fusion-v10.12-shops")
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
         logEvent("North audit self-test passed=\(auditHealthy)")
@@ -619,7 +619,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         labMapBar.layoutMargins = UIEdgeInsets(top:4,left:5,bottom:4,right:5)
         labMapBar.translatesAutoresizingMaskIntoConstraints = false
         let mapVersion = UILabel()
-        mapVersion.text = "v10.11 · © OpenStreetMap\ncontributors · ODbL"
+        mapVersion.text = "v10.12 · © OpenStreetMap\ncontributors · ODbL"
         mapVersion.numberOfLines = 2
         mapVersion.textColor = .white
         mapVersion.textAlignment = .center
@@ -2486,7 +2486,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v10.11-resume-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v10.12-shops-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -3825,6 +3825,12 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             self.clearNumbers()
             self.rebuildLabMenus()
         },at:0)
+        positions.insert(UIAction(title:"Тестовые заведения",state:showShops ? .on : .off) { [weak self] _ in
+            guard let self=self else {return}
+            self.showShops.toggle()
+            self.clearNumbers()
+            self.rebuildLabMenus()
+        },at:0)
         positions.append(UIAction(title:"Задать координаты вручную…"){ [weak self] _ in self?.labEnterPosition() })
         for enabled in [true,false] {
             let title = enabled ? "Город · автофиксация" : "Fusion · живое сравнение"
@@ -5122,7 +5128,10 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         if !labMap.isHidden {
             for pin in housePins.values {
-                dots.append(.init(point:fusionGeo(pin.building.coordinate),label:pin.building.caption,color:.systemTeal,radius:0))
+                let shop=showShops ? pin.building.demoShop : nil
+                let prefix=showNumbers ? pin.building.caption : ""
+                let label=shop.map{(prefix.isEmpty ? "" : prefix+" · ")+$0.name} ?? prefix
+                dots.append(.init(point:fusionGeo(pin.building.coordinate),label:label,color:shop == nil ? .systemTeal : .systemOrange,radius:0))
             }
         }
         for place in fieldPlaces {
@@ -5192,6 +5201,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     private var cityDB:Novgorod?
     private var showNumbers=true
+    private var showShops=true
     private var housePins=[Int64:(building:CityBuilding,node:SCNNode,height:Double)]()
     private var lastPins = -Double.infinity
     private var pinCenter:SIMD2<Double>?
@@ -5225,23 +5235,64 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         material.diffuse.contents=image;material.lightingModel = .constant
         material.isDoubleSided=true
         board.materials=[material]
+        return SCNNode(geometry:board)
+    }
+    private func makeShop(_ shop:DemoShop)->SCNNode {
+        let fmt=UIGraphicsImageRendererFormat()
+        fmt.scale=1
+        let image=UIGraphicsImageRenderer(size:CGSize(width:600,height:240),format:fmt).image { _ in
+            let shape=UIBezierPath(roundedRect:CGRect(x:6,y:6,width:588,height:228),cornerRadius:82)
+            UIColor(red:0.11,green:0.07,blue:0.18,alpha:0.97).setFill()
+            shape.fill()
+            let gold=UIColor(red:1,green:0.79,blue:0.37,alpha:1)
+            gold.setStroke();shape.lineWidth=8;shape.stroke()
+            func line(_ value:String,_ x:CGFloat,_ y:CGFloat,_ width:CGFloat,_ size:CGFloat,_ color:UIColor) {
+                let font=UIFont.boldSystemFont(ofSize:size)
+                let measured=(value as NSString).size(withAttributes:[.font:font]).width
+                let fitted=font.withSize(size*min(1,width/max(1,measured)))
+                (value as NSString).draw(at:CGPoint(x:x,y:y),withAttributes:[.font:fitted,.foregroundColor:color])
+            }
+            line(shop.icon,24,61,125,108,.white)
+            line(shop.name,165,44,397,68,.white)
+            line(shop.kind+" · ДЕМО",165,135,397,41,gold)
+        }
+        let board=SCNPlane(width:5.8,height:2.32)
+        board.firstMaterial?.diffuse.contents=image
+        board.firstMaterial?.lightingModel = .constant
+        board.firstMaterial?.isDoubleSided=true
         let node=SCNNode(geometry:board)
-        let face=SCNBillboardConstraint();face.freeAxes = .Y
-        node.constraints=[face];node.name="house-\(b.id)"
+        node.name="demo-"+shop.name
         return node
     }
+    private func makePin(_ b:CityBuilding)->SCNNode {
+        let root=SCNNode()
+        let face=SCNBillboardConstraint();face.freeAxes = .Y
+        root.constraints=[face];root.name="house-\(b.id)"
+        let shop=showShops ? b.demoShop : nil
+        if let shop=shop {root.addChildNode(makeShop(shop))}
+        if showNumbers {
+            let number=makeNumber(b)
+            if shop != nil {number.position.y=2.12}
+            root.addChildNode(number)
+        }
+        return root
+    }
     private func drawNumbers(_ t:Double,_ camera:SIMD3<Double>,_ yaw:Double,_ offset:SIMD2<Double>) {
-        guard showNumbers,let db=cityDB else {return}
+        guard showNumbers || showShops,let db=cityDB else {return}
         let here=fusionRotate(SIMD2<Double>(camera.x,camera.z)-offset,-yaw)
         if t-lastPins>1 && (pinCenter.map{fusionLength($0-here)>6} ?? true),let coord=labCoordinate(here) {
             lastPins=t;pinCenter=here
-            let list=db.nearby(coord.latitude,coord.longitude,radius:180,labels:true).prefix(24)
+            let nearby=db.nearby(coord.latitude,coord.longitude,radius:180,labels:true)
+            let shops=nearby.filter{showShops && $0.demoShop != nil}
+            let others=nearby.filter{showNumbers && (!showShops || $0.demoShop == nil)}
+            let list=shops+Array(others.prefix(max(0,24-shops.count)))
+            logEvent("DEMO nearby="+shops.map{"\($0.id)=\($0.demoShop?.name ?? "")"}.joined(separator:";"))
             let keep=Set(list.map{$0.id})
             for key in Array(housePins.keys) where !keep.contains(key) {
                 housePins.removeValue(forKey:key)?.node.removeFromParentNode()
             }
             for b in list where housePins[b.id]==nil {
-                let node=makeNumber(b)
+                let node=makePin(b)
                 scene.scene.rootNode.addChildNode(node)
                 housePins[b.id]=(b,node,camera.y+4)
             }
@@ -5688,7 +5739,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let shown = gravityFusionTest ? (labDisplayYaw ?? fusionYaw) : fusionYaw
             let yaw = String(format:"%+.1f°",shown*180/Double.pi)
             let scale = fusionScaleDiagnostic.map{String(format:"%.2f",$0)} ?? "—"
-            let name = gravityFusionTest ? "GRAVITY FUSION v10.11 · A–D" : stableTest ? "FUSION STABLE" : "GEO FUSION"
+            let name = gravityFusionTest ? "GRAVITY FUSION v10.12 · A–D" : stableTest ? "FUSION STABLE" : "GEO FUSION"
             let remaining = abs(gravityAngle(fusionYawGoal-fusionYaw))*180/Double.pi
             let walkState = remaining > 0.5 ? String(format:"поворот ещё %.1f°",remaining) : (walkSource == 2 ? "Course + AR" : "по пути GPS")
             let source = walkConflict ? "расхождение" : gravityYawGPSLocked ? walkState : (gravityHeadingGoal != nil ? "уточнение" : "компас")

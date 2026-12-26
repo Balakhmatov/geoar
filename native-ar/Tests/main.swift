@@ -133,3 +133,11 @@ do {
     w.resume()
     precondition(w.seconds(231)==0 && HouseWindow(231).seconds(231)==30)
 }
+
+do {
+    let db=Novgorod(resource:URL(fileURLWithPath:"native-ar/Resources/Novgorod.json"))
+    let shops=db.nearby(58.528,31.232,radius:300,labels:true).filter{$0.demoShop != nil}
+    precondition(shops.count==8 && shops.allSatisfy{$0.street=="проспект Мира"})
+    precondition(Set(shops.map{$0.number})==Set(["23/9","23 к1","23 к2","25 к1","25 к2","27","29","40"]))
+    precondition(Set(shops.compactMap{$0.demoShop?.name}).count==8)
+}

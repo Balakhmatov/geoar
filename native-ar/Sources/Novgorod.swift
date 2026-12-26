@@ -80,3 +80,24 @@ final class Novgorod {
         }
     }
 }
+
+// Display-only fixtures. Never use these as landmarks or calibration targets.
+struct DemoShop {
+    let name:String, kind:String, icon:String
+    init(_ name:String,_ kind:String,_ icon:String) {
+        self.name=name;self.kind=kind;self.icon=icon
+    }
+    static let byBuilding:[Int64:DemoShop] = [
+        27829443: DemoShop("Тёплый круг","Пекарня","🥐"),
+        758472114: DemoShop("Лепесток","Цветы","🌷"),
+        27909730: DemoShop("Лайм","Студия ногтей","💅"),
+        27829442: DemoShop("Бодро","Кофейня","☕️"),
+        27909724: DemoShop("Виток","Барбершоп","💈"),
+        27909723: DemoShop("Крошка Мира","Кондитерская","🧁"),
+        27829441: DemoShop("Тесто и сыр","Пиццерия","🍕"),
+        27829433: DemoShop("Хвостик","Зоомагазин","🐾")
+    ]
+}
+extension CityBuilding {
+    var demoShop:DemoShop? { DemoShop.byBuilding[id] }
+}
