@@ -52,3 +52,37 @@ func testGyroResidual() {
     precondition(GravityOrientationMath.gyroResidual(previous:identity,current:identity,start:0,end:0.05,samples:gyro)==nil)
 }
 testGyroResidual()
+
+func testTiltTrial() {
+    var test=TiltTrial()
+    let base=TiltPose(yaw:179,pitch:0,roll:0)
+    let down=TiltPose(yaw:-179,pitch:-20,roll:1)
+    let up=TiltPose(yaw:179,pitch:20,roll:0)
+    let roll=TiltPose(yaw:179,pitch:0,roll:-20)
+    let turn=TiltPose(yaw:-141,pitch:0,roll:0)
+    let stages=[base,down,base,up,base,roll,base,turn,base]
+    var t=0.0
+    for (i,p) in stages.enumerated() {
+        precondition(test.index==i && test.accepts(p))
+        if i==1 {precondition(!test.accepts(turn) && !test.accepts(roll))}
+        t+=0.1
+        precondition(!test.advance(p,time:t,rate:80,north:170))
+        for _ in 0..<40 {
+            t+=0.1
+            if test.advance(p,time:t,rate:1,north:i==0 ? 170 : 193) {break}
+        }
+        if i==1 {precondition(test.frozen==170)}
+        if i==2 {precondition(test.frozen==193)}
+    }
+    precondition(test.completed)
+    let camera=GravityOrientationMath.deviceToCamera.transpose
+    let level=TiltPose(camera)
+    precondition(abs(level.pitch)+abs(level.roll)+abs(level.yaw)<0.001)
+    var gyro=TrialGyro()
+    gyro.anchor(camera,at:1)
+    for n in 1...100 {gyro.ingest(SIMD3<Double>(0,Double.pi/2,0),at:1+Double(n)*0.01)}
+    precondition(abs(gyro.pose!.yaw+90)<0.001)
+    gyro.ingest(.zero,at:2.2)
+    precondition(gyro.pose==nil)
+}
+testTiltTrial()

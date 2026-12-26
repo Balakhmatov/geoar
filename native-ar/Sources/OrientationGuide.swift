@@ -3,9 +3,11 @@ import UIKit
 /// Temporary coach above the camera. It never schedules or gates an AR update.
 final class OrientationGuide: UIView {
     enum Step: Equatable {
+        case tilt(String,String)
         case lift(String), waiting(String), opening, tracking, gps, denied, walk, landmark(String), applied
         var copy: (String, String, String) {
             switch self {
+            case .tilt(let title,let hint): return (title,hint,"gyroscope")
             case .lift(let nearby): return ("Поднимите телефон", nearby, "iphone")
             case .waiting(let nearby): return ("Наведите камеру на улицу", nearby, "viewfinder")
             case .opening: return ("Открываем AR", "Держите телефон ровно", "location.north.fill")
@@ -65,7 +67,9 @@ final class OrientationGuide: UIView {
         headline.font = .systemFont(ofSize: 16, weight: .bold)
         headline.textColor = .white
         detail.font = .systemFont(ofSize: 13, weight: .medium)
-        detail.numberOfLines = 2
+        detail.numberOfLines = 3
+        headline.adjustsFontSizeToFitWidth=true
+        headline.minimumScaleFactor=0.75
         let text = UIStackView(arrangedSubviews: [headline, detail])
         text.axis = .vertical
         text.spacing = 2
@@ -132,6 +136,7 @@ final class OrientationGuide: UIView {
         orbit.removeAllAnimations()
         symbol.layer.removeAllAnimations()
         layer.removeAllAnimations()
+        if case .tilt = step { return }
         guard !reduce else { return }
         if first {
             let slide = CABasicAnimation(keyPath: "transform.translation.y")

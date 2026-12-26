@@ -432,7 +432,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build gravity-fusion-v10.5-north")
+        logEvent("build gravity-fusion-v10.6-tilt")
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
         logEvent("North audit self-test passed=\(auditHealthy)")
@@ -618,12 +618,12 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         labMapBar.layoutMargins = UIEdgeInsets(top:4,left:5,bottom:4,right:5)
         labMapBar.translatesAutoresizingMaskIntoConstraints = false
         let mapVersion = UILabel()
-        mapVersion.text = "v10.5 · © OpenStreetMap\ncontributors · ODbL"
+        mapVersion.text = "v10.6 · © OpenStreetMap\ncontributors · ODbL"
         mapVersion.numberOfLines = 2
         mapVersion.textColor = .white
         mapVersion.textAlignment = .center
         mapVersion.font = .monospacedSystemFont(ofSize:10,weight:.semibold)
-        refineButton.setTitle("Уточнить положение",for:.normal)
+        refineButton.setTitle("Уточнить",for:.normal)
         refineButton.tintColor = .white
         refineButton.backgroundColor = .systemBlue
         refineButton.addTarget(self,action:#selector(chooseVenue),for:.touchUpInside)
@@ -631,11 +631,15 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         isoButton.tintColor = .white
         isoButton.backgroundColor = .systemIndigo
         isoButton.addTarget(self,action:#selector(isoToggle),for:.touchUpInside)
-        for item in [isoButton,refineButton] {
+        tiltButton.setTitle("Наклон",for:.normal)
+        tiltButton.tintColor = .white
+        tiltButton.backgroundColor = .systemTeal
+        tiltButton.addTarget(self,action:#selector(toggleTilt),for:.touchUpInside)
+        for item in [isoButton,refineButton,tiltButton] {
             item.titleLabel?.font = .boldSystemFont(ofSize:14)
             item.titleLabel?.adjustsFontSizeToFitWidth = true
         }
-        let header = UIStackView(arrangedSubviews:[mapVersion,refineButton,isoButton])
+        let header = UIStackView(arrangedSubviews:[mapVersion,refineButton,isoButton,tiltButton])
         header.spacing = 8
         header.heightAnchor.constraint(equalToConstant:34).isActive = true
         labMapBar.addArrangedSubview(header)
@@ -1333,6 +1337,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         if photoMode { updatePhotoSign(frame) }
         if fusionTest { updateFusion(frame) }
         else if fieldTest { updateFieldTest(frame) }
+        if gravityFusionTest { tiltSample(frame) }
         if cloudTransition != nil { updateCloudTransition(frame) }
         checkAROrientation(frame)
         if !nonMagneticMode {
@@ -1578,6 +1583,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         let t = data.timestamp
         let w = SIMD3<Double>(data.rotationRate.x,data.rotationRate.y,data.rotationRate.z)
         if gravityFusionTest,t>(gravityGyroHistory.last?.time ?? 0) {
+            trialGyro.ingest(w,at:t)
             gravityGyroHistory.append((t,simd_length(w),w))
             gravityGyroHistory.removeAll{t-$0.time>0.6}
         }
@@ -2453,7 +2459,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v10.5-north-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v10.6-tilt-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -3016,6 +3022,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         logEvent("FIELD spawn id=\(place._id) pos=\(position)")
     }
     func resetFusionState() {
+        if trial != nil { endGuide() }
+        tiltLast = -Double.infinity; tiltPair=nil; trialGyro=TrialGyro()
         isoReset()
         fusionOrigin = nil
         fusionPairs.removeAll(); fusionPoses.removeAll(); fusionVotes.removeAll()
@@ -3330,6 +3338,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         northDiag("accepted")
         northDiag(result.wmm == nil ? "WMM_"+wmmReason : "WMM_accepted")
         northDiagDetail += " matrixYawDeg=\(deg(result.yaw)) trustedWMMYawDeg=\(deg(result.wmm))"
+        tiltPair=(m.t,TiltPose(camera),result.yaw*180/Double.pi,(rawYaw ?? .nan)*180/Double.pi,
+                  (leveledYaw ?? .nan)*180/Double.pi,m.accuracy)
         gravityNorthLatest=(m.t,result.yaw,result.wmm,m.accuracy,result.gravityError)
     }
     func freshGravityNorth(_ frame:ARFrame)->(time:Double,yaw:Double,wmm:Double?,accuracy:Int,error:Double)? {
@@ -3995,6 +4005,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
 
     private func endGuide() {
+        stopTilt("cancel")
         guideClock?.invalidate()
         guideClock = nil
         guideReady = nil
@@ -4137,6 +4148,91 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     private var selectedVenue:Venue?
     private var editingEntrance = false
     private var venueTriple = false
+    private let tiltButton=UIButton(type:.system)
+    private var trial:TiltTrial?
+    private var trialGyro=TrialGyro()
+    private var tiltLast = -Double.infinity
+    private var tiltPair:(t:Double,pose:TiltPose,cm:Double,field:Double,leveled:Double,accuracy:Int)?
+    private var tiltJumps=0
+    @objc private func toggleTilt() {
+        if trial != nil { endGuide(); return }
+        guard gravityFusionTest,labPosition==0,labNorth==0,labMapMode.selectedSegmentIndex==0,
+              isoPanel.isHidden,selectedVenue==nil else {
+            labMessage("Выберите AR и Fusion. Закройте тест A–D и ручное уточнение.")
+            return
+        }
+        endGuide()
+        trial=TiltTrial()
+        tiltJumps=stableJumpCount
+        tiltButton.setTitle("Стоп",for:.normal)
+        isoButton.isEnabled=false;refineButton.isEnabled=false
+        locator.isHidden=true
+        view.bringSubviewToFront(guide)
+        guide.show(.tilt("Тест наклона","Ждём привязку. Держите телефон вертикально."))
+        logEvent("TILT begin generation=\(arStartGeneration)")
+    }
+    private func stopTilt(_ reason:String) {
+        guard let state=trial else {return}
+        logEvent("TILT end reason=\(reason) stage=\(state.stage)")
+        trial=nil
+        tiltButton.setTitle("Наклон",for:.normal)
+        isoButton.isEnabled=true;refineButton.isEnabled=true
+    }
+    private func tiltSample(_ frame:ARFrame) {
+        let t=frame.timestamp
+        guard trial != nil || t-arRunAt<90 else {return}
+        let a=frame.camera.transform
+        func col(_ v:SIMD4<Float>)->SIMD3<Double> {SIMD3(Double(v.x),Double(v.y),Double(v.z))}
+        let mat=simd_double3x3(columns:(col(a.columns.0),col(a.columns.1),col(a.columns.2)))
+        let camera=GravityOrientationMath.yawMatrix(-gravityFrameYaw)*mat
+        let pose=TiltPose(camera)
+        if case .normal=frame.camera.trackingState,!stablePaused {trialGyro.anchor(camera,at:t)}
+        guard t-tiltLast>=0.095 else {return}
+        tiltLast=t
+        let deg=180/Double.pi
+        let north=(labDisplayYaw ?? fusionYaw)*deg
+        let stage=trial?.stage ?? "passive"
+        let frozen=trial?.frozen ?? north
+        var kb=Double.nan
+        if let node=fieldNodes["6b2a5fc73a133954defb76e2"] {
+            let d=node.simdPosition-SIMD3<Float>(a.columns.3.x,a.columns.3.y,a.columns.3.z)
+            if let local=localCameraBearing(frame),let bearing=horizontalBearing(north:Double(-d.z),east:Double(d.x)) {
+                kb=signedDegrees(bearing-local)
+            }
+        }
+        func fmt(_ v:Double?)->String {
+            guard let x=v,x.isFinite else {return "nil"}
+            return String(format:"%.4f",x)
+        }
+        let pair=tiltPair
+        let gp=trialGyro.pose
+        var line="TILT sample stage=\(stage) t=\(fmt(t)) ar=\(fmt(pose.yaw)) pitch=\(fmt(pose.pitch)) roll=\(fmt(pose.roll))"
+        line+=" x=\(a.columns.3.x) y=\(a.columns.3.y) z=\(a.columns.3.z) rate=\(fmt(stableTurnRate)) paused=\(stablePaused) jumps=\(stableJumpCount)"
+        line+=" gyroSegment=\(trialGyro.segment) gyroAge=\(fmt(t-trialGyro.time)) gyroYaw=\(fmt(gp?.yaw)) gyroPitch=\(fmt(gp?.pitch)) gyroRoll=\(fmt(gp?.roll))"
+        line+=" cl=\(fmt(heading?.trueHeading)) clAcc=\(fmt(heading?.headingAccuracy)) clAge=\(fmt(heading.map{ -$0.timestamp.timeIntervalSinceNow }))"
+        line+=" pairAge=\(fmt(pair.map{t-$0.t})) pairAR=\(fmt(pair?.pose.yaw)) pairPitch=\(fmt(pair?.pose.pitch)) pairRoll=\(fmt(pair?.pose.roll))"
+        line+=" cmYaw=\(fmt(pair?.cm)) fieldYaw=\(fmt(pair?.field)) leveledYaw=\(fmt(pair?.leveled)) accuracy=\(pair?.accuracy ?? -1)"
+        line+=" ready=\(gravityPositionReady) fusion=\(fmt(fusionYaw*deg)) display=\(fmt(north)) shadow=\(fmt(frozen)) kb=\(fmt(kb)) shadowKB=\(fmt(TiltPose.wrap(kb+frozen-north)))"
+        logEvent(line)
+        guard var state=trial else {return}
+        if tiltJumps != stableJumpCount {
+            stopTilt("jump");guide.show(.tilt("Скачок ARKit","Нажмите «Наклон», чтобы повторить."));return
+        }
+        guard case .normal=frame.camera.trackingState,!stablePaused,gravityPositionReady,
+              gravityFusionSeed != nil,labDisplayYaw != nil else {
+            state.pause();trial=state
+            guide.show(.tilt("Ждём привязку","Держите телефон вертикально. В кадре нужен ориентир."));return
+        }
+        let passed=state.advance(pose,time:t,rate:stableTurnRate,north:north)
+        trial=state
+        if passed {logEvent("TILT pass step=\(stage) t=\(t) ar=\(pose.yaw) pitch=\(pose.pitch) roll=\(pose.roll) north=\(north)")}
+        if state.completed {
+            stopTilt("complete")
+            guide.show(.tilt("Тест завершён","Нажмите «Экспорт лога» внизу экрана."));return
+        }
+        let detail=state.hold>0 && state.index != 0 ? "Замрите ещё \(Int(ceil(state.duration-state.hold))) с" : state.instruction(pose)
+        guide.show(.tilt(state.title,detail))
+    }
     private let isoButton = UIButton(type:.system)
     // Read-only experiment. Never write into the production pose or facade pins.
     private let isoPanel = UIStackView()
@@ -5233,7 +5329,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let shown = gravityFusionTest ? (labDisplayYaw ?? fusionYaw) : fusionYaw
             let yaw = String(format:"%+.1f°",shown*180/Double.pi)
             let scale = fusionScaleDiagnostic.map{String(format:"%.2f",$0)} ?? "—"
-            let name = gravityFusionTest ? "GRAVITY FUSION v10.5 · A–D" : stableTest ? "FUSION STABLE" : "GEO FUSION"
+            let name = gravityFusionTest ? "GRAVITY FUSION v10.6 · A–D" : stableTest ? "FUSION STABLE" : "GEO FUSION"
             let remaining = abs(gravityAngle(fusionYawGoal-fusionYaw))*180/Double.pi
             let walkState = remaining > 0.5 ? String(format:"поворот ещё %.1f°",remaining) : (walkSource == 2 ? "Course + AR" : "по пути GPS")
             let source = walkConflict ? "расхождение" : gravityYawGPSLocked ? walkState : (gravityHeadingGoal != nil ? "уточнение" : "компас")
