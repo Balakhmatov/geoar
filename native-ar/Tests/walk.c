@@ -254,6 +254,15 @@ static void testHouses(void) {
     assert(!houseSearch(p,40,0,0,0,e,2).valid);
     assert(!houseSearch(p,80,0,0,0,e,4).valid);
     assert(!houseSearch(p,8,0,0,0,e,2).valid);
+    // Same identifiable two-wall geometry, now 60-100 m away.
+    HousePoint far[80];
+    HouseEdge remote[2]={e[0],e[1]};
+    for(int i=0;i<2;i++){remote[i].b+=55./111320;remote[i].d+=55./111320;}
+    for(int i=0;i<80;i++){far[i]=p[i];far[i].x+=55;far[i].h+=26;}
+    HouseResult distant=houseSearch(far,80,0,0,0,remote,2);
+    assert(distant.valid && fabs(distant.dx+16)<=1 && fabs(distant.dz-9)<=1);
+    far[0].x=100.1;
+    assert(!houseSearch(far,80,0,0,0,remote,2).valid);
     for(int i=0;i<80;i++)p[i].h=0;
     assert(!houseSearch(p,80,0,0,0,e,2).valid);
 }
