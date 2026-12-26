@@ -4375,13 +4375,15 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         collectHouses(frame,camera,&s.cloud)
         let prompt=elapsed<6 && s.sweep.progress<1 ? "Медленно проведите камерой слева направо." : elapsed<15 ? "Пройдите 3–5 м вдоль тротуара, держите дома в кадре." : "Снова покажите оба фасада. Двигайте камеру плавно."
         guide.show(.tilt("Дома · \(w.seconds(t)) с · \(s.cloud.count) точек",prompt+" "+s.message))
-        guard !s.busy,t-s.checked>=4 else {return}
-        s.checked=t
+        guard !s.busy,w.shouldCheck(t-s.checked,s.cloud.count) else {return}
         let pts=s.cloud.values.compactMap { v -> HousePoint? in
             let d=v-camera
             guard hypot(d.x,d.z)<=100,d.y > -0.5,d.y<=30 else {return nil}
             return HousePoint(x:d.x,z:d.z,h:d.y)
         }.sorted { ($0.x,$0.z,$0.h)<($1.x,$1.z,$1.h) }
+        // An early attempt must not delay the normal check if filtering removed points.
+        guard w.shouldCheck(t-s.checked,pts.count) else {return}
+        s.checked=t
         let nearCount=pts.filter{hypot($0.x,$0.z)<=48}.count
         let farCount=pts.count-nearCount
         let highCount=pts.filter{$0.h>24}.count

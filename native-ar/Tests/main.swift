@@ -122,9 +122,11 @@ do {
 do {
     let w=HouseWindow(200)
     precondition(w.seconds(200)==30)
+    precondition(!w.shouldCheck(2,64) && w.shouldCheck(4,20))
     w.pause();w.pause()
     precondition(w.losses==1 && w.recovering && w.seconds(211)==19)
     w.resume()
+    precondition(w.shouldCheck(2,32) && !w.shouldCheck(2,31) && !w.shouldCheck(1.9,64))
     precondition(!w.recovering && w.seconds(214)==16)
     w.pause()
     precondition(w.losses==2 && w.seconds(229.9)==1 && w.seconds(230)==0)

@@ -151,4 +151,7 @@ final class HouseWindow {
         recovering=true
     }
     func resume() { recovering=false }
+    func shouldCheck(_ age:Double, _ count:Int)->Bool {
+        age>=4 || (losses>0 && age>=2 && count>=32)
+    }
 }
