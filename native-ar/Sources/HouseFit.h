@@ -12,6 +12,11 @@ static inline HouseResult houseSearch(const HousePoint *p,int n,double lat,doubl
                                       const HouseEdge *edges,int m){
     HouseResult best={0};
     if(!p||!edges||n<32||n>320||!isfinite(lat+lon+north)||m<=0)return best;
+    // v10.10 (2026-12-26): widen geometric house observations from 48/55/59 m
+    // to 100 m end-to-end. Keep POINT_RANGE, Swift collection/batch filters,
+    // and Novgorod.match map radius synchronized. Preserve 1 m grid, +/-50 m
+    // translation, +/-10 deg heading search and existing lock quality gates.
+    // This experiment measures extra geometry coverage, not absolute north accuracy.
     // 100 m observation radius + 50 m translation search + rounding margin.
     // Keep every rotated point and candidate inside the allocated grid.
     enum { POINT_RANGE=100, R=50, H=POINT_RANGE+R+2, W=2*H+1, D=2*R+1 };
