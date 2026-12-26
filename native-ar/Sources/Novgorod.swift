@@ -65,7 +65,7 @@ final class Novgorod {
     }
     func match(_ pts:[HousePoint],_ lat:Double,_ lon:Double,_ yaw:Double)->HouseResult {
         var walls=[HouseEdge]()
-        for b in nearby(lat,lon,radius:120,labels:false) {
+        for b in nearby(lat,lon,radius:160,labels:false) {
             let e=b.edges
             for j in stride(from:0,to:e.count,by:4) {
                 walls.append(HouseEdge(a:e[j],b:e[j+1],c:e[j+2],d:e[j+3],id:b.id))
