@@ -433,7 +433,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build gravity-fusion-v10.9-sweep")
+        logEvent("build gravity-fusion-v10.10-house-range")
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
         logEvent("North audit self-test passed=\(auditHealthy)")
@@ -619,7 +619,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         labMapBar.layoutMargins = UIEdgeInsets(top:4,left:5,bottom:4,right:5)
         labMapBar.translatesAutoresizingMaskIntoConstraints = false
         let mapVersion = UILabel()
-        mapVersion.text = "v10.9 · © OpenStreetMap\ncontributors · ODbL"
+        mapVersion.text = "v10.10 · © OpenStreetMap\ncontributors · ODbL"
         mapVersion.numberOfLines = 2
         mapVersion.textColor = .white
         mapVersion.textAlignment = .center
@@ -2484,7 +2484,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v10.9-sweep-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v10.10-house-range-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -4206,7 +4206,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         for raw in cloud.points.prefix(900) {
             let v=gravityRawToContinuous(SIMD3<Double>(Double(raw.x),Double(raw.y),Double(raw.z)))
             let d=v-camera
-            guard d.y > -0.5,d.y<24,hypot(d.x,d.z)>3,hypot(d.x,d.z)<48 else {continue}
+            guard d.y > -0.5,d.y<=30,hypot(d.x,d.z)>3,hypot(d.x,d.z)<=100 else {continue}
             let key=SIMD3<Int>(Int(floor(v.x)),Int(floor(v.y)),Int(floor(v.z)))
             if points.count<1600 {points[key]=v}
         }
@@ -4347,9 +4347,13 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         s.checked=t
         let pts=s.cloud.values.compactMap { v -> HousePoint? in
             let d=v-camera
-            guard hypot(d.x,d.z)<55 else {return nil}
+            guard hypot(d.x,d.z)<=100,d.y > -0.5,d.y<=30 else {return nil}
             return HousePoint(x:d.x,z:d.z,h:d.y)
         }.sorted { ($0.x,$0.z,$0.h)<($1.x,$1.z,$1.h) }
+        let nearCount=pts.filter{hypot($0.x,$0.z)<=48}.count
+        let farCount=pts.count-nearCount
+        let highCount=pts.filter{$0.h>24}.count
+        logEvent("HOUSES range near48=\(nearCount) far48to100=\(farCount) high24to30=\(highCount) maxRange=\(pts.map{hypot($0.x,$0.z)}.max() ?? 0) maxHeight=\(pts.map{$0.h}.max() ?? 0)")
         guard pts.count>=32 else {
             s.message="Мало точек."
             logEvent("HOUSES sparse n=\(pts.count) t=\(elapsed)")
@@ -5649,7 +5653,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let shown = gravityFusionTest ? (labDisplayYaw ?? fusionYaw) : fusionYaw
             let yaw = String(format:"%+.1f°",shown*180/Double.pi)
             let scale = fusionScaleDiagnostic.map{String(format:"%.2f",$0)} ?? "—"
-            let name = gravityFusionTest ? "GRAVITY FUSION v10.9 · A–D" : stableTest ? "FUSION STABLE" : "GEO FUSION"
+            let name = gravityFusionTest ? "GRAVITY FUSION v10.10 · A–D" : stableTest ? "FUSION STABLE" : "GEO FUSION"
             let remaining = abs(gravityAngle(fusionYawGoal-fusionYaw))*180/Double.pi
             let walkState = remaining > 0.5 ? String(format:"поворот ещё %.1f°",remaining) : (walkSource == 2 ? "Course + AR" : "по пути GPS")
             let source = walkConflict ? "расхождение" : gravityYawGPSLocked ? walkState : (gravityHeadingGoal != nil ? "уточнение" : "компас")
