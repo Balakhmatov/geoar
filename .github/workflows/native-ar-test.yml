@@ -10,7 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - run: cc -Wall -Wextra -Werror native-ar/Tests/walk.c -lm -o /tmp/walk && /tmp/walk
-      - run: swiftc -import-objc-header native-ar/Sources/WalkingNorth.h native-ar/Sources/GravityOrientationMath.swift native-ar/Sources/TiltTrial.swift native-ar/Tests/main.swift -o /tmp/bridge && /tmp/bridge
+      - run: swiftc -import-objc-header native-ar/Sources/WalkingNorth.h native-ar/Sources/GravityOrientationMath.swift native-ar/Sources/TiltTrial.swift native-ar/Sources/Novgorod.swift native-ar/Tests/main.swift -o /tmp/bridge && /tmp/bridge
       - run: command -v xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
       - run: |
           cd native-ar

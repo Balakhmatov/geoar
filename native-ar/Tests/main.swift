@@ -1,3 +1,4 @@
+import Foundation
 import simd
 // Standalone macOS smoke test for the same bridging header used by Xcode.
 let p = (0..<24).map { i in
@@ -94,3 +95,16 @@ func testTiltTrial() {
     precondition(gyro.pose==nil)
 }
 testTiltTrial()
+
+do {
+    let db=Novgorod(resource:URL(fileURLWithPath:"native-ar/Resources/Novgorod.json"))
+    precondition(db.count>15000)
+    let courtyard=db.nearby(58.54145,31.22415,radius:180,labels:true)
+    precondition(courtyard.contains{$0.id==27653088} && courtyard.contains{$0.id==45535611})
+    let kb=db.nearby(58.52656,31.231618,radius:180,labels:true)
+    precondition(kb.contains{$0.id==27829441})
+    let points=Array(repeating:HousePoint(x:5,z:2,h:2),count:42)
+    precondition(db.match(points,58.54145,31.22415,0).valid==0)
+    precondition(db.nearby(60,30,radius:180,labels:true).isEmpty)
+    print("Novgorod offline, west courtyard, pilot and degenerate points OK")
+}

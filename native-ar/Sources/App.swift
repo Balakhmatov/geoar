@@ -433,7 +433,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build gravity-fusion-v10.7-houses")
+        logEvent("build gravity-fusion-v10.8-city")
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
         logEvent("North audit self-test passed=\(auditHealthy)")
@@ -619,7 +619,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         labMapBar.layoutMargins = UIEdgeInsets(top:4,left:5,bottom:4,right:5)
         labMapBar.translatesAutoresizingMaskIntoConstraints = false
         let mapVersion = UILabel()
-        mapVersion.text = "v10.7 · © OpenStreetMap\ncontributors · ODbL"
+        mapVersion.text = "v10.8 · © OpenStreetMap\ncontributors · ODbL"
         mapVersion.numberOfLines = 2
         mapVersion.textColor = .white
         mapVersion.textAlignment = .center
@@ -748,6 +748,14 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         installGuide()
         let map = LaunchMap(places: Self.pilotPlaces) { [weak self] in self?.enterAR() }
         launchMap = map
+        DispatchQueue.global(qos:.userInitiated).async {
+            let db=Novgorod.shared
+            DispatchQueue.main.async { [weak self] in
+                self?.cityDB=db
+                self?.launchMap?.database=db
+                self?.logEvent("NUMBERS database=\(db.count)")
+            }
+        }
         map.frame = view.bounds
         map.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         map.accessibilityViewIsModal = true
@@ -2410,6 +2418,12 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                 updateLabMap(frame,record:true)
                 if isoAnchor != nil && presentedViewController == nil { isoMeasure(frame,capture:false) }
                 let elapsed = frame.timestamp-arRunAt
+                let pins=housePins.values.compactMap { item -> String? in
+                    let p=scene.projectPoint(item.node.worldPosition)
+                    guard !item.node.isHidden,p.z>=0,p.z<=1,scene.bounds.contains(CGPoint(x:CGFloat(p.x),y:CGFloat(p.y))) else {return nil}
+                    return "\(item.building.id)=\(p.x),\(p.y)"
+                }
+                logEvent("NUMBERS screen "+pins.joined(separator:";"))
                 let visiblePoints = fieldPlaces.compactMap { place -> String? in
                     guard let node = fieldNodes[place._id] else { return nil }
                     let screen = scene.projectPoint(node.worldPosition)
@@ -2460,7 +2474,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v10.7-houses-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v10.8-city-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -3023,6 +3037,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         logEvent("FIELD spawn id=\(place._id) pos=\(position)")
     }
     func resetFusionState() {
+        clearNumbers()
         if trial != nil || scan != nil { endGuide() }
         tiltLast = -Double.infinity; tiltPair=nil; trialGyro=TrialGyro()
         isoReset()
@@ -3792,6 +3807,12 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                 self.labPosition = i;self.labChanged("position")
             }
         }
+        positions.insert(UIAction(title:"Номера домов · OSM",state:showNumbers ? .on : .off) { [weak self] _ in
+            guard let self=self else {return}
+            self.showNumbers.toggle()
+            self.clearNumbers()
+            self.rebuildLabMenus()
+        },at:0)
         positions.append(UIAction(title:"Задать координаты вручную…"){ [weak self] _ in self?.labEnterPosition() })
         for enabled in [true,false] {
             let title = enabled ? "Город · автофиксация" : "Fusion · живое сравнение"
@@ -4273,7 +4294,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         let values=sample.map { String(format:"%.2f,%.2f,%.2f",$0.x,$0.z,$0.h) }.joined(separator:";")
         logEvent("HOUSES batch t=\(elapsed) lat=\(lat) lon=\(lon) center=\(center) points=\(values)")
         DispatchQueue.global(qos:.userInitiated).async {
-            let r=sample.withUnsafeBufferPointer { houseMatch($0.baseAddress,Int32($0.count),lat,lon,north) }
+            let r=Novgorod.shared.match(sample,lat,lon,north)
             DispatchQueue.main.async { [weak self] in
                 guard let self=self,self.scan === s else {return}
                 s.busy=false
@@ -4988,6 +5009,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         if let manual = labManualPosition {
             dots.append(.init(point:fusionGeo(manual.coordinate),label:"Моя точка",color:.systemPink,radius:0))
         }
+        if !labMap.isHidden {
+            for pin in housePins.values {
+                dots.append(.init(point:fusionGeo(pin.building.coordinate),label:pin.building.caption,color:.systemTeal,radius:0))
+            }
+        }
         for place in fieldPlaces {
             let target = fusionGeo(markerPoint(place))
             let title = place._id=="6b2a5fc73a133954defb76e2" ? "КБ" : "Ростикс"
@@ -5053,6 +5079,73 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             return String(format:"%@ %.0fм %@ %@",label,Double(hypot(d.x,d.z)),angleText,node.isHidden ? (simd_length(d)>200 ? "далеко" : "за зданием") : covered ? "под панелью" : visible ? "в кадре" : "вне кадра")
         }.joined(separator:" | ")
     }
+    private var cityDB:Novgorod?
+    private var showNumbers=true
+    private var housePins=[Int64:(building:CityBuilding,node:SCNNode,height:Double)]()
+    private var lastPins = -Double.infinity
+    private var pinCenter:SIMD2<Double>?
+    private func clearNumbers() {
+        for p in housePins.values {p.node.removeFromParentNode()}
+        housePins.removeAll();pinCenter=nil;lastPins = -Double.infinity
+    }
+    private func makeNumber(_ b:CityBuilding)->SCNNode {
+        let fmt=UIGraphicsImageRendererFormat()
+        fmt.scale=1
+        let image=UIGraphicsImageRenderer(size:CGSize(width:320,height:152),format:fmt).image { _ in
+            UIColor(red:0.01,green:0.19,blue:0.24,alpha:0.94).setFill()
+            let shape=UIBezierPath(roundedRect:CGRect(x:4,y:4,width:312,height:144),cornerRadius:32)
+            shape.fill()
+            UIColor(red:0.35,green:1,blue:0.88,alpha:1).setStroke()
+            shape.lineWidth=5;shape.stroke()
+            func line(_ value:String,_ top:CGFloat,_ size:CGFloat) {
+                let font=UIFont.boldSystemFont(ofSize:size)
+                let width=(value as NSString).size(withAttributes:[.font:font]).width
+                let fitted=font.withSize(size*min(1,282/max(1,width)))
+                let para=NSMutableParagraphStyle()
+                para.alignment = .center
+                (value as NSString).draw(in:CGRect(x:12,y:top,width:296,height:size*1.25),withAttributes:[.font:fitted,.foregroundColor:UIColor.white,.paragraphStyle:para])
+            }
+            line(b.caption,9,72)
+            let street=b.street.replacingOccurrences(of:"улица",with:"").replacingOccurrences(of:"проспект",with:"пр.").trimmingCharacters(in:.whitespaces)
+            line(street.isEmpty ? "ДОМ · OSM" : street,99,31)
+        }
+        let board=SCNPlane(width:3.2,height:1.52)
+        let material=SCNMaterial()
+        material.diffuse.contents=image;material.lightingModel = .constant
+        material.isDoubleSided=true
+        board.materials=[material]
+        let node=SCNNode(geometry:board)
+        let face=SCNBillboardConstraint();face.freeAxes = .Y
+        node.constraints=[face];node.name="house-\(b.id)"
+        return node
+    }
+    private func drawNumbers(_ t:Double,_ camera:SIMD3<Double>,_ yaw:Double,_ offset:SIMD2<Double>) {
+        guard showNumbers,let db=cityDB else {return}
+        let here=fusionRotate(SIMD2<Double>(camera.x,camera.z)-offset,-yaw)
+        if t-lastPins>1 && (pinCenter.map{fusionLength($0-here)>6} ?? true),let coord=labCoordinate(here) {
+            lastPins=t;pinCenter=here
+            let list=db.nearby(coord.latitude,coord.longitude,radius:180,labels:true).prefix(24)
+            let keep=Set(list.map{$0.id})
+            for key in Array(housePins.keys) where !keep.contains(key) {
+                housePins.removeValue(forKey:key)?.node.removeFromParentNode()
+            }
+            for b in list where housePins[b.id]==nil {
+                let node=makeNumber(b)
+                scene.scene.rootNode.addChildNode(node)
+                housePins[b.id]=(b,node,camera.y+4)
+            }
+            logEvent("NUMBERS nearby="+list.map{"\($0.id)=\($0.title)@\($0.lat),\($0.lon)"}.joined(separator:";"))
+        }
+        for item in housePins.values {
+            let g=fusionGeo(item.building.coordinate)
+            let pos=fusionRotate(g,yaw)+offset
+            let v=gravityContinuousToRaw(SIMD3<Double>(pos.x,item.height,pos.y))
+            item.node.simdPosition=SIMD3<Float>(Float(v.x),Float(v.y),Float(v.z))
+            let distance=fusionLength(here-g)
+            item.node.isHidden=distance>180 || distance<4
+            item.node.simdScale=SIMD3<Float>(repeating:Float(max(0.35,min(5,distance*0.036))))
+        }
+    }
     func renderStableFusion(_ frame:ARFrame,camera:SIMD3<Double>) {
         guard fusionOrigin != nil,(!gravityFusionTest || (gravityPositionReady && gravityFusionSeed != nil)) else { return }
         let (displayYaw,displayOffset) = gravityFusionTest ? labTransform(frame,camera:SIMD2<Double>(camera.x,camera.z)) : (fusionYaw,fusionOffset)
@@ -5060,6 +5153,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         // actual AR camera stays untouched. Render even while GPS is paused.
         SCNTransaction.begin()
         SCNTransaction.disableActions = true
+        if gravityFusionTest {drawNumbers(frame.timestamp,camera,displayYaw,displayOffset)}
         for place in fieldPlaces {
             let marker = markerPoint(place)
             let horizontal = fusionRotate(fusionGeo(marker),displayYaw)+displayOffset
@@ -5483,14 +5577,14 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let shown = gravityFusionTest ? (labDisplayYaw ?? fusionYaw) : fusionYaw
             let yaw = String(format:"%+.1f°",shown*180/Double.pi)
             let scale = fusionScaleDiagnostic.map{String(format:"%.2f",$0)} ?? "—"
-            let name = gravityFusionTest ? "GRAVITY FUSION v10.7 · A–D" : stableTest ? "FUSION STABLE" : "GEO FUSION"
+            let name = gravityFusionTest ? "GRAVITY FUSION v10.8 · A–D" : stableTest ? "FUSION STABLE" : "GEO FUSION"
             let remaining = abs(gravityAngle(fusionYawGoal-fusionYaw))*180/Double.pi
             let walkState = remaining > 0.5 ? String(format:"поворот ещё %.1f°",remaining) : (walkSource == 2 ? "Course + AR" : "по пути GPS")
             let source = walkConflict ? "расхождение" : gravityYawGPSLocked ? walkState : (gravityHeadingGoal != nil ? "уточнение" : "компас")
             let position = gravityPositionReady ? String(format:"%@ ±%.0f м",gravityPositionProvisional ? "предв." : "старт",gravityPositionAccuracy) : "ожидание"
             let detail = gravityFusionTest ? "\nСкачки \(stableJumpCount) · развороты осей \(gravityRebaseCount)\nGPS: \(position) · фон: \(gravityFusionSeed == nil ? "ожидание" : source)" : stableTest ? "\nСкачки \(stableJumpCount) · поворот \(Int(stableTurnRate.rounded()))°/с" : ""
             let stateText = gravityFusionTest && gravityPositionReady ? cityLabel : fusionState
-            status.text = "\(name) | \(fieldNodes.count)/\(fieldPlaces.count) | GPS \(gps)\n\(stateText)\nСевер Δ \(yaw) · масштаб AR/GPS \(scale)\nAR: \(tracking) · замеров \(fusionAccepted)"+detail
+            status.text = "\(name) | домов \(housePins.count) | GPS \(gps)\n\(stateText)\nСевер Δ \(yaw) · масштаб AR/GPS \(scale)\nAR: \(tracking) · замеров \(fusionAccepted)"+detail
             return
         }
         if fieldTest {

@@ -3,6 +3,27 @@ import MapKit
 
 // No AR session and no second location manager. TestController supplies fixes.
 final class LaunchMap: UIView, MKMapViewDelegate {
+    private final class NumberPin:MKPointAnnotation {
+        var label=""
+    }
+    private var numbers=[NumberPin]()
+    var database:Novgorod? { didSet {refreshNumbers()} }
+    func mapView(_ mapView:MKMapView,regionDidChangeAnimated animated:Bool) {refreshNumbers()}
+    private func refreshNumbers() {
+        guard let db=database else {return}
+        let center=map.centerCoordinate
+        guard CLLocationCoordinate2DIsValid(center) else {return}
+        map.removeAnnotations(numbers)
+        numbers.removeAll()
+        if map.region.span.latitudeDelta>0.02 {return}
+        let radius=min(1200.0,max(320.0,map.region.span.latitudeDelta*85000))
+        for b in db.nearby(center.latitude,center.longitude,radius:radius,labels:true).prefix(160) {
+            let pin=NumberPin()
+            pin.label=b.caption;pin.title=b.title;pin.coordinate=b.coordinate
+            numbers.append(pin)
+        }
+        map.addAnnotations(numbers)
+    }
     private let map = MKMapView()
     private let marker = MKPointAnnotation()
     private let status = UILabel()
@@ -26,8 +47,8 @@ final class LaunchMap: UIView, MKMapViewDelegate {
         marker.title = "Моё положение по GPS"
 
         let title = UILabel()
-        title.text = "PullUp!  ·  Карта"
-        title.font = .preferredFont(forTextStyle: .title2)
+        title.text = "PullUp!  ·  © OpenStreetMap contributors"
+        title.font = .preferredFont(forTextStyle: .subheadline)
         status.font = .preferredFont(forTextStyle: .subheadline)
         status.numberOfLines = 0
         status.textColor = .secondaryLabel
@@ -62,6 +83,15 @@ final class LaunchMap: UIView, MKMapViewDelegate {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
+        if let number=annotation as? NumberPin {
+            let pin=MKMarkerAnnotationView(annotation:number,reuseIdentifier:nil)
+            pin.markerTintColor = .systemTeal
+            pin.glyphText=number.label
+            pin.titleVisibility = .hidden
+            pin.canShowCallout=true
+            pin.displayPriority = .defaultHigh
+            return pin
+        }
         guard annotation === marker else { return nil }
         let pin = MKMarkerAnnotationView(annotation: marker, reuseIdentifier: nil)
         pin.markerTintColor = .systemBlue
