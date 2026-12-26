@@ -256,3 +256,4 @@ static inline SightPose sightPose(double x,double z,double a,
 #include "StreetFit.h"
 #include "StartPivot.h"
 #include "Isolation.h"
+#include "HouseFit.h"

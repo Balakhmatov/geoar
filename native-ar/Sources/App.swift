@@ -140,6 +140,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         if labPosition == 2 { return "Ручная привязка" }
         if !cityActive { return "Сравнение" }
         if stablePaused { return "Пауза трекинга" }
+        if scan?.locked != nil {return "OSM · тестовая привязка"}
         if city.fixed == 0 { return "Можно идти · привязка предварительная" }
         if cityTransition != nil { return "Коррекция привязки" }
         if !showLaunchTurn { return "Исходная фиксация" }
@@ -432,7 +433,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build gravity-fusion-v10.6-tilt")
+        logEvent("build gravity-fusion-v10.7-houses")
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
         logEvent("North audit self-test passed=\(auditHealthy)")
@@ -618,7 +619,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         labMapBar.layoutMargins = UIEdgeInsets(top:4,left:5,bottom:4,right:5)
         labMapBar.translatesAutoresizingMaskIntoConstraints = false
         let mapVersion = UILabel()
-        mapVersion.text = "v10.6 · © OpenStreetMap\ncontributors · ODbL"
+        mapVersion.text = "v10.7 · © OpenStreetMap\ncontributors · ODbL"
         mapVersion.numberOfLines = 2
         mapVersion.textColor = .white
         mapVersion.textAlignment = .center
@@ -631,10 +632,10 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         isoButton.tintColor = .white
         isoButton.backgroundColor = .systemIndigo
         isoButton.addTarget(self,action:#selector(isoToggle),for:.touchUpInside)
-        tiltButton.setTitle("Наклон",for:.normal)
+        testMenu()
         tiltButton.tintColor = .white
         tiltButton.backgroundColor = .systemTeal
-        tiltButton.addTarget(self,action:#selector(toggleTilt),for:.touchUpInside)
+        tiltButton.addTarget(self,action:#selector(cancelTest),for:.touchUpInside)
         for item in [isoButton,refineButton,tiltButton] {
             item.titleLabel?.font = .boldSystemFont(ofSize:14)
             item.titleLabel?.adjustsFontSizeToFitWidth = true
@@ -1337,7 +1338,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         if photoMode { updatePhotoSign(frame) }
         if fusionTest { updateFusion(frame) }
         else if fieldTest { updateFieldTest(frame) }
-        if gravityFusionTest { tiltSample(frame) }
+        if gravityFusionTest { tiltSample(frame);houseFrame(frame) }
         if cloudTransition != nil { updateCloudTransition(frame) }
         checkAROrientation(frame)
         if !nonMagneticMode {
@@ -2459,7 +2460,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v10.6-tilt-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v10.7-houses-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -3022,7 +3023,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         logEvent("FIELD spawn id=\(place._id) pos=\(position)")
     }
     func resetFusionState() {
-        if trial != nil { endGuide() }
+        if trial != nil || scan != nil { endGuide() }
         tiltLast = -Double.infinity; tiltPair=nil; trialGyro=TrialGyro()
         isoReset()
         fusionOrigin = nil
@@ -3947,6 +3948,13 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             (yaw,offset) = cityPose(frame.timestamp)
             notes.append(cityLabel)
         }
+        if cityActive,let s=scan,let lock=s.locked,let from=s.transition {
+            let u=max(0.0,min(1.0,(frame.timestamp-from.time)/1.5))
+            let f=u*u*(3-2*u)
+            yaw=from.yaw+gravityAngle(lock.yaw-from.yaw)*f
+            offset=from.offset+(lock.offset-from.offset)*f
+            notes=["OSM"]
+        }
         labDisplayYaw = yaw;labDisplayOffset = offset
         labDisplayNote = notes.joined(separator:" · ")
         return (yaw,offset)
@@ -4005,6 +4013,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
 
     private func endGuide() {
+        if scan != nil {
+            logEvent("HOUSES end")
+            scan=nil;testMenu()
+            isoButton.isEnabled=true;refineButton.isEnabled=true
+        }
         stopTilt("cancel")
         guideClock?.invalidate()
         guideClock = nil
@@ -4148,6 +4161,150 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     private var selectedVenue:Venue?
     private var editingEntrance = false
     private var venueTriple = false
+    private final class HouseScan {
+        let start:Double
+        let jumps:Int
+        let pauses:Int
+        let reference:SIMD2<Double>
+        let north:Double
+        var last = -Double.infinity
+        var checked:Double
+        var busy=false
+        var cloud=[SIMD3<Int>:SIMD3<Double>]()
+        var previous:(result:HouseResult,time:Double)?
+        var locked:(yaw:Double,offset:SIMD2<Double>)?
+        var transition:(time:Double,yaw:Double,offset:SIMD2<Double>)?
+        var message="Снимите угол дома и соседний дом"
+        init(_ t:Double,_ j:Int,_ p:Int,_ ref:SIMD2<Double>,_ y:Double){
+            start=t;checked=t;jumps=j;pauses=p;reference=ref;north=y
+        }
+    }
+    private var scan:HouseScan?
+    private func testMenu() {
+        tiltButton.setTitle("Тесты",for:.normal)
+        tiltButton.menu=UIMenu(children:[
+            UIAction(title:"Дома · GPS + OSM",image:UIImage(systemName:"building.2")) { [weak self] _ in self?.beginHouses() },
+            UIAction(title:"Наклон") { [weak self] _ in self?.toggleTilt() }
+        ])
+        tiltButton.showsMenuAsPrimaryAction=true
+    }
+    @objc private func cancelTest() {
+        if scan != nil || trial != nil { endGuide() }
+    }
+    private func testControls() {
+        tiltButton.showsMenuAsPrimaryAction=false
+        tiltButton.menu=nil
+        tiltButton.setTitle("Стоп",for:.normal)
+        isoButton.isEnabled=false;refineButton.isEnabled=false
+        locator.isHidden=true
+        view.bringSubviewToFront(guide)
+    }
+    private func beginHouses() {
+        guard gravityFusionTest,cityActive,labMapMode.selectedSegmentIndex==0,
+              isoPanel.isHidden,selectedVenue==nil,gravityPositionReady,!stablePaused,
+              let frame=validARFrame(),case .normal=frame.camera.trackingState,
+              let gps=labLastGPS,frame.timestamp-gps.time<12,let origin=fusionOrigin else {
+            labMessage("Выберите AR и режим «Город». Дождитесь GPS, баблов и стабильной камеры.")
+            return
+        }
+        let north=labDisplayYaw ?? fusionYaw
+        let ref=gps.ar-fusionRotate(gps.geo,north)
+        endGuide()
+        scan=HouseScan(frame.timestamp,stableJumpCount,stablePauseCount,ref,north)
+        testControls()
+        guide.show(.tilt("Дома · 30 с","Покажите угол дома и соседнее здание. Медленно пройдите несколько метров по тротуару."))
+        logEvent("HOUSES start lat=\(origin.latitude) lon=\(origin.longitude) gps=\(gps.geo) acc=\(gps.accuracy) yaw=\(north) ref=\(ref)")
+    }
+    private func houseFrame(_ frame:ARFrame) {
+        guard let s=scan else {return}
+        let t=frame.timestamp
+        guard t-s.last>=0.2 else {return}
+        s.last=t
+        guard cityActive,labMapMode.selectedSegmentIndex==0,!stablePaused,
+              s.jumps==stableJumpCount,s.pauses==stablePauseCount,
+              case .normal=frame.camera.trackingState,let origin=fusionOrigin else {
+            endGuide()
+            guide.show(.tilt("Тест остановлен","Потеря трекинга или смена режима. Вернитесь в AR и повторите тест."))
+            return
+        }
+        if s.locked != nil {return}
+        let elapsed=t-s.start
+        if elapsed>=30 && !s.busy {
+            let reason=s.message
+            logEvent("HOUSES fallback \(reason)")
+            endGuide()
+            guide.show(.tilt("Остался Fusion","Нет подтверждения. Сохраните «Экспорт лога»."))
+            return
+        }
+        let a=frame.camera.transform.columns.3
+        let camera=gravityRawToContinuous(SIMD3<Double>(Double(a.x),Double(a.y),Double(a.z)))
+        let center=SIMD2<Double>(camera.x,camera.z)
+        if let cloud=frame.rawFeaturePoints {
+            for raw in cloud.points.prefix(900) {
+                let v=gravityRawToContinuous(SIMD3<Double>(Double(raw.x),Double(raw.y),Double(raw.z)))
+                let d=v-camera
+                guard d.y > -0.5,d.y<24,hypot(d.x,d.z)>3,hypot(d.x,d.z)<48 else {continue}
+                let key=SIMD3<Int>(Int(floor(v.x)),Int(floor(v.y)),Int(floor(v.z)))
+                if s.cloud.count<1600 {s.cloud[key]=v}
+            }
+        }
+        let prompt=elapsed<6 ? "Покажите фасады двух домов под углом." : elapsed<15 ? "Пройдите 3–5 м вдоль тротуара, держите дома в кадре." : "Снова покажите оба фасада. Двигайте камеру плавно."
+        guide.show(.tilt("Дома · \(max(0,30-Int(elapsed))) с · \(s.cloud.count) точек",prompt+" "+s.message))
+        guard !s.busy,t-s.checked>=4 else {return}
+        s.checked=t
+        let pts=s.cloud.values.compactMap { v -> HousePoint? in
+            let d=v-camera
+            guard hypot(d.x,d.z)<55 else {return nil}
+            return HousePoint(x:d.x,z:d.z,h:d.y)
+        }.sorted { ($0.x,$0.z,$0.h)<($1.x,$1.z,$1.h) }
+        guard pts.count>=32 else {
+            s.message="Мало точек."
+            logEvent("HOUSES sparse n=\(pts.count) t=\(elapsed)")
+            return
+        }
+        let n=min(256,pts.count)
+        let sample=(0..<n).map { pts[$0*pts.count/n] }
+        let geo=fusionRotate(center-s.reference,-s.north)
+        let lat=origin.latitude-geo.y/111132
+        let lon=origin.longitude+geo.x/(111320*cos(origin.latitude * .pi/180))
+        let north=s.north
+        s.cloud.removeAll(keepingCapacity:true)
+        s.busy=true
+        let values=sample.map { String(format:"%.2f,%.2f,%.2f",$0.x,$0.z,$0.h) }.joined(separator:";")
+        logEvent("HOUSES batch t=\(elapsed) lat=\(lat) lon=\(lon) center=\(center) points=\(values)")
+        DispatchQueue.global(qos:.userInitiated).async {
+            let r=sample.withUnsafeBufferPointer { houseMatch($0.baseAddress,Int32($0.count),lat,lon,north) }
+            DispatchQueue.main.async { [weak self] in
+                guard let self=self,self.scan === s else {return}
+                s.busy=false
+                self.logEvent("HOUSES fit t=\(elapsed) score=\(r.score) other=\(r.other) hits=\(r.count)/\(n) ids=\(r.first),\(r.second) dx=\(r.dx) dz=\(r.dz) yaw=\(r.yaw) valid=\(r.valid)")
+                guard r.valid != 0 else {
+                    s.message=r.second==0 ? "Нужны разные стены." : "Неоднозначно."
+                    s.previous=nil
+                    return
+                }
+                let here=geo+SIMD2<Double>(r.dx,r.dz)
+                let offset=center-self.fusionRotate(here,r.yaw)
+                if let prev=s.previous,t-prev.time<9 {
+                    let p=prev.result
+                    let same=(r.first==p.first && r.second==p.second)||(r.first==p.second && r.second==p.first)
+                    if same && hypot(r.dx-p.dx,r.dz-p.dz)<=3 && abs(r.yaw-p.yaw)<0.06,
+                       let current=self.validARFrame(), current.timestamp-t<1,
+                       !self.stablePaused,self.stableJumpCount==s.jumps,self.stablePauseCount==s.pauses {
+                        let oldY=self.labDisplayYaw ?? self.fusionYaw
+                        let oldO=self.labDisplayOffset ?? self.fusionOffset
+                        s.transition=(current.timestamp,oldY,oldO)
+                        s.locked=(r.yaw,offset)
+                        self.logEvent("HOUSES locked oldYaw=\(oldY) oldOffset=\(oldO) yaw=\(r.yaw) offset=\(offset)")
+                        self.guide.show(.tilt("OSM · привязка тестовая","Проверьте КБ. Нажмите «Экспорт лога». «Стоп» вернёт Fusion."))
+                        return
+                    }
+                }
+                s.previous=(r,t)
+                s.message="Проверяем совпадение."
+            }
+        }
+    }
     private let tiltButton=UIButton(type:.system)
     private var trial:TiltTrial?
     private var trialGyro=TrialGyro()
@@ -4164,10 +4321,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         endGuide()
         trial=TiltTrial()
         tiltJumps=stableJumpCount
-        tiltButton.setTitle("Стоп",for:.normal)
-        isoButton.isEnabled=false;refineButton.isEnabled=false
-        locator.isHidden=true
-        view.bringSubviewToFront(guide)
+        testControls()
         guide.show(.tilt("Тест наклона","Ждём привязку. Держите телефон вертикально."))
         logEvent("TILT begin generation=\(arStartGeneration)")
     }
@@ -4175,7 +4329,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         guard let state=trial else {return}
         logEvent("TILT end reason=\(reason) stage=\(state.stage)")
         trial=nil
-        tiltButton.setTitle("Наклон",for:.normal)
+        testMenu()
         isoButton.isEnabled=true;refineButton.isEnabled=true
     }
     private func tiltSample(_ frame:ARFrame) {
@@ -5329,7 +5483,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let shown = gravityFusionTest ? (labDisplayYaw ?? fusionYaw) : fusionYaw
             let yaw = String(format:"%+.1f°",shown*180/Double.pi)
             let scale = fusionScaleDiagnostic.map{String(format:"%.2f",$0)} ?? "—"
-            let name = gravityFusionTest ? "GRAVITY FUSION v10.6 · A–D" : stableTest ? "FUSION STABLE" : "GEO FUSION"
+            let name = gravityFusionTest ? "GRAVITY FUSION v10.7 · A–D" : stableTest ? "FUSION STABLE" : "GEO FUSION"
             let remaining = abs(gravityAngle(fusionYawGoal-fusionYaw))*180/Double.pi
             let walkState = remaining > 0.5 ? String(format:"поворот ещё %.1f°",remaining) : (walkSource == 2 ? "Course + AR" : "по пути GPS")
             let source = walkConflict ? "расхождение" : gravityYawGPSLocked ? walkState : (gravityHeadingGoal != nil ? "уточнение" : "компас")

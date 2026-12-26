@@ -240,7 +240,26 @@ static void testNorth(void) {
     assert(northStep(-358*deg,.016)>0 && northStep(358*deg,.016)<0);
     assert(northStep(NAN,.01)==0 && northStep(1,0)==0);
 }
+static void testHouses(void) {
+    HousePoint p[80];
+    // Two perpendicular walls, 16 metres apart from the GPS estimate.
+    HouseEdge e[]={{0,0,0,22./111320,1},{-6./111132,28./111320,-25./111132,28./111320,2},
+                   {0,40./111320,0,62./111320,3},{-6./111132,68./111320,-25./111132,68./111320,4}};
+    for(int i=0;i<40;i++) {
+        p[i]=(HousePoint){i%20+1+16,-9,3*(i/20)};
+        p[i+40]=(HousePoint){44,i%20+6-9,3*(i/20)};
+    }
+    HouseResult r=houseSearch(p,80,0,0,0,e,2);
+    assert(r.valid && fabs(r.dx+16)<=1 && fabs(r.dz-9)<=1);
+    assert(!houseSearch(p,40,0,0,0,e,2).valid);
+    assert(!houseSearch(p,80,0,0,0,e,4).valid);
+    assert(!houseSearch(p,8,0,0,0,e,2).valid);
+    for(int i=0;i<80;i++)p[i].h=0;
+    assert(!houseSearch(p,80,0,0,0,e,2).valid);
+}
+
 int main(int argc, char **argv) {
+    testHouses();
     testNorth();
     testLandmarkSuggestion();
     testMapStart();
