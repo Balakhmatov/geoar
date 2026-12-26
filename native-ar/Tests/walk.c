@@ -218,7 +218,30 @@ static void testMapStart(void) {
     puts("Map start: stable, short, drift, movement, accuracy, gaps and stale fixes OK");
 }
 
+static void testNorth(void) {
+    assert(northQuality(21,2.1,3,21,21,2,18)==1);
+    assert(northQuality(21,2.1,1,21,20,2,0)==2);
+    assert(!northQuality(21,2.1,3,21,20,2,0));
+    assert(!northQuality(21,1.9,1,21,21,2,21));
+    assert(!northQuality(21,2.1,1,21,0,1,0));
+    assert(!northQuality(21,2.1,6,21,21,2,21));
+    const double deg=M_PI/180;
+    for(int fps=30;fps<=120;fps*=2) {
+        for(int i=-180;i<=180;i++) {
+            double diff=i*deg;
+            for(int n=0;n<fps*4;n++) {
+                double step=northStep(diff,1.0/fps);
+                assert(step*diff>=0 && fabs(step)<=60*deg/fps+1e-9);
+                diff-=step;
+            }
+            assert(fabs(diff)<.25*deg);
+        }
+    }
+    assert(northStep(-358*deg,.016)>0 && northStep(358*deg,.016)<0);
+    assert(northStep(NAN,.01)==0 && northStep(1,0)==0);
+}
 int main(int argc, char **argv) {
+    testNorth();
     testLandmarkSuggestion();
     testMapStart();
     testEarlyStreet();

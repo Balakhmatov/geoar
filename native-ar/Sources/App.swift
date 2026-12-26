@@ -51,7 +51,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     let gravityOrientationHealthy = GravityOrientationMath.selfTest()
     var gravityPoseHistory:[NorthAudit.Pose] = []
     var gravityMotionHistory:[NorthAudit.Motion] = []
-    var gravityGyroHistory:[(time:Double,rate:Double)] = []
+    var gravityGyroHistory:[(time:Double,rate:Double,omega:SIMD3<Double>)] = []
     var gravityNorthLatest:(time:Double,yaw:Double,wmm:Double?,accuracy:Int,error:Double)?
     var gravityLastMatchedTime:Double = 0
     // Aggregated once per snapshot; never log every AR frame.
@@ -432,7 +432,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build gravity-fusion-v10.4-recovery")
+        logEvent("build gravity-fusion-v10.5-north")
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
         logEvent("North audit self-test passed=\(auditHealthy)")
@@ -618,7 +618,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         labMapBar.layoutMargins = UIEdgeInsets(top:4,left:5,bottom:4,right:5)
         labMapBar.translatesAutoresizingMaskIntoConstraints = false
         let mapVersion = UILabel()
-        mapVersion.text = "v10.4 · © OpenStreetMap\ncontributors · ODbL"
+        mapVersion.text = "v10.5 · © OpenStreetMap\ncontributors · ODbL"
         mapVersion.numberOfLines = 2
         mapVersion.textColor = .white
         mapVersion.textAlignment = .center
@@ -1529,7 +1529,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             logEvent("raw magnetometer start")
         }
         if motion.isGyroAvailable && !motion.isGyroActive {
-            motion.gyroUpdateInterval = 0.02
+            motion.gyroUpdateInterval = 0.01
             motion.startGyroUpdates(to: .main) { [weak self] data, error in
                 guard let self = self else { return }
                 if let data = data { self.collectGyro(data) }
@@ -1578,7 +1578,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         let t = data.timestamp
         let w = SIMD3<Double>(data.rotationRate.x,data.rotationRate.y,data.rotationRate.z)
         if gravityFusionTest,t>(gravityGyroHistory.last?.time ?? 0) {
-            gravityGyroHistory.append((t,simd_length(w)))
+            gravityGyroHistory.append((t,simd_length(w),w))
             gravityGyroHistory.removeAll{t-$0.time>0.6}
         }
         if let q = gyroOrientation, let last = gyroLastTime {
@@ -2453,7 +2453,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v10.4-recovery-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v10.5-north-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -3341,13 +3341,23 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         guard gravityOrientationHealthy else { fusionState="Ошибка самопроверки матриц";return false }
         if seeded && gravityYawGPSLocked { return true }
         if gravityStartupAt==0 { gravityStartupAt=frame.timestamp }
-        guard let n=freshGravityNorth(frame),stableTurnRate<65 else {
-            northDiag(stableTurnRate>=65 ? "seed_fast_turn" : "seed_no_fresh_pair")
-            // A latched target must not continue rotating the scene on stale evidence.
+        // A physical turn is handled by ARKit even when north updates are suspended.
+        if stableTurnRate >= 65 {
+            northDiag("seed_fast_turn")
+            gravityHeadingGoal=nil
+            gravityFusionSamples.removeAll()
+            return seeded
+        }
+        guard let n=freshGravityNorth(frame) else {
+            northDiag("seed_no_fresh_pair")
             if frame.timestamp-gravityHeadingEvidenceAt>0.5 {
                 gravityHeadingGoal=nil;gravityFusionSamples.removeAll()
             }
             return seeded
+        }
+        if n.time-gravityFusionLastSample > 0.5 {
+            gravityFusionSamples.removeAll()
+            gravityHeadingGoal=nil
         }
         guard n.time-gravityFusionLastSample>=0.075 else { return seeded }
         gravityFusionLastSample=n.time
@@ -3382,24 +3392,26 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         // evidence of consistency only, not a certified absolute heading.
         // CLHeading.headingAccuracy no longer gates CM updates.
         let difference=gravityAngle(mean-fusionYaw)
-        let valid=strong && corroborated && duration>=2.0 && spread<=4 * .pi/180
-        northDiag(valid ? "refine_eligible" : !corroborated ? "refine_WMM_unconfirmed" : !strong ? "refine_unstable" : "refine_short_or_spread")
-        if valid {
+        let medium=samples.filter{$0.accuracy>=2}.count
+        let quality=northQuality(Int32(samples.count),duration,spread*180/Double.pi,
+                                 Int32(calibrated),Int32(medium),Int32(n.accuracy),Int32(agreement))
+        northDiag(quality>0 ? "refine_eligible" : !strong ? "refine_unstable" :
+                    duration<2 ? "refine_short" : "refine_quality")
+        if quality>0 {
+            northDiag(quality==1 ? "north_CM_WMM" : "north_CM_tight")
             gravityHeadingEvidenceAt=frame.timestamp
             gravitySeedAccuracy=spread*180/Double.pi
-            if abs(difference)>3 * .pi/180 && abs(difference)<=45 * .pi/180 {
+            if abs(difference)>3 * .pi/180 {
                 let previous=gravityHeadingGoal
                 if previous == nil || abs(gravityAngle(mean-(previous ?? mean)))>2 * .pi/180 {
                     gravityHeadingGoal=fusionYaw+difference
                     gravityHeadingRefined=true
-                    logEvent("GRAVITY matrix refinement fromDeg=\(fusionYaw*180/Double.pi) toDeg=\(mean*180/Double.pi) spreadDeg=\(gravitySeedAccuracy) wmmAgreement=\(agreement)/\(samples.count)")
+                    logEvent("GRAVITY matrix refinement fromDeg=\(fusionYaw*180/Double.pi) toDeg=\(mean*180/Double.pi) spreadDeg=\(gravitySeedAccuracy) wmmAgreement=\(agreement)/\(samples.count) path=\(quality) deltaDeg=\(difference*180/Double.pi)")
                 }
-            } else if abs(difference)>45 * .pi/180 {
-                gravityHeadingGoal=nil
             } else if let goal=gravityHeadingGoal,abs(gravityAngle(goal-mean))>2 * .pi/180 {
                 gravityHeadingGoal=nil
             }
-        } else if frame.timestamp-gravityHeadingEvidenceAt>0.5 {
+        } else if frame.timestamp-gravityHeadingEvidenceAt>0.5 || abs(gravityAngle(n.yaw-(gravityHeadingGoal ?? fusionYaw)))>8 * .pi/180 {
             gravityHeadingGoal=nil
         }
         return true
@@ -3670,19 +3682,14 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let vLimit = max(0.65,3.0*elapsed+0.2)
             var compensatedRotation=false
             // Detect abrupt pure world-yaw jumps EVEN at the AR origin.
-            // Compare the full relative orientation against a conservative
-            // synchronized raw-gyro motion bound, independent of translation.
+            // Subtract measured physical rotation first, then retain the
+            // conservative rate bound as a second check against false rebases.
             if gravityFusionTest,normal,gravityLastNormal,elapsed<=0.075,elapsed>=0.005,
                let prior=stableRotationPrevious {
-                let change=simd_float3x3(rotation*prior.inverse)
-                let m=simd_double3x3(columns:(
-                    SIMD3<Double>(Double(change.columns.0.x),Double(change.columns.0.y),Double(change.columns.0.z)),
-                    SIMD3<Double>(Double(change.columns.1.x),Double(change.columns.1.y),Double(change.columns.1.z)),
-                    SIMD3<Double>(Double(change.columns.2.x),Double(change.columns.2.y),Double(change.columns.2.z))))
                 let gyro=gravityGyroHistory.filter{$0.time>=stableRawTime-0.035 && $0.time<=frame.timestamp+0.035}
-                if let first=gyro.first,let last=gyro.last,gyro.count>=2,
-                   first.time<=stableRawTime+0.015,last.time>=frame.timestamp-0.035,
-                   zip(gyro.dropFirst(),gyro).allSatisfy({$0.0.time-$0.1.time<=0.05}),
+                if let first=gyro.first,let last=gyro.last,
+                   let m=GravityOrientationMath.gyroResidual(previous:prior,current:rotation,
+                       start:stableRawTime,end:frame.timestamp,samples:gyro),
                    let yaw=GravityOrientationMath.yaw(m),
                    abs(yaw)>8 * .pi/180 {
                     let bound=(gyro.map{$0.rate}.max() ?? .infinity)*(elapsed+0.02)
@@ -4837,6 +4844,46 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         SCNTransaction.commit()
     }
+    // Heading can rotate the geographic frame around the camera, never move the observer.
+    private func applyNorthCorrection(camera:SIMD2<Double>,dt:Double,walkingTarget:Bool,fresh:Bool,frame:ARFrame) {
+        let magneticTarget = gravityFusionTest && !gravityYawGPSLocked ? gravityHeadingGoal : nil
+        if dt>0 && (walkingTarget || magneticTarget != nil || (fresh && !stableStationary && frame.timestamp-fusionYawFitTime<=12)) {
+            let target = magneticTarget ?? fusionYawGoal
+            let difference = gravityFusionTest ? gravityAngle(target-fusionYaw) : target-fusionYaw
+            let rate = 0.7
+            let step = walkingTarget ? walkingStep(fusionYaw,target,dt) :
+                magneticTarget != nil ? northStep(difference,dt) : max(-rate * .pi/180*dt,min(rate * .pi/180*dt,difference*dt/3))
+            if abs(step)>0.000001 {
+                let pivot = fusionRotate(camera-fusionOffset,-fusionYaw)
+                fusionYaw += step
+                fusionOffset = camera-fusionRotate(pivot,fusionYaw)
+                // Do not chase an offset target computed at the previous yaw.
+                fusionOffsetGoal = fusionOffset
+                fusionLastTarget = 0
+            }
+            if let target = magneticTarget,abs(gravityAngle(target-fusionYaw))<0.25 * .pi/180 {
+                gravityHeadingGoal = nil
+                fusionYawGoal = fusionYaw
+                logEvent("GRAVITY heading refinement complete yawDeg=\(fusionYaw*180/Double.pi)")
+            }
+        }
+    }
+    // GPS translation is independent of the heading controller.
+    private func applyPositionCorrection(_ frame:ARFrame,dt:Double,fresh:Bool) {
+        if frame.timestamp-fusionLastTarget>=0.25 {
+            fusionLastTarget = frame.timestamp
+            fusionTranslationTarget(frame)
+        }
+        if fresh,dt>0 {
+            let delta = fusionOffsetGoal-fusionOffset
+            let length = fusionLength(delta)
+            if length>0.001 {
+                let speed = stableStationary ? ((gravityFusionTest && frame.timestamp<gravityPositionUpgradeUntil) ? 0.85 : 0.45) : 3.0
+                let amount = min(length,min(speed*dt,length*(1-exp(-dt/2.5))))
+                fusionOffset += delta*(amount/length)
+            }
+        }
+    }
     func updateStableFusion(_ frame:ARFrame) {
         let t = frame.camera.transform.columns.3
         let raw = SIMD3<Double>(Double(t.x),Double(t.y),Double(t.z))
@@ -4905,39 +4952,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             walkPause(&consensus)
             fusionVotes.removeAll()
         }
-        let magneticTarget = gravityFusionTest && !gravityYawGPSLocked ? gravityHeadingGoal : nil
-        if dt>0 && (walkingTarget || magneticTarget != nil || (fresh && !stableStationary && frame.timestamp-fusionYawFitTime<=12)) {
-            let target = magneticTarget ?? fusionYawGoal
-            let difference = gravityFusionTest ? gravityAngle(target-fusionYaw) : target-fusionYaw
-            let rate = magneticTarget != nil ? 1.0 : 0.7
-            let step = walkingTarget ? walkingStep(fusionYaw,target,dt) : max(-rate * .pi/180*dt,min(rate * .pi/180*dt,difference*dt/3))
-            if abs(step)>0.000001 {
-                let pivot = fusionRotate(camera-fusionOffset,-fusionYaw)
-                fusionYaw += step
-                fusionOffset = camera-fusionRotate(pivot,fusionYaw)
-                // Do not chase an offset target computed at the previous yaw.
-                fusionOffsetGoal = fusionOffset
-                fusionLastTarget = 0
-            }
-            if let target = magneticTarget,abs(gravityAngle(target-fusionYaw))<0.25 * .pi/180 {
-                gravityHeadingGoal = nil
-                fusionYawGoal = fusionYaw
-                logEvent("GRAVITY heading refinement complete yawDeg=\(fusionYaw*180/Double.pi)")
-            }
-        }
-        if frame.timestamp-fusionLastTarget>=0.25 {
-            fusionLastTarget = frame.timestamp
-            fusionTranslationTarget(frame)
-        }
-        if fresh,dt>0 {
-            let delta = fusionOffsetGoal-fusionOffset
-            let length = fusionLength(delta)
-            if length>0.001 {
-                let speed = stableStationary ? ((gravityFusionTest && frame.timestamp<gravityPositionUpgradeUntil) ? 0.85 : 0.45) : 3.0
-                let amount = min(length,min(speed*dt,length*(1-exp(-dt/2.5))))
-                fusionOffset += delta*(amount/length)
-            }
-        }
+        applyNorthCorrection(camera:camera,dt:dt,walkingTarget:walkingTarget,fresh:fresh,frame:frame)
+        applyPositionCorrection(frame,dt:dt,fresh:fresh)
         if gravityFusionTest, city.fixed == 0, let latest = fusionPairs.last, latest.time > city.last,
            latest.time >= stableMinFixTime {
             let recent = fusionPairs.filter { $0.time >= stableMinFixTime && latest.time-$0.time <= 11 }.map {
@@ -5217,7 +5233,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let shown = gravityFusionTest ? (labDisplayYaw ?? fusionYaw) : fusionYaw
             let yaw = String(format:"%+.1f°",shown*180/Double.pi)
             let scale = fusionScaleDiagnostic.map{String(format:"%.2f",$0)} ?? "—"
-            let name = gravityFusionTest ? "GRAVITY FUSION v10.4 · A–D" : stableTest ? "FUSION STABLE" : "GEO FUSION"
+            let name = gravityFusionTest ? "GRAVITY FUSION v10.5 · A–D" : stableTest ? "FUSION STABLE" : "GEO FUSION"
             let remaining = abs(gravityAngle(fusionYawGoal-fusionYaw))*180/Double.pi
             let walkState = remaining > 0.5 ? String(format:"поворот ещё %.1f°",remaining) : (walkSource == 2 ? "Course + AR" : "по пути GPS")
             let source = walkConflict ? "расхождение" : gravityYawGPSLocked ? walkState : (gravityHeadingGoal != nil ? "уточнение" : "компас")

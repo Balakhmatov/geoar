@@ -41,6 +41,35 @@ enum GravityOrientationMath {
         }
         return (angle,wmm,error)
     }
+    // Integrate device-frame rates only between the two AR timestamps.
+    // Unknown motion is never interpreted as a stationary phone.
+    static func gyroResidual(previous:simd_quatf, current:simd_quatf, start:Double, end:Double,
+                             samples:[(time:Double,rate:Double,omega:SIMD3<Double>)]) -> simd_double3x3? {
+        guard end > start, end-start <= 0.075, samples.count>=2,
+              let first=samples.first,let last=samples.last,
+              first.time<=start+0.008,last.time>=end-0.010,
+              first.time>=start-0.036,last.time<=end+0.036 else { return nil }
+        var predicted=simd_quatd(vector:SIMD4<Double>(previous.vector))
+        var left=start
+        for i in samples.indices {
+            let sample=samples[i]
+            var right=end
+            if i+1 < samples.count {
+                let next=samples[i+1].time
+                guard next>sample.time,next-sample.time<=0.030 else { return nil }
+                right=min(end,max(start,(sample.time+next)*0.5))
+            }
+            let w=deviceToCamera*sample.omega
+            let speed=simd_length(w)
+            guard speed.isFinite else { return nil }
+            if speed>1e-8 && right>left {
+                predicted=predicted*simd_quatd(angle:speed*(right-left),axis:w/speed)
+            }
+            left=right
+        }
+        let measured=simd_quatd(vector:SIMD4<Double>(current.vector))
+        return simd_double3x3(simd_normalize(measured*predicted.inverse))
+    }
     static func rebaseShift(previous:SIMD3<Double>,current:SIMD3<Double>,shift:SIMD3<Double>,yaw:Double)->SIMD3<Double> {
         let r=yawMatrix(yaw)
         return r*shift+current-r*previous
