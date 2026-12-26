@@ -118,3 +118,16 @@ do {
     sweep.record(250)
     precondition(sweep.progress==1)
 }
+
+do {
+    let w=HouseWindow(200)
+    precondition(w.seconds(200)==30)
+    w.pause();w.pause()
+    precondition(w.losses==1 && w.recovering && w.seconds(211)==19)
+    w.resume()
+    precondition(!w.recovering && w.seconds(214)==16)
+    w.pause()
+    precondition(w.losses==2 && w.seconds(229.9)==1 && w.seconds(230)==0)
+    w.resume()
+    precondition(w.seconds(231)==0 && HouseWindow(231).seconds(231)==30)
+}

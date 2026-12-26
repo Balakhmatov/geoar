@@ -138,3 +138,17 @@ struct FacadeSweep {
         low=min(low,angle);high=max(high,angle)
     }
 }
+
+/// Shared by preparation and all tracking epochs of one house search.
+final class HouseWindow {
+    let deadline:Double
+    private(set) var recovering=false
+    private(set) var losses=0
+    init(_ now:Double) { deadline=now+30 }
+    func seconds(_ now:Double)->Int { max(0,Int(ceil(deadline-now))) }
+    func pause() {
+        if !recovering { losses+=1 }
+        recovering=true
+    }
+    func resume() { recovering=false }
+}

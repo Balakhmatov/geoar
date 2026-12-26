@@ -433,7 +433,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build gravity-fusion-v10.10-house-range")
+        logEvent("build gravity-fusion-v10.11-resume")
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
         logEvent("North audit self-test passed=\(auditHealthy)")
@@ -619,7 +619,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         labMapBar.layoutMargins = UIEdgeInsets(top:4,left:5,bottom:4,right:5)
         labMapBar.translatesAutoresizingMaskIntoConstraints = false
         let mapVersion = UILabel()
-        mapVersion.text = "v10.10 · © OpenStreetMap\ncontributors · ODbL"
+        mapVersion.text = "v10.11 · © OpenStreetMap\ncontributors · ODbL"
         mapVersion.numberOfLines = 2
         mapVersion.textColor = .white
         mapVersion.textAlignment = .center
@@ -824,6 +824,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         if let overlay = cloudTransition, ARWorldTrackingConfiguration.isSupported,
            location.authorizationStatus != .denied, location.authorizationStatus != .restricted,
            gravityOrientationHealthy, gravityFusionTest {
+            armHouseWindow()
             warmHouses=WarmHouses()
             testControls()
             logEvent("HOUSES armed clouds=1")
@@ -838,6 +839,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             removeCloudTransition()
             if gravityFusionTest && cityActive && ARWorldTrackingConfiguration.isSupported &&
                 location.authorizationStatus != .denied && location.authorizationStatus != .restricted {
+                armHouseWindow()
                 warmHouses=WarmHouses()
                 testControls()
                 logEvent("HOUSES armed clouds=0")
@@ -2484,7 +2486,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v10.10-house-range-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v10.11-resume-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -4044,6 +4046,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
 
     private func endGuide() {
+        houseWindow=nil
         if scan != nil || warmHouses != nil {
             warmHouses=nil
             logEvent("HOUSES end")
@@ -4201,6 +4204,22 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         var sweep=FacadeSweep()
     }
     private var warmHouses:WarmHouses?
+    private var houseWindow:HouseWindow?
+    private func armHouseWindow() {
+        let w=HouseWindow(ProcessInfo.processInfo.systemUptime)
+        houseWindow=w
+        // Frame delivery may stop altogether. Never cancel a later manual search.
+        DispatchQueue.main.asyncAfter(deadline:.now()+30) { [weak self] in
+            guard let self=self,self.houseWindow === w,self.scan?.locked == nil else {return}
+            self.houseTimeout(w)
+        }
+    }
+    private func houseTimeout(_ w:HouseWindow) {
+        let reason=scan?.message ?? (w.recovering ? "tracking" : "preparation")
+        logEvent("HOUSES fallback losses=\(w.losses) reason=\(reason)")
+        endGuide()
+        guide.show(.tilt("Остался Fusion","За 30 с дома не подтверждены. Сохраните «Экспорт лога»."))
+    }
     // v10.10: user requested 100 m horizontal range and 30 m vertical height
     // relative to the camera. ARKit coordinates are metric, not screen perspective.
     // Keep 1x1x1 m voxel deduplication; retain the lower height and near-range gates.
@@ -4217,11 +4236,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
     }
     private func prepareHouses(_ frame:ARFrame) {
-        guard let warm=warmHouses else {return}
+        guard let warm=warmHouses,let w=houseWindow else {return}
         let t=frame.timestamp
         guard t-warm.last>=0.2 else {return}
         warm.last=t
-        guard cityActive,labMapMode.selectedSegmentIndex==0,!arInterrupted,t-arRunAt<30 else {
+        guard cityActive,labMapMode.selectedSegmentIndex==0,!arInterrupted else {
             endGuide()
             startGuide()
             return
@@ -4237,15 +4256,16 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             warm.sweep.record(nil)
             cloudTransition?.sweep(warm.sweep,level:bearing != nil,tracking:false)
             if cloudTransition?.active != true {
-                guide.show(.tilt("Подготовка AR",bearing == nil ? "Поднимите камеру к домам" : "Держите телефон спокойно"))
+                guide.show(.tilt(w.recovering ? "Пауза · \(w.seconds(t)) с" : "Подготовка AR",bearing == nil ? "Поднимите камеру к домам" : "Держите телефон спокойно"))
             }
             return
         }
         if warm.first==nil {warm.first=t}
         warm.sweep.record(yaw)
         cloudTransition?.sweep(warm.sweep,level:true,tracking:true)
-        if gravityPositionReady,gravityFusionSeed != nil,let gps=labLastGPS,t-gps.time<12,let origin=fusionOrigin {
-            let north=labDisplayYaw ?? fusionYaw
+        if gravityPositionReady,gravityFusionSeed != nil,let gps=labLastGPS,t-gps.time<12,
+           (!w.recovering || gps.time>=stableMinFixTime),let origin=fusionOrigin {
+            let north=w.recovering ? fusionYaw : (labDisplayYaw ?? fusionYaw)
             let ref=gps.ar-fusionRotate(gps.geo,north)
             let s=HouseScan(t,stableJumpCount,stablePauseCount,ref,north)
             s.checked=max(t-4,warm.first ?? t)
@@ -4253,6 +4273,10 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             s.sweep=warm.sweep
             warmHouses=nil
             scan=s
+            if w.recovering {
+                w.resume()
+                logEvent("HOUSES resume remaining=\(w.seconds(t)) losses=\(w.losses)")
+            }
             logEvent("HOUSES start lat=\(origin.latitude) lon=\(origin.longitude) gps=\(gps.geo) acc=\(gps.accuracy) yaw=\(north) ref=\(ref) auto=1 prePoints=\(s.cloud.count) sweep=\(s.sweep.degrees) clouds=\(cloudTransition?.active == true)")
             return
         }
@@ -4312,33 +4336,36 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         let north=labDisplayYaw ?? fusionYaw
         let ref=gps.ar-fusionRotate(gps.geo,north)
         endGuide()
+        armHouseWindow()
         scan=HouseScan(frame.timestamp,stableJumpCount,stablePauseCount,ref,north)
         testControls()
         guide.show(.tilt("Дома · 30 с","Покажите угол дома и соседнее здание. Медленно пройдите несколько метров по тротуару."))
         logEvent("HOUSES start lat=\(origin.latitude) lon=\(origin.longitude) gps=\(gps.geo) acc=\(gps.accuracy) yaw=\(north) ref=\(ref)")
     }
     private func houseFrame(_ frame:ARFrame) {
+        guard let w=houseWindow else {return}
+        let t=frame.timestamp
+        guard cityActive,labMapMode.selectedSegmentIndex==0,!arInterrupted else {endGuide();return}
+        if scan?.locked == nil && w.seconds(ProcessInfo.processInfo.systemUptime)==0 {
+            houseTimeout(w)
+            return
+        }
         prepareHouses(frame)
         guard let s=scan else {return}
-        let t=frame.timestamp
-        guard t-s.last>=0.2 else {return}
-        s.last=t
-        guard cityActive,labMapMode.selectedSegmentIndex==0,!stablePaused,
-              s.jumps==stableJumpCount,s.pauses==stablePauseCount,
+        // Invalidate pending matches even on a single bad frame between samples.
+        guard !stablePaused,s.jumps==stableJumpCount,s.pauses==stablePauseCount,
               case .normal=frame.camera.trackingState,let origin=fusionOrigin else {
-            endGuide()
-            guide.show(.tilt("Тест остановлен","Потеря трекинга или смена режима. Вернитесь в AR и повторите тест."))
+            w.pause()
+            logEvent("HOUSES pause remaining=\(w.seconds(t)) state=\(frame.camera.trackingState) paused=\(stablePaused) jumps=\(stableJumpCount) pauses=\(stablePauseCount) locked=\(s.locked != nil)")
+            scan=nil
+            if w.seconds(t)==0 {endGuide();return}
+            warmHouses=WarmHouses()
+            guide.show(.tilt("Пауза · \(w.seconds(t)) с","Держите дома в кадре. Поиск продолжится автоматически."))
             return
         }
-        if s.locked != nil {return}
+        guard s.locked == nil,t-s.last>=0.2 else {return}
+        s.last=t
         let elapsed=t-s.start
-        if elapsed>=30 && !s.busy {
-            let reason=s.message
-            logEvent("HOUSES fallback \(reason)")
-            endGuide()
-            guide.show(.tilt("Остался Fusion","Нет подтверждения. Сохраните «Экспорт лога»."))
-            return
-        }
         let a=frame.camera.transform.columns.3
         let camera=gravityRawToContinuous(SIMD3<Double>(Double(a.x),Double(a.y),Double(a.z)))
         let center=SIMD2<Double>(camera.x,camera.z)
@@ -4347,7 +4374,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         cloudTransition?.sweep(s.sweep,level:bearing != nil,tracking:true)
         collectHouses(frame,camera,&s.cloud)
         let prompt=elapsed<6 && s.sweep.progress<1 ? "Медленно проведите камерой слева направо." : elapsed<15 ? "Пройдите 3–5 м вдоль тротуара, держите дома в кадре." : "Снова покажите оба фасада. Двигайте камеру плавно."
-        guide.show(.tilt("Дома · \(max(0,30-Int(elapsed))) с · \(s.cloud.count) точек",prompt+" "+s.message))
+        guide.show(.tilt("Дома · \(w.seconds(t)) с · \(s.cloud.count) точек",prompt+" "+s.message))
         guard !s.busy,t-s.checked>=4 else {return}
         s.checked=t
         let pts=s.cloud.values.compactMap { v -> HousePoint? in
@@ -4377,7 +4404,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         DispatchQueue.global(qos:.userInitiated).async {
             let r=Novgorod.shared.match(sample,lat,lon,north)
             DispatchQueue.main.async { [weak self] in
-                guard let self=self,self.scan === s else {return}
+                guard let self=self,self.scan === s,self.houseWindow === w else {return}
+                guard w.seconds(ProcessInfo.processInfo.systemUptime)>0 else {self.houseTimeout(w);return}
                 s.busy=false
                 self.logEvent("HOUSES fit t=\(elapsed) score=\(r.score) other=\(r.other) hits=\(r.count)/\(n) ids=\(r.first),\(r.second) dx=\(r.dx) dz=\(r.dz) yaw=\(r.yaw) valid=\(r.valid)")
                 guard r.valid != 0 else {
@@ -4391,7 +4419,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                     let p=prev.result
                     let same=(r.first==p.first && r.second==p.second)||(r.first==p.second && r.second==p.first)
                     if same && hypot(r.dx-p.dx,r.dz-p.dz)<=3 && abs(r.yaw-p.yaw)<0.06,
-                       let current=self.validARFrame(), current.timestamp-t<1,
+                       let current=self.validARFrame(),case .normal=current.camera.trackingState,current.timestamp-t<1,
                        !self.stablePaused,self.stableJumpCount==s.jumps,self.stablePauseCount==s.pauses {
                         let oldY=self.labDisplayYaw ?? self.fusionYaw
                         let oldO=self.labDisplayOffset ?? self.fusionOffset
@@ -5658,7 +5686,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let shown = gravityFusionTest ? (labDisplayYaw ?? fusionYaw) : fusionYaw
             let yaw = String(format:"%+.1f°",shown*180/Double.pi)
             let scale = fusionScaleDiagnostic.map{String(format:"%.2f",$0)} ?? "—"
-            let name = gravityFusionTest ? "GRAVITY FUSION v10.10 · A–D" : stableTest ? "FUSION STABLE" : "GEO FUSION"
+            let name = gravityFusionTest ? "GRAVITY FUSION v10.11 · A–D" : stableTest ? "FUSION STABLE" : "GEO FUSION"
             let remaining = abs(gravityAngle(fusionYawGoal-fusionYaw))*180/Double.pi
             let walkState = remaining > 0.5 ? String(format:"поворот ещё %.1f°",remaining) : (walkSource == 2 ? "Course + AR" : "по пути GPS")
             let source = walkConflict ? "расхождение" : gravityYawGPSLocked ? walkState : (gravityHeadingGoal != nil ? "уточнение" : "компас")
