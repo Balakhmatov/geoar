@@ -4201,6 +4201,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         var sweep=FacadeSweep()
     }
     private var warmHouses:WarmHouses?
+    // v10.10: user requested 100 m horizontal range and 30 m vertical height
+    // relative to the camera. ARKit coordinates are metric, not screen perspective.
+    // Keep 1x1x1 m voxel deduplication; retain the lower height and near-range gates.
+    // The HOUSES range log separates newly allowed distant/high points from old coverage.
+    // No plane extraction or heading/acceptance changes in this isolated experiment.
     private func collectHouses(_ frame:ARFrame,_ camera:SIMD3<Double>,_ points:inout [SIMD3<Int>:SIMD3<Double>]) {
         guard let cloud=frame.rawFeaturePoints else {return}
         for raw in cloud.points.prefix(900) {
