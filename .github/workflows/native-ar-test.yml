@@ -27,15 +27,16 @@ jobs:
           xcodebuild -project PullUpAR.xcodeproj -scheme PullUpAR -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/PullUpAR.app Payload/
-          # CC0 cake demo: https://grab3d.com/models/food/cake-slice/
-          # Optional asset; local USDZ import still works if vendor is unavailable.
-          if curl -fL --retry 1 --max-time 35 --max-filesize 10000000 'https://grab3d.com/dl/cake-slice/cake-slice.usdz' -o /tmp/PullUpCake.usdz && unzip -tq /tmp/PullUpCake.usdz && unzip -Z1 /tmp/PullUpCake.usdz | grep -Eq '\.(usd|usdc|usda)$'; then
-            cp /tmp/PullUpCake.usdz Payload/PullUpAR.app/CakeDemo.usdz
-            shasum -a 256 Payload/PullUpAR.app/CakeDemo.usdz
-            wc -c Payload/PullUpAR.app/CakeDemo.usdz
-          else
-            echo '::warning::CC0 cake USDZ unavailable; import via Files in AR art lab'
-          fi
+          # Real photogrammetry scan by Nodef Open Pipeline; public domain.
+          # Pin the upstream revision; retain the mesh and texture archive.
+          # https://github.com/Misfits-Rebels-Outcasts/Public-Domain-USDZ
+          curl -fL --retry 2 --max-time 120 --max-filesize 30000000 'https://raw.githubusercontent.com/Misfits-Rebels-Outcasts/Public-Domain-USDZ/2b41a86e79c902e014ee58a8d704423ed295cd9e/usdz/orange_1.usdz' -o /tmp/PullUpOrange.usdz
+          unzip -tq /tmp/PullUpOrange.usdz
+          unzip -Z1 /tmp/PullUpOrange.usdz | grep -Eq '\.(usd|usdc|usda)$'
+          cp /tmp/PullUpOrange.usdz Payload/PullUpAR.app/OrangeScanDemo.usdz
+          printf '%s\n' 'Orange 1, Nodef Open Pipeline. Public Domain.' 'https://github.com/Misfits-Rebels-Outcasts/Public-Domain-USDZ/tree/2b41a86e79c902e014ee58a8d704423ed295cd9e' > Payload/PullUpAR.app/OrangeScanLicense.txt
+          shasum -a 256 Payload/PullUpAR.app/OrangeScanDemo.usdz
+          wc -c Payload/PullUpAR.app/OrangeScanDemo.usdz
           zip -qr PullUpAR.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
