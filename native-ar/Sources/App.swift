@@ -467,7 +467,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build v11.1-commercial-kb-zone legacy=v10.12-shops")
+        logEvent("build v11.2-commercial-kb-zone legacy=v10.12-shops")
         scene.addGestureRecognizer(UITapGestureRecognizer(target:self,action:#selector(commercialTap(_:))))
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
@@ -920,6 +920,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     @objc func togglePanel() { setSettingsVisible(controls.isHidden) }
     @objc func clear() {
         commercialNodes.removeAll();commercialZone=nil;commercialStarted=false;commercialState="Ожидание GPS и камеры"
+        commercialResumeAt=nil;commercialNormalSince=nil
         markers.forEach { $0.removeFromParentNode() }
         markers.removeAll()
         crossIDs.removeAll()
@@ -2432,6 +2433,14 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         refresh()
     }
     func sessionWasInterrupted(_ session: ARSession) {
+        // v11.2: preserve commercial world coordinates through app switching.
+        // Hide content while ARKit has no valid pose; do not seed another layout.
+        if commercialMode,commercialStarted {
+            commercialResumeAt=nil;commercialNormalSince=nil
+            markers.forEach{$0.isHidden=true}
+            commercialState="Восстановление AR"
+            logEvent("COMMERCIAL suspend generation=\(arStartGeneration) nodes=\(markers.count)")
+        }
         commercialMotion.stopDeviceMotionUpdates()
         removeCloudTransition()
         endGuide()
@@ -2446,11 +2455,33 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         logEvent("AR interrupted")
         refresh()
     }
-    func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool { false }
+    func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool {
+        // Only the commercial experience opts into Apple's built-in recovery.
+        // Legacy experiments keep their original reset behavior.
+        return commercialMode && commercialStarted
+    }
     func sessionInterruptionEnded(_ session: ARSession) {
-        logEvent("AR interruption ended; discard previous coordinate frame")
         arInterrupted = false
         if arStartPending || launchMap != nil { return }
+        if commercialMode,commercialStarted {
+            let start=ProcessInfo.processInfo.systemUptime
+            let generation=arStartGeneration
+            commercialResumeAt=start;commercialNormalSince=nil
+            markers.forEach{$0.isHidden=true}
+            commercialState="Восстановление прежней сцены"
+            logEvent("COMMERCIAL resume attempt generation=\(generation) noReset=true")
+            refresh()
+            // Bound recovery: don't send the user into a scanning/calibration loop.
+            DispatchQueue.main.asyncAfter(deadline:.now()+5) { [weak self] in
+                guard let self=self,self.commercialMode,self.commercialStarted,
+                      self.arStartGeneration==generation,self.commercialResumeAt==start,
+                      !self.arInterrupted,UIApplication.shared.applicationState == .active else {return}
+                self.logEvent("COMMERCIAL resume timeout; new local session")
+                self.reset()
+            }
+            return
+        }
+        logEvent("AR interruption ended; discard previous coordinate frame")
         reset()
     }
     func session(_ session: ARSession, didFailWithError error: Error) {
@@ -2552,7 +2583,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.1-commercial-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.2-commercial-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -3101,6 +3132,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     private let commercialMotion=CMMotionManager()
     private var commercialZone:CommercialZone?
     private var commercialStarted=false
+    private var commercialResumeAt:TimeInterval?
+    private var commercialNormalSince:TimeInterval?
     private var commercialState="Ожидание GPS и камеры"
     private struct CommercialAd {
         let title,icon,offer:String
@@ -3109,7 +3142,34 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     private var commercialNodes:[String:CommercialAd]=[:]
     private func updateCommercial(_ frame:ARFrame) {
-        guard !commercialStarted else {return}
+        if commercialStarted {
+            guard let start=commercialResumeAt else {return}
+            guard frame.timestamp>=start else {return}
+            if case .normal=frame.camera.trackingState {
+                if commercialNormalSince==nil {commercialNormalSince=frame.timestamp}
+                if frame.timestamp-(commercialNormalSince ?? frame.timestamp)>=0.4 {
+                    commercialResumeAt=nil;commercialNormalSince=nil
+                    markers.forEach{$0.isHidden=false}
+                    commercialState="КБ · прежняя сцена восстановлена"
+                    logEvent("COMMERCIAL resume success generation=\(arStartGeneration) elapsed=\(frame.timestamp-start) nodes=\(markers.map{$0.simdPosition}) noGeoCorrection=true")
+                    refresh()
+                    return
+                }
+            } else {
+                commercialNormalSince=nil
+            }
+            // Frame-side fallback also covers an inactive app at timer deadline.
+            if frame.timestamp-start>=5,UIApplication.shared.applicationState == .active {
+                commercialResumeAt=nil
+                let generation=arStartGeneration
+                logEvent("COMMERCIAL resume timeout; new local session")
+                DispatchQueue.main.async { [weak self] in
+                    guard let self=self,self.commercialMode,self.arStartGeneration==generation,!self.arInterrupted else {return}
+                    self.reset()
+                }
+            }
+            return
+        }
         guard case .normal=frame.camera.trackingState else {
             commercialState="Запускаем AR";return
         }
@@ -3184,7 +3244,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         refresh()
     }
     @objc private func commercialTap(_ recognizer:UITapGestureRecognizer) {
-        guard commercialMode,commercialStarted,!arInterrupted,recognizer.state == .ended,
+        guard commercialMode,commercialStarted,!arInterrupted,commercialResumeAt==nil,recognizer.state == .ended,
               presentedViewController == nil else {return}
         let p=recognizer.location(in:scene)
         for hit in scene.hitTest(p,options:nil) {
@@ -5916,7 +5976,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
 
     func refresh() {
         if commercialMode {
-            status.text="PULLUP! v11.1 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
+            status.text="PULLUP! v11.2 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
             return
         }
         if fusionTest {
