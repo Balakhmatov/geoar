@@ -20,6 +20,28 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 }
 
+// v11 commercial pilot: a geographic cell is advertising eligibility, NOT an
+// AR anchor. Use a single fixed metric projection for inventory IDs. GPS errors
+// may select the wrong cell; never turn a GPS fix into a SceneKit position.
+struct CommercialZone: Hashable {
+    static let side = 100.0
+    static let lat0 = 58.52, lon0 = 31.27
+    static let metresLon = 111320.0 * cos(lat0 * Double.pi / 180)
+    let east: Int
+    let north: Int
+    init(east:Int,north:Int) {self.east=east;self.north=north}
+    init(_ c:CLLocationCoordinate2D) {
+        east=Int(floor((c.longitude-Self.lon0)*Self.metresLon/Self.side))
+        north=Int(floor((c.latitude-Self.lat0)*111132/Self.side))
+    }
+    var id:String {"VN100-\(east)-\(north)"}
+    func corner(_ x:Int,_ y:Int)->CLLocationCoordinate2D {
+        CLLocationCoordinate2D(latitude:Self.lat0+Double(north+y)*Self.side/111132,
+          longitude:Self.lon0+Double(east+x)*Self.side/Self.metresLon)
+    }
+    var corners:[CLLocationCoordinate2D] {[corner(0,0),corner(1,0),corner(1,1),corner(0,1)]}
+}
+
 final class TestController: UIViewController, CLLocationManagerDelegate, ARSessionDelegate, UIDocumentPickerDelegate {
     struct PhotoPack: Codable {
         struct Reference: Codable {
@@ -41,7 +63,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         let count: Int
     }
     var photoMode: Bool { selectedModeIndex == 3 }
-    var fieldTest: Bool { selectedModeIndex >= 4 }
+    var commercialMode: Bool { selectedModeIndex == 9 }
+    var fieldTest: Bool { (4...8).contains(selectedModeIndex) }
     var hybridTest: Bool { selectedModeIndex == 5 }
     var fusionTest: Bool { selectedModeIndex == 6 || stableTest }
     var stableTest: Bool { selectedModeIndex == 7 || gravityFusionTest }
@@ -269,7 +292,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     let fieldVisionQueue = DispatchQueue(label:"pullup.field.vision")
     var fieldMapURL: URL { FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent("field-test-v1.worldmap") }
 
-    var nonMagneticMode: Bool { gameWorldMode || photoMode }
+    var nonMagneticMode: Bool { gameWorldMode || photoMode || commercialMode }
     var photoReferences = Set<ARReferenceImage>()
     var photoVenue = "ROSTIC'S"
     var photoImportButton: UIButton?
@@ -405,8 +428,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var lastMotionError: String?
     var motionNeedsMovement = false
     let northMode = UIButton(type:.system)
-    let modeNames = ["Север","Gravity","Game","Фото","Гео","Микс","Fusion","Stable","Gravity Fusion"]
-    var selectedModeIndex = 8
+    let modeNames = ["Север","Gravity","Game","Фото","Гео","Микс","Fusion","Stable","Gravity Fusion","Рекламные зоны"]
+    var selectedModeIndex = 9
     var gameWorldMode: Bool { selectedModeIndex == 2 }
     var gameWorldLocked = false
     var gameWorldReference = "не задана"
@@ -433,7 +456,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build gravity-fusion-v10.12-shops")
+        logEvent("build v11.0-commercial-zone-pilot legacy=v10.12-shops")
+        scene.addGestureRecognizer(UITapGestureRecognizer(target:self,action:#selector(commercialTap(_:))))
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
         logEvent("North audit self-test passed=\(auditHealthy)")
@@ -450,7 +474,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         motion.showsDeviceMovementDisplay = true
         location.requestWhenInUseAuthorization()
         location.startUpdatingLocation()
-        if CLLocationManager.headingAvailable() { location.startUpdatingHeading() }
+        if !commercialMode,CLLocationManager.headingAvailable() { location.startUpdatingHeading() }
         startMotionIfAvailable()
         aim.text = "+"
         aim.textColor = .white
@@ -775,7 +799,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
 
     private func prepareCloudTransition(behind map: LaunchMap) {
-        guard cloudTransition == nil, let overlay = ARCloudTransition(behind: map) else { return }
+        guard !commercialMode,cloudTransition == nil, let overlay = ARCloudTransition(behind: map) else { return }
         cloudTransition = overlay
         overlay.onFinish = { [weak self, weak overlay] completed in
             guard let self = self, let overlay = overlay, self.cloudTransition === overlay else { return }
@@ -817,6 +841,13 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         guard let map = launchMap else { return }
         preparedAt = stationaryGPSReady() ? Date() : nil
         logEvent("MAP enterAR history=\(mapHistory.count) prepared=\(preparedAt != nil) samples=\(warmLocations.count)")
+        if commercialMode {
+            removeCloudTransition()
+            launchMap=nil
+            map.removeFromSuperview()
+            changeNorthMode()
+            return
+        }
         prepareCloudTransition(behind: map)
         launchMap = nil
         map.removeFromSuperview()
@@ -877,6 +908,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     @objc func togglePanel() { setSettingsVisible(controls.isHidden) }
     @objc func clear() {
+        commercialNodes.removeAll();commercialZone=nil;commercialStarted=false;commercialState="Ожидание GPS и камеры"
         markers.forEach { $0.removeFromParentNode() }
         markers.removeAll()
         crossIDs.removeAll()
@@ -908,7 +940,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     @objc func changeNorthMode() {
         localGravityMode = selectedModeIndex == 1
-        photoOtherControls.forEach { $0.isHidden = photoMode || fieldTest }
+        photoOtherControls.forEach { $0.isHidden = photoMode || fieldTest || commercialMode }
         gameDisabledControls.forEach { $0.isHidden = nonMagneticMode || fieldTest }
         fieldMapControls.forEach { v in
             let mapControl = (v as? UIButton)?.currentTitle?.hasPrefix("WorldMap:") == true
@@ -924,7 +956,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         photoServerLastRequest = .distantPast
         auditBanner.isHidden = nonMagneticMode || fieldTest
         calibration.isHidden = true
-        radar.isHidden = photoMode || fieldTest
+        auditButton?.isHidden = commercialMode
+        radar.isHidden = photoMode || fieldTest || commercialMode
         aim.isHidden = photoMode || (fieldTest && !gravityFusionTest)
         labControls.isHidden = !gravityFusionTest
         labMapBar.isHidden = !gravityFusionTest
@@ -963,6 +996,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         reset()
         if fieldTest { reloadFieldTest() }
+        if commercialMode { setSettingsVisible(false) }
     }
     @objc func reset() {
         fieldMapPending = false
@@ -1085,7 +1119,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         return frame
     }
     func checkAROrientation(_ frame: ARFrame) {
-        if gravityFusionTest || photoMode || (fieldTest && !fusionTest) { return }
+        if commercialMode || gravityFusionTest || photoMode || (fieldTest && !fusionTest) { return }
         if gameWorldMode {
             if !arChecked, case .normal = frame.camera.trackingState {
                 arChecked = true
@@ -1355,6 +1389,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         guard !arStartPending, !arInterrupted, frame.timestamp >= arRunAt else { return }
+        if commercialMode { updateCommercial(frame) }
         if photoMode { updatePhotoSign(frame) }
         if fusionTest { updateFusion(frame) }
         else if fieldTest { updateFieldTest(frame) }
@@ -2422,6 +2457,10 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         let compass = heading.map { "\($0.trueHeading),\($0.magneticHeading) acc=\($0.headingAccuracy)" } ?? "none"
         let arHeading = wrapDegrees(atan2(Double(-t.columns.2.x),Double(t.columns.2.z))*180/Double.pi)
         let nodes = markers.enumerated().map { i,n in "\(i+1):\(n.simdPosition)" }.joined(separator:";")
+        if commercialMode {
+            logEvent("COMMERCIAL frame generation=\(arStartGeneration) zone=\(commercialZone?.id ?? "none") tracking=\(frame.camera.trackingState) gps=\(gps) camera=\(camera) nodes=\(nodes) fixed=true")
+            return
+        }
         if fusionTest {
             let raw = SIMD3<Double>(Double(camera.x),Double(camera.y),Double(camera.z))
             let corrected = gravityFusionTest ? gravityRawToContinuous(raw) : stableTest ? raw-stableShift : raw
@@ -2486,7 +2525,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v10.12-shops-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.0-commercial-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -2495,6 +2534,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         } catch { notice = "Ошибка экспорта: \(error.localizedDescription)"; refresh() }
     }
     func updateLocator() {
+        if commercialMode {locator.text=commercialState;return}
         if gravityFusionTest {
             if let frame = validARFrame(),!fieldNodes.isEmpty {
                 if !labMap.isHidden { updateLabMap(frame,record:false) }
@@ -3026,6 +3066,108 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             self.refresh()
         }
     }
+    // v11: isolated commercial experiment, all v10 algorithms remain intact.
+    // Once a scene is seeded, neither GPS, motion, nor camera pose can change
+    // these root positions. Billboard changes only the visual orientation.
+    // New session = new random layout. The selected cell is a delivery rule,
+    // not a claim that the virtual coordinates lie inside a surveyed polygon.
+    private var commercialZone:CommercialZone?
+    private var commercialStarted=false
+    private var commercialState="Ожидание GPS и камеры"
+    private struct CommercialAd {
+        let title,icon,offer:String
+        let color:UIColor
+        let style:Int
+    }
+    private var commercialNodes:[String:CommercialAd]=[:]
+    private func updateCommercial(_ frame:ARFrame) {
+        guard !commercialStarted else {return}
+        guard case .normal=frame.camera.trackingState else {
+            commercialState="Запускаем AR";return
+        }
+        guard let f=fix,(-0.5...8).contains(-f.timestamp.timeIntervalSinceNow),
+              f.horizontalAccuracy>0,f.horizontalAccuracy<=50,
+              CLLocationCoordinate2DIsValid(f.coordinate) else {
+            commercialState="Ожидаем GPS для выбора зоны";return
+        }
+        let transform=frame.camera.transform
+        let flat=SIMD3<Float>(-transform.columns.2.x,0,-transform.columns.2.z)
+        guard simd_length(flat)>0.35 else {commercialState="Поднимите камеру";return}
+        let forward=simd_normalize(flat)
+        let right=SIMD3<Float>(-forward.z,0,forward.x)
+        let camera=SIMD3<Float>(transform.columns.3.x,transform.columns.3.y,transform.columns.3.z)
+        let zone=CommercialZone(f.coordinate)
+        // Fictional inventory for every selected cell, only for local testing.
+        // Replace with server-side campaigns keyed by zone ID in production.
+        let ads=[
+            CommercialAd(title:"Кофейня",icon:"☕",offer:"Демо: скидка 10%",color:.systemOrange,style:0),
+            CommercialAd(title:"Пиццерия",icon:"🍕",offer:"Демо: подарок к заказу",color:.systemPink,style:1),
+            CommercialAd(title:"Досуг",icon:"★",offer:"Демо: специальное предложение",color:.systemIndigo,style:2)
+        ].shuffled()
+        commercialZone=zone
+        commercialStarted=true
+        for (i,ad) in ads.enumerated() {
+            let angle=(Float(i)-1)*0.28+Float.random(in:-0.035...0.035)
+            let range:Float=(i==1 ? 17 : 12)+Float.random(in:-0.8...0.8)
+            let direction=forward*cos(angle)+right*sin(angle)
+            let node=SCNNode()
+            let id="commercial-\(i)"
+            node.name=id
+            node.simdPosition=camera+direction*range+SIMD3<Float>(0,Float.random(in:0.25...0.75),0)
+            let visual=SCNNode()
+            let face=SCNBillboardConstraint();face.freeAxes = .Y
+            visual.constraints=[face]
+            node.addChildNode(visual)
+            let board=plate(ad.title,icon:ad.icon,color:ad.color)
+            board.simdScale=SIMD3<Float>(repeating:1.55)
+            visual.addChildNode(board)
+            if ad.style==0 {
+                // Neon surround, fixed center and dimensions.
+                let rim=SCNTorus(ringRadius:1.46,pipeRadius:0.035)
+                rim.materials=[material(ad.color,glow:true)]
+                let ring=SCNNode(geometry:rim)
+                ring.eulerAngles.x=Float.pi/2
+                ring.position.z = -0.07
+                visual.addChildNode(ring)
+            } else if ad.style==2 {
+                let body=SCNBox(width:3.72,height:2.1,length:0.28,chamferRadius:0.22)
+                body.materials=[material(ad.color,glow:false)]
+                let back=SCNNode(geometry:body);back.position.z = -0.18
+                visual.addChildNode(back)
+            }
+            scene.scene.rootNode.addChildNode(node)
+            markers.append(node)
+            commercialNodes[id]=ad
+            logEvent("COMMERCIAL spawn zone=\(zone.id) id=\(id) style=\(ad.style) position=\(node.simdPosition)")
+        }
+        commercialState="Нажмите на бабл · позиции закреплены"
+        logEvent("COMMERCIAL lock generation=\(arStartGeneration) zone=\(zone.id) fixAcc=\(f.horizontalAccuracy) inventory=demo noGeoCorrection=true")
+        refresh()
+    }
+    @objc private func commercialTap(_ recognizer:UITapGestureRecognizer) {
+        guard commercialMode,commercialStarted,!arInterrupted,recognizer.state == .ended,
+              presentedViewController == nil else {return}
+        let p=recognizer.location(in:scene)
+        for hit in scene.hitTest(p,options:nil) {
+            var n:SCNNode?=hit.node
+            while let current=n {
+                if let id=current.name,let ad=commercialNodes[id] {
+                    logEvent("COMMERCIAL tap zone=\(commercialZone?.id ?? "?") id=\(id)")
+                    let alert=UIAlertController(title:ad.title,message:ad.offer+"\nТестовая карточка. Не является реальной скидкой.",preferredStyle:.alert)
+                    alert.addAction(UIAlertAction(title:"Получить демо-предложение",style:.default){[weak self] _ in
+                        self?.logEvent("COMMERCIAL demo_claim id=\(id)")
+                        self?.commercialState="Демо-предложение открыто · позиции сохранены"
+                        self?.refresh()
+                    })
+                    alert.addAction(UIAlertAction(title:"Закрыть",style:.cancel))
+                    present(alert,animated:true)
+                    return
+                }
+                n=current.parent
+            }
+        }
+    }
+
     func fieldNode(_ place:FieldPlace,position:SIMD3<Float>) {
         guard fieldNodes[place._id] == nil else { return }
         let root = SCNNode()
@@ -5047,7 +5189,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         else { labMapMiniHeight?.isActive = true }
         locator.isHidden = mode != 0
         if gravityFusionTest { view.bringSubviewToFront(labMapBar) }
-        aim.isHidden = photoMode || (fieldTest && !gravityFusionTest) || mode==1
+        aim.isHidden = commercialMode || photoMode || (fieldTest && !gravityFusionTest) || mode==1
         if gravityFusionTest {
             logEvent("MAP view mode=\(mode) generation=\(arStartGeneration) noReset=true")
             if let frame = validARFrame() { updateLabMap(frame,record:true) }
@@ -5734,6 +5876,10 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
 
     func refresh() {
+        if commercialMode {
+            status.text="PULLUP! v11.0 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без севера / Fusion"
+            return
+        }
         if fusionTest {
             let gps = fix.map { String(format:"±%.1f м",$0.horizontalAccuracy) } ?? "ожидание"
             let shown = gravityFusionTest ? (labDisplayYaw ?? fusionYaw) : fusionYaw
