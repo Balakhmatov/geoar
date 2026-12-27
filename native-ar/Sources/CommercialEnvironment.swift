@@ -1,6 +1,7 @@
 import UIKit
 import ARKit
 import SceneKit
+import CoreFoundation
 import simd
 
 // v11.5 environmental art lab. No change to geo placement or tracking.
@@ -15,18 +16,30 @@ final class CommercialEnvironment {
     private var lastUpdate:TimeInterval=0
     private var night=false
     private let mask=1<<6
-    private lazy var halo:UIImage = {
-        let f=UIGraphicsImageRendererFormat();f.scale=1;f.opaque=false
-        return UIGraphicsImageRenderer(size:CGSize(width:128,height:128),format:f).image { ctx in
-            let colors=[UIColor(white:1,alpha:0.72).cgColor,UIColor(white:1,alpha:0.25).cgColor,UIColor(white:1,alpha:0).cgColor]
-            if let g=CGGradient(colorsSpace:CGColorSpaceCreateDeviceRGB(),colors:colors as CFArray,locations:[0,0.42,1]) {
-                ctx.cgContext.drawRadialGradient(g,startCenter:CGPoint(x:64,y:64),startRadius:0,endCenter:CGPoint(x:64,y:64),endRadius:62,options:[.drawsAfterEndLocation])
+    private weak var activeScene:SCNScene?
+    private var originalEnvironment:Any?
+    private var originalIntensity:CGFloat=1
+    // A soft studio-sky probe keeps PBR textured materials readable even
+    // when the real camera exposure or AR light estimate is low.
+    private lazy var daySky=makeSky(night:false)
+    private lazy var nightSky=makeSky(night:true)
+    private func makeSky(night:Bool)->UIImage {
+        let f=UIGraphicsImageRendererFormat();f.scale=1;f.opaque=true
+        return UIGraphicsImageRenderer(size:CGSize(width:512,height:256),format:f).image { ctx in
+            let colors:[UIColor] = night
+              ? [UIColor(red:0.72,green:0.78,blue:0.93,alpha:1),UIColor(white:0.58,alpha:1),UIColor(red:0.43,green:0.39,blue:0.37,alpha:1)]
+              : [UIColor(red:0.96,green:0.98,blue:1,alpha:1),UIColor(white:0.87,alpha:1),UIColor(white:0.63,alpha:1)]
+            if let g=CGGradient(colorsSpace:CGColorSpaceCreateDeviceRGB(),colors:colors.map{$0.cgColor} as CFArray,locations:[0,0.55,1]) {
+                ctx.cgContext.drawLinearGradient(g,start:.zero,end:CGPoint(x:0,y:256),options:[.drawsBeforeStartLocation,.drawsAfterEndLocation])
             }
         }
-    }()
+    }
     func attach(to scene:SCNScene) {
         guard root.parent==nil else {return}
         root.name="commercial-environment"
+        activeScene=scene
+        originalEnvironment=scene.lightingEnvironment.contents
+        originalIntensity=scene.lightingEnvironment.intensity
         scene.rootNode.addChildNode(root)
         for (light,type,angles) in [(ambient,SCNLight.LightType.ambient,SCNVector3Zero),(key,.directional,SCNVector3(-0.75,-0.5,0)),(fill,.directional,SCNVector3(-0.15,2.1,0))] {
             light.type=type;light.categoryBitMask=mask
@@ -40,11 +53,20 @@ final class CommercialEnvironment {
     func reset() {
         for node in planes.values {node.removeFromParentNode()}
         planes.removeAll();lastUpdate=0
+        if let scene=activeScene {
+            scene.lightingEnvironment.contents=originalEnvironment
+            scene.lightingEnvironment.intensity=originalIntensity
+        }
+        activeScene=nil;originalEnvironment=nil
         root.removeFromParentNode()
         root.childNodes.forEach{$0.removeFromParentNode()}
     }
     func setNight(_ value:Bool) {
         night=value
+        if let scene=activeScene {
+            scene.lightingEnvironment.contents=value ? nightSky : daySky
+            scene.lightingEnvironment.intensity=value ? 1.15 : 1.40
+        }
         ambient.color=UIColor(white:1,alpha:1);ambient.intensity=value ? 700 : 1150
         key.color=value ? UIColor(red:0.84,green:0.9,blue:1,alpha:1) : UIColor(white:1,alpha:1)
         key.intensity=value ? 1150 : 1550
@@ -110,13 +132,12 @@ final class CommercialEnvironment {
                 CGPoint(x:CGFloat(0.5+(p.x-local.x)/(2*spread)),y:CGFloat(0.5+(p.z-local.z)/(2*spread)))
             }
             guard let mesh=planeMesh(a,uv:uv) else {continue}
-            let m=SCNMaterial();m.diffuse.contents=halo
+            let m=SCNMaterial()
             m.diffuse.wrapS = .clamp;m.diffuse.wrapT = .clamp
             m.lightingModel = .constant;m.blendMode = .add
             m.writesToDepthBuffer=false;m.readsFromDepthBuffer=true;m.isDoubleSided=true
-            // Multiply RGB with a colour using diffuse intensity's texture
-            // tint via emission isn't reliable across SceneKit render paths;
-            // use a colour-specific RGBA image generated once below instead.
+            // Color is baked only into the radial transparent texture;
+            // no global tint of the camera image.
             m.diffuse.contents=coloredHalo(neon:neon)
             mesh.materials=[m]
             let n=SCNNode(geometry:mesh)
