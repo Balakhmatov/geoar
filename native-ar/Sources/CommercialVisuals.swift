@@ -184,8 +184,11 @@ enum CommercialVisuals {
     // faces the viewer, in 3D it has a fixed orientation and can be orbited.
     // Normalize to unit longest extent; app controls real AR size separately.
     // A missing model is reported, not disguised as a low-quality icon.
-    // Demo source: https://grab3d.com/models/food/cake-slice/ (CC0 1.0).
-    // The build attempts to bundle the vendor's exact USDZ; no claim of photogrammetry.
+    // v11.7: actual photogrammetry scan, not procedural food geometry.
+    // Nodef Open Pipeline, Public Domain USDZ, orange_1.usdz, public domain.
+    // https://github.com/Misfits-Rebels-Outcasts/Public-Domain-USDZ
+    // Source revision 2b41a86e79c902e014ee58a8d704423ed295cd9e.
+    // Preserve original textures and mesh for the visual lab; same asset for 2.5D and 3D.
     private static var imported:SCNNode?
     private static var bundleChecked=false
     private static var bundled:SCNNode?
@@ -221,9 +224,9 @@ enum CommercialVisuals {
         if imported != nil {return "imported"}
         if !bundleChecked {
             bundleChecked=true
-            if let url=Bundle.main.url(forResource:"CakeDemo",withExtension:"usdz") {bundled=normalizedModel(url)}
+            if let url=Bundle.main.url(forResource:"OrangeScanDemo",withExtension:"usdz") {bundled=normalizedModel(url)}
         }
-        return bundled==nil ? "missing" : "bundled-cake"
+        return bundled==nil ? "missing" : "bundled-orange-scan"
     }
     static func make(_ format:CommercialFormat)->SCNNode? {
         let visual=SCNNode()
