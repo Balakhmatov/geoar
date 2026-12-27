@@ -467,7 +467,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build v11.6-commercial-kb-zone legacy=v10.12-shops")
+        logEvent("build v11.7-commercial-kb-zone legacy=v10.12-shops")
         scene.addGestureRecognizer(UITapGestureRecognizer(target:self,action:#selector(commercialTap(_:))))
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
@@ -765,12 +765,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         commercialLightingControl.addTarget(self,action:#selector(commercialLightingChanged),for:.valueChanged)
         commercialPreviewControls.addArrangedSubview(commercialLightingControl)
         // Keep advanced tests in one collapsible row, not another full screen.
-        let advanced=button("Свет / перекрытие / вращение",#selector(commercialToggleEnvironmentControls))
+        let advanced=button("Свет / тени / вращение",#selector(commercialToggleEnvironmentControls))
         commercialPreviewControls.addArrangedSubview(advanced)
         commercialEnvironmentControls.axis = .vertical;commercialEnvironmentControls.spacing=2
         for (title,toggle,action,on) in [
             ("Вращение 3D",commercialSpinSwitch,#selector(commercialSpinChanged),false),
-            ("Перекрытие плоскостями",commercialOcclusionSwitch,#selector(commercialEnvironmentChanged),true),
             ("Свет на окружении",commercialSpillSwitch,#selector(commercialEnvironmentChanged),true),
             ("Мягкая тень",commercialShadowSwitch,#selector(commercialEnvironmentChanged),true),
             ("Показать плоскости",commercialPlaneDebugSwitch,#selector(commercialEnvironmentChanged),false)
@@ -1179,12 +1178,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                 if commercialMode {
                     // Passive detection only, never blocks content on a scan.
                     config.planeDetection=[.horizontal,.vertical]
-                    if ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth) {
-                        config.frameSemantics.insert(.personSegmentationWithDepth)
-                    }
+                    // v11.7: no physical-object/person occlusion for the pilot.
+                    // Keep passive plane detection for spill and grounding shadows.
                     commercialEnvironment.attach(to:scene.scene)
                     commercialEnvironment.setNight(commercialLightingControl.selectedSegmentIndex==1)
-                    logEvent("COMMERCIAL environment planes=true peopleDepth=\(config.frameSemantics.contains(.personSegmentationWithDepth))")
+                    logEvent("COMMERCIAL environment planes=true occlusion=false peopleDepth=false")
                 }
                 if photoMode {
                     config.detectionImages = photoReferences
@@ -1487,7 +1485,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         if commercialMode {
             updateCommercial(frame)
             commercialEnvironment.attach(to:scene.scene)
-            commercialEnvironment.update(frame:frame,ad:markers.first(where:{$0.name=="commercial-demo"}),size:commercialVisualScale,neon:commercialFormat == .neon,occlusion:commercialOcclusionSwitch.isOn,spill:commercialSpillSwitch.isOn,shadow:commercialShadowSwitch.isOn,debug:commercialPlaneDebugSwitch.isOn)
+            commercialEnvironment.update(frame:frame,ad:markers.first(where:{$0.name=="commercial-demo"}),size:commercialVisualScale,neon:commercialFormat == .neon,occlusion:false,spill:commercialSpillSwitch.isOn,shadow:commercialShadowSwitch.isOn,debug:commercialPlaneDebugSwitch.isOn)
         }
         if photoMode { updatePhotoSign(frame) }
         if fusionTest { updateFusion(frame) }
@@ -2671,7 +2669,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.6-commercial-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.7-commercial-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -3235,7 +3233,6 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     private let commercialDistanceLabel=UILabel()
     private let commercialLightingControl=UISegmentedControl(items:["День","Ночь"])
     private let commercialSpinSwitch=UISwitch()
-    private let commercialOcclusionSwitch=UISwitch()
     private let commercialSpillSwitch=UISwitch()
     private let commercialShadowSwitch=UISwitch()
     private let commercialPlaneDebugSwitch=UISwitch()
@@ -3477,7 +3474,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         logEvent("COMMERCIAL lighting mode=\(commercialLightingControl.selectedSegmentIndex==1 ? "night" : "day")")
     }
     @objc private func commercialEnvironmentChanged() {
-        logEvent("COMMERCIAL environment occlusion=\(commercialOcclusionSwitch.isOn) spill=\(commercialSpillSwitch.isOn) shadow=\(commercialShadowSwitch.isOn) debug=\(commercialPlaneDebugSwitch.isOn)")
+        logEvent("COMMERCIAL environment occlusion=false spill=\(commercialSpillSwitch.isOn) shadow=\(commercialShadowSwitch.isOn) debug=\(commercialPlaneDebugSwitch.isOn)")
     }
     @objc private func commercialSpinChanged() {
         if let root=markers.first(where:{$0.name=="commercial-demo"}),let visual=root.childNodes.first {updateCommercialSpin(visual)}
@@ -6262,7 +6259,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
 
     func refresh() {
         if commercialMode {
-            status.text="PULLUP! v11.6 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
+            status.text="PULLUP! v11.7 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
             return
         }
         if fusionTest {
