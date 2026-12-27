@@ -27,16 +27,9 @@ jobs:
           xcodebuild -project PullUpAR.xcodeproj -scheme PullUpAR -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/PullUpAR.app Payload/
-          # v11.4: optional CC0 textured cake demo from Grab3D. Source URL and
-          # license are documented in the native source. Keep a working native
-          # build even if the vendor is unavailable; local USDZ import remains.
-          if curl -fL --retry 1 --max-time 35 --max-filesize 10000000 'https://grab3d.com/dl/cake-slice/cake-slice.usdz' -o /tmp/PullUpCake.usdz && unzip -tq /tmp/PullUpCake.usdz && unzip -Z1 /tmp/PullUpCake.usdz | grep -Eq '\.(usd|usdc|usda)
-          zip -qr PullUpAR.ipa Payload
-      - uses: actions/upload-artifact@v4
-        with:
-          name: PullUpAR-unsigned
-          path: native-ar/PullUpAR.ipa
-; then
+          # CC0 cake demo: https://grab3d.com/models/food/cake-slice/
+          # Optional asset; local USDZ import still works if vendor is unavailable.
+          if curl -fL --retry 1 --max-time 35 --max-filesize 10000000 'https://grab3d.com/dl/cake-slice/cake-slice.usdz' -o /tmp/PullUpCake.usdz && unzip -tq /tmp/PullUpCake.usdz && unzip -Z1 /tmp/PullUpCake.usdz | grep -Eq '\.(usd|usdc|usda)$'; then
             cp /tmp/PullUpCake.usdz Payload/PullUpAR.app/CakeDemo.usdz
             shasum -a 256 Payload/PullUpAR.app/CakeDemo.usdz
             wc -c Payload/PullUpAR.app/CakeDemo.usdz
