@@ -7,8 +7,39 @@ final class LaunchMap: UIView, MKMapViewDelegate {
         var label=""
     }
     private var numbers=[NumberPin]()
+    private var zones=[MKPolygon]()
+    private var currentZone:CommercialZone?
     var database:Novgorod? { didSet {refreshNumbers()} }
-    func mapView(_ mapView:MKMapView,regionDidChangeAnimated animated:Bool) {refreshNumbers()}
+    func mapView(_ mapView:MKMapView,regionDidChangeAnimated animated:Bool) {refreshNumbers();refreshZones()}
+    // Pilot inventory grid: fixed IDs across sessions; the highlighted GPS cell
+    // is eligibility only. Draw visible cells, not every polygon in the city.
+    private func refreshZones() {
+        map.removeOverlays(zones);zones.removeAll()
+        let r=map.region
+        guard r.span.latitudeDelta<0.018,r.span.longitudeDelta<0.032 else {return}
+        let a=CommercialZone(CLLocationCoordinate2D(latitude:r.center.latitude-r.span.latitudeDelta/2,
+            longitude:r.center.longitude-r.span.longitudeDelta/2))
+        let b=CommercialZone(CLLocationCoordinate2D(latitude:r.center.latitude+r.span.latitudeDelta/2,
+            longitude:r.center.longitude+r.span.longitudeDelta/2))
+        guard a.east<=b.east,a.north<=b.north,(b.east-a.east+1)*(b.north-a.north+1)<=400 else {return}
+        for x in a.east...b.east {for y in a.north...b.north {
+            let zone=CommercialZone(east:x,north:y)
+            let coords=zone.corners
+            let polygon=MKPolygon(coordinates:coords,count:coords.count)
+            polygon.title=zone==currentZone ? "selected" : zone.id
+            zones.append(polygon)
+        }}
+        map.addOverlays(zones,level:.aboveRoads)
+    }
+    func mapView(_ mapView:MKMapView,rendererFor overlay:MKOverlay)->MKOverlayRenderer {
+        guard let polygon=overlay as? MKPolygon else {return MKOverlayRenderer(overlay:overlay)}
+        let renderer=MKPolygonRenderer(polygon:polygon)
+        let selected=polygon.title=="selected"
+        renderer.fillColor=UIColor.systemBlue.withAlphaComponent(selected ? 0.19 : 0.025)
+        renderer.strokeColor=UIColor.systemBlue.withAlphaComponent(selected ? 0.9 : 0.40)
+        renderer.lineWidth=selected ? 2 : 0.7
+        return renderer
+    }
     private func refreshNumbers() {
         guard let db=database else {return}
         let center=map.centerCoordinate
@@ -52,7 +83,7 @@ final class LaunchMap: UIView, MKMapViewDelegate {
         status.font = .preferredFont(forTextStyle: .subheadline)
         status.numberOfLines = 0
         status.textColor = .secondaryLabel
-        status.text = "Уточняем положение по GPS…"
+        status.text = "Рекламные зоны · 100 × 100 м · ждём GPS…"
         var config = UIButton.Configuration.filled()
         config.title = "Открыть AR"
         config.image = UIImage(systemName: "camera.viewfinder")
@@ -118,8 +149,9 @@ final class LaunchMap: UIView, MKMapViewDelegate {
             map.setRegion(MKCoordinateRegion(center: fix.coordinate, latitudinalMeters: 450,
                                               longitudinalMeters: 450), animated: false)
         }
-        let description = ready ? "Стартовая позиция подготовлена" : "Уточняем положение"
-        status.text = String(format: "GPS ±%.0f м · %@", fix.horizontalAccuracy, description)
+        let zone=CommercialZone(fix.coordinate)
+        if currentZone != zone {currentZone=zone;refreshZones()}
+        status.text=String(format:"GPS ±%.0f м · %@",fix.horizontalAccuracy,zone.id)+"\nЯчейки рекламного показа · тестовая сетка"
         expiry?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.clear() }
         expiry = work
