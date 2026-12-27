@@ -467,7 +467,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build v11.3-commercial-kb-zone legacy=v10.12-shops")
+        logEvent("build v11.4-commercial-kb-zone legacy=v10.12-shops")
         scene.addGestureRecognizer(UITapGestureRecognizer(target:self,action:#selector(commercialTap(_:))))
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
@@ -731,6 +731,25 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         commercialFormatControl.heightAnchor.constraint(equalToConstant:34).isActive=true
         commercialFormatControl.isHidden = !commercialMode
         panel.addArrangedSubview(commercialFormatControl)
+        let near=button("Поставить рядом · 2 м",#selector(commercialPlaceNear))
+        let load=button("Импорт USDZ",#selector(commercialImport))
+        let previewButtons=UIStackView(arrangedSubviews:[near,load])
+        previewButtons.axis = .horizontal;previewButtons.distribution = .fillEqually;previewButtons.spacing=6
+        commercialSizeLabel.font = .monospacedDigitSystemFont(ofSize:12,weight:.medium)
+        commercialSizeLabel.textColor = .white
+        commercialSizeLabel.text="Размер: авто"
+        commercialSizeSlider.minimumValue=0.25
+        commercialSizeSlider.maximumValue=12
+        commercialSizeSlider.value=1.2
+        commercialSizeSlider.addTarget(self,action:#selector(commercialSizeChanged),for:.valueChanged)
+        let sizeRow=UIStackView(arrangedSubviews:[commercialSizeLabel,commercialSizeSlider])
+        sizeRow.axis = .horizontal;sizeRow.alignment = .center;sizeRow.spacing=8
+        commercialSizeLabel.setContentHuggingPriority(.required,for:.horizontal)
+        commercialPreviewControls.axis = .vertical;commercialPreviewControls.spacing=3
+        commercialPreviewControls.addArrangedSubview(previewButtons)
+        commercialPreviewControls.addArrangedSubview(sizeRow)
+        commercialPreviewControls.isHidden = !commercialMode
+        panel.addArrangedSubview(commercialPreviewControls)
         auditBanner.textColor = .white
         auditBanner.backgroundColor = UIColor.black.withAlphaComponent(0.65)
         auditBanner.font = .systemFont(ofSize: 15, weight: .semibold)
@@ -931,6 +950,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     @objc func clear() {
         commercialNodes.removeAll();commercialZone=nil;commercialStarted=false;commercialState="Ожидание GPS и камеры"
         commercialResumeAt=nil;commercialNormalSince=nil;commercialVisualScale=1
+        commercialInitialFacing=0;commercialNear=false
+        commercialSizeLabel.text="Размер: авто"
         markers.forEach { $0.removeFromParentNode() }
         markers.removeAll()
         crossIDs.removeAll()
@@ -980,6 +1001,9 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         calibration.isHidden = true
         auditButton?.isHidden = commercialMode
         commercialFormatControl.isHidden = !commercialMode
+        commercialPreviewControls.isHidden = !commercialMode
+        scene.antialiasingMode = commercialMode ? .multisampling4X : .none
+        scene.autoenablesDefaultLighting = commercialMode
         radar.isHidden = photoMode || fieldTest || commercialMode
         aim.isHidden = photoMode || (fieldTest && !gravityFusionTest)
         labControls.isHidden = !gravityFusionTest
@@ -2594,7 +2618,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.3-commercial-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.4-commercial-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -2892,6 +2916,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         present(picker,animated:true)
     }
     func documentPicker(_ controller: UIDocumentPickerViewController,didPickDocumentsAt urls: [URL]) {
+        if commercialMode,let url=urls.first {commercialImportUSDZ(url);return}
         guard photoMode, let url = urls.first else { return }
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
@@ -3145,6 +3170,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     private let commercialFormatControl=UISegmentedControl(items:CommercialFormat.allCases.map{$0.title})
     private var commercialFormat:CommercialFormat = .neon
     private var commercialVisualScale:Float=1
+    private var commercialInitialFacing:Float=0
+    private var commercialNear=false
+    private let commercialPreviewControls=UIStackView()
+    private let commercialSizeLabel=UILabel()
+    private let commercialSizeSlider=UISlider()
     private var commercialZone:CommercialZone?
     private var commercialStarted=false
     private var commercialResumeAt:TimeInterval?
@@ -3243,11 +3273,15 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         node.simdPosition=camera+displacement+SIMD3<Float>(0,3,0)
         // Scale once from initial range, not on camera motion. All formats
         // share this exact root; only visual children change when selecting.
-        commercialVisualScale=max(1.0,min(2.8,simd_length(displacement)*0.10/3.6))
+        commercialVisualScale=max(1.2,min(12,simd_length(displacement)*0.15))
+        commercialInitialFacing=atan2(-displacement.x,-displacement.z)
+        commercialSizeSlider.value=commercialVisualScale
+        commercialSizeLabel.text=String(format:"Размер: %.1f м",commercialVisualScale)
         scene.scene.rootNode.addChildNode(node)
         markers.append(node)
-        applyCommercialVisual(to:node)
-        commercialState="Демо · \(commercialFormat.title) · позиция закреплена"
+        if applyCommercialVisual(to:node) {
+            commercialState="Демо · \(commercialFormat.title) · позиция закреплена"
+        }
         logEvent("COMMERCIAL spawn zone=\(zone.id) userCell=\(CommercialZone(f.coordinate).id) id=\(id) source=\(source) yawDeg=\(String(describing:seedYaw)) center=\(zone.center.latitude),\(zone.center.longitude) centerDistance=\(distance) position=\(node.simdPosition) scale=\(commercialVisualScale)")
         logEvent("COMMERCIAL lock generation=\(arStartGeneration) zone=\(zone.id) fixAcc=\(f.horizontalAccuracy) inventory=private-demo noGeoCorrection=true")
         refresh()
@@ -3256,35 +3290,118 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     // v11.3: format previews are fictional, not an actual advertiser's campaign.
     // Replace only child geometry. Preserve root position, session, eligibility,
     // interruption state and initial scale. Do not trigger reset() on selection.
-    private func applyCommercialVisual(to root:SCNNode) {
+    @discardableResult private func applyCommercialVisual(to root:SCNNode)->Bool {
         root.childNodes.forEach{$0.removeFromParentNode()}
-        let visual=CommercialVisuals.make(commercialFormat)
+        if let id=root.name {commercialNodes.removeValue(forKey:id)}
+        guard let visual=CommercialVisuals.make(commercialFormat) else {
+            commercialState="USDZ не загружен · нажмите Импорт USDZ"
+            logEvent("COMMERCIAL asset missing format=\(commercialFormat.title)")
+            return false
+        }
         visual.simdScale=SIMD3<Float>(repeating:commercialVisualScale)
+        if commercialFormat == .spatial {visual.eulerAngles.y=commercialInitialFacing}
         root.addChildNode(visual)
         let ad:CommercialAd
         switch commercialFormat {
         case .neon:
             ad=CommercialAd(title:"CAFE · неон",icon:"",offer:"Демонстрация анимированных неоновых трубок.",color:.systemPink,style:0)
         case .billboard:
-            ad=CommercialAd(title:"LUMIÈRE · 2,5D",icon:"",offer:"Демонстрация изображения товара, обращённого к камере.",color:.systemPink,style:1)
+            ad=CommercialAd(title:"Товар · 2,5D",icon:"",offer:"Объёмная модель, всегда обращённая лицевой стороной.",color:.systemPink,style:1)
         case .spatial:
-            ad=CommercialAd(title:"Подарок · 3D",icon:"",offer:"Демонстрация объёмной модели, доступной для осмотра со всех сторон.",color:.systemRed,style:2)
+            ad=CommercialAd(title:"Товар · 3D",icon:"",offer:"Текстурированная модель. Можно обойти со всех сторон.",color:.systemRed,style:2)
         }
         if let id=root.name {commercialNodes[id]=ad}
-        logEvent("COMMERCIAL visual format=\(commercialFormat.title) fixedPosition=\(root.simdPosition) generation=\(arStartGeneration)")
+        logEvent("COMMERCIAL visual format=\(commercialFormat.title) asset=\(commercialFormat == .neon ? "native" : CommercialVisuals.modelSource) fixedPosition=\(root.simdPosition) size=\(commercialVisualScale) generation=\(arStartGeneration)")
+        return true
     }
 
     @objc private func commercialFormatChanged() {
         guard commercialMode,let format=CommercialFormat(rawValue:commercialFormatControl.selectedSegmentIndex) else {return}
         commercialFormat=format
         if let root=markers.first(where:{$0.name=="commercial-demo"}) {
-            applyCommercialVisual(to:root)
-            if commercialResumeAt==nil && !arInterrupted {
-                commercialState="Демо · \(format.title) · позиция закреплена"
+            if applyCommercialVisual(to:root),commercialResumeAt==nil && !arInterrupted {
+                commercialState="\(commercialNear ? "Ближний тест" : "Демо") · \(format.title) · закреплено"
             }
         }
         refresh()
     }
+
+    // Explicit, local-only art lab. Does not require GPS or geographic north.
+    // The user intentionally places the root once; subsequent movement only
+    // changes viewpoint. Legacy geographic campaign selection is unaffected.
+    @objc private func commercialPlaceNear() {
+        guard commercialMode,commercialResumeAt==nil,let frame=validARFrame() else {
+            commercialState="Дождитесь нормального трекинга AR";refresh();return
+        }
+        let t=frame.camera.transform
+        let flat=SIMD3<Float>(-t.columns.2.x,0,-t.columns.2.z)
+        guard simd_length(flat)>0.35 else {commercialState="Поднимите камеру";refresh();return}
+        let forward=simd_normalize(flat)
+        let camera=SIMD3<Float>(t.columns.3.x,t.columns.3.y,t.columns.3.z)
+        let node:SCNNode
+        if let old=markers.first(where:{$0.name=="commercial-demo"}) {node=old}
+        else {
+            node=SCNNode();node.name="commercial-demo"
+            scene.scene.rootNode.addChildNode(node);markers.append(node)
+        }
+        node.simdPosition=camera+forward*2+SIMD3<Float>(0,-0.25,0)
+        node.isHidden=false
+        commercialMotion.stopDeviceMotionUpdates()
+        commercialStarted=true;commercialNear=true
+        commercialInitialFacing=atan2(-forward.x,-forward.z)
+        commercialVisualScale=1.15
+        commercialSizeSlider.value=commercialVisualScale
+        commercialSizeLabel.text=String(format:"Размер: %.1f м",commercialVisualScale)
+        if applyCommercialVisual(to:node) {commercialState="Ближний тест · обойдите объект"}
+        logEvent("COMMERCIAL art lab placed range=2 noGPS=true position=\(node.simdPosition)")
+        refresh()
+    }
+
+    @objc private func commercialSizeChanged() {
+        guard commercialMode else {return}
+        commercialVisualScale=commercialSizeSlider.value
+        commercialSizeLabel.text=String(format:"Размер: %.1f м",commercialVisualScale)
+        if let root=markers.first(where:{$0.name=="commercial-demo"}),let visual=root.childNodes.first {
+            visual.simdScale=SIMD3<Float>(repeating:commercialVisualScale)
+        }
+    }
+
+    @objc private func commercialImport() {
+        guard commercialMode else {return}
+        let type=UTType(filenameExtension:"usdz") ?? .data
+        let picker=UIDocumentPickerViewController(forOpeningContentTypes:[type],asCopy:true)
+        picker.delegate=self;picker.allowsMultipleSelection=false
+        present(picker,animated:true)
+    }
+
+    private func commercialImportUSDZ(_ url:URL) {
+        let access=url.startAccessingSecurityScopedResource()
+        defer {if access {url.stopAccessingSecurityScopedResource()}}
+        let fm=FileManager.default
+        do {
+            let bytes=try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
+            guard url.pathExtension.lowercased()=="usdz",bytes>0,bytes<=30_000_000 else {
+                commercialState="Нужен USDZ до 30 МБ";refresh();return
+            }
+            let folder=try fm.url(for:.documentDirectory,in:.userDomainMask,appropriateFor:nil,create:true)
+            let dest=folder.appendingPathComponent("PullUpModel-\(UUID().uuidString).usdz")
+            try fm.copyItem(at:url,to:dest)
+            guard CommercialVisuals.importUSDZ(dest) else {
+                try? fm.removeItem(at:dest)
+                commercialState="Не удалось прочитать геометрию USDZ";refresh();return
+            }
+            logEvent("COMMERCIAL imported USDZ bytes=\(bytes)")
+            if commercialFormat == .neon {
+                commercialFormat = .spatial
+                commercialFormatControl.selectedSegmentIndex=CommercialFormat.spatial.rawValue
+            }
+            if let root=markers.first(where:{$0.name=="commercial-demo"}) {
+                if applyCommercialVisual(to:root) {commercialState="USDZ импортирован · позиция сохранена"}
+            } else {commercialState="USDZ импортирован · поставьте рядом"}
+            refresh()
+        } catch {commercialState="Ошибка импорта USDZ";logEvent("COMMERCIAL import error \(error.localizedDescription)");refresh()}
+    }
+
     @objc private func commercialTap(_ recognizer:UITapGestureRecognizer) {
         guard commercialMode,commercialStarted,!arInterrupted,commercialResumeAt==nil,recognizer.state == .ended,
               presentedViewController == nil else {return}
@@ -6018,7 +6135,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
 
     func refresh() {
         if commercialMode {
-            status.text="PULLUP! v11.3 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
+            status.text="PULLUP! v11.4 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
             return
         }
         if fusionTest {
