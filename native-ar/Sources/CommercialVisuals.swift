@@ -234,7 +234,29 @@ enum CommercialVisuals {
         } else {
             _=modelSource
             guard let model=imported ?? bundled else {return nil}
-            visual.addChildNode(model.clone())
+            let copy=model.clone()
+            // v11.6: preserve texture and geometry. Increase chroma BEFORE
+            // lighting, rather than boosting several lights until whites clip.
+            // Copy shared materials so the cached source stays unmodified.
+            copy.enumerateChildNodes { node,_ in
+                guard let original=node.geometry,let geo=original.copy() as? SCNGeometry else {return}
+                geo.materials=original.materials.map { originalMaterial in
+                    guard let m=originalMaterial.copy() as? SCNMaterial else {return originalMaterial}
+                    var shaders=m.shaderModifiers ?? [:]
+                    if shaders[.surface]==nil {
+                        shaders[.surface] = """
+                        #pragma body
+                        float3 pullupRGB = _surface.diffuse.rgb;
+                        float pullupLuma = dot(pullupRGB, float3(0.2126, 0.7152, 0.0722));
+                        _surface.diffuse.rgb = clamp(mix(float3(pullupLuma), pullupRGB, 1.16), float3(0.0), float3(1.0));
+                        """
+                        m.shaderModifiers=shaders
+                    }
+                    return m
+                }
+                node.geometry=geo
+            }
+            visual.addChildNode(copy)
         }
         if format != .spatial {
             let face=SCNBillboardConstraint();face.freeAxes = .Y
