@@ -467,7 +467,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build v11.5-commercial-kb-zone legacy=v10.12-shops")
+        logEvent("build v11.6-commercial-kb-zone legacy=v10.12-shops")
         scene.addGestureRecognizer(UITapGestureRecognizer(target:self,action:#selector(commercialTap(_:))))
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
@@ -771,7 +771,9 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         for (title,toggle,action,on) in [
             ("Вращение 3D",commercialSpinSwitch,#selector(commercialSpinChanged),false),
             ("Перекрытие плоскостями",commercialOcclusionSwitch,#selector(commercialEnvironmentChanged),true),
-            ("Свет на окружении",commercialSpillSwitch,#selector(commercialEnvironmentChanged),true)
+            ("Свет на окружении",commercialSpillSwitch,#selector(commercialEnvironmentChanged),true),
+            ("Мягкая тень",commercialShadowSwitch,#selector(commercialEnvironmentChanged),true),
+            ("Показать плоскости",commercialPlaneDebugSwitch,#selector(commercialEnvironmentChanged),false)
         ] {
             let label=UILabel();label.text=title;label.textColor = .white;label.font = .systemFont(ofSize:12)
             toggle.isOn=on;toggle.addTarget(self,action:action,for:.valueChanged)
@@ -1485,7 +1487,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         if commercialMode {
             updateCommercial(frame)
             commercialEnvironment.attach(to:scene.scene)
-            commercialEnvironment.update(frame:frame,ad:markers.first(where:{$0.name=="commercial-demo"}),size:commercialVisualScale,neon:commercialFormat == .neon,occlusion:commercialOcclusionSwitch.isOn,spill:commercialSpillSwitch.isOn)
+            commercialEnvironment.update(frame:frame,ad:markers.first(where:{$0.name=="commercial-demo"}),size:commercialVisualScale,neon:commercialFormat == .neon,occlusion:commercialOcclusionSwitch.isOn,spill:commercialSpillSwitch.isOn,shadow:commercialShadowSwitch.isOn,debug:commercialPlaneDebugSwitch.isOn)
         }
         if photoMode { updatePhotoSign(frame) }
         if fusionTest { updateFusion(frame) }
@@ -2601,6 +2603,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         let arHeading = wrapDegrees(atan2(Double(-t.columns.2.x),Double(t.columns.2.z))*180/Double.pi)
         let nodes = markers.enumerated().map { i,n in "\(i+1):\(n.simdPosition)" }.joined(separator:";")
         if commercialMode {
+            logEvent("COMMERCIAL ENV \(commercialEnvironment.diagnostics)")
             logEvent("COMMERCIAL frame generation=\(arStartGeneration) zone=\(commercialZone?.id ?? "none") tracking=\(frame.camera.trackingState) gps=\(gps) camera=\(camera) nodes=\(nodes) fixed=true")
             return
         }
@@ -2668,7 +2671,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.5-commercial-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.6-commercial-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -2677,7 +2680,10 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         } catch { notice = "Ошибка экспорта: \(error.localizedDescription)"; refresh() }
     }
     func updateLocator() {
-        if commercialMode {locator.text=commercialState;return}
+        if commercialMode {
+            locator.text=commercialState+(commercialPlaneDebugSwitch.isOn ? "\n"+commercialEnvironment.diagnostics : "")
+            return
+        }
         if gravityFusionTest {
             if let frame = validARFrame(),!fieldNodes.isEmpty {
                 if !labMap.isHidden { updateLabMap(frame,record:false) }
@@ -3231,6 +3237,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     private let commercialSpinSwitch=UISwitch()
     private let commercialOcclusionSwitch=UISwitch()
     private let commercialSpillSwitch=UISwitch()
+    private let commercialShadowSwitch=UISwitch()
+    private let commercialPlaneDebugSwitch=UISwitch()
     private let commercialEnvironmentControls=UIStackView()
     private let commercialEnvironment=CommercialEnvironment()
     private var commercialDistanceOrigin:SIMD3<Float>?
@@ -3469,7 +3477,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         logEvent("COMMERCIAL lighting mode=\(commercialLightingControl.selectedSegmentIndex==1 ? "night" : "day")")
     }
     @objc private func commercialEnvironmentChanged() {
-        logEvent("COMMERCIAL environment occlusion=\(commercialOcclusionSwitch.isOn) spill=\(commercialSpillSwitch.isOn)")
+        logEvent("COMMERCIAL environment occlusion=\(commercialOcclusionSwitch.isOn) spill=\(commercialSpillSwitch.isOn) shadow=\(commercialShadowSwitch.isOn) debug=\(commercialPlaneDebugSwitch.isOn)")
     }
     @objc private func commercialSpinChanged() {
         if let root=markers.first(where:{$0.name=="commercial-demo"}),let visual=root.childNodes.first {updateCommercialSpin(visual)}
@@ -6254,7 +6262,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
 
     func refresh() {
         if commercialMode {
-            status.text="PULLUP! v11.5 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
+            status.text="PULLUP! v11.6 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
             return
         }
         if fusionTest {
