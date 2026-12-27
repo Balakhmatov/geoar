@@ -75,6 +75,9 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     var photoMode: Bool { selectedModeIndex == 3 }
     var commercialMode: Bool { selectedModeIndex == 9 }
+    var rurikMode: Bool { selectedModeIndex == 10 }
+    private let rurik = RurikExperience()
+    private let rurikControls = UIStackView()
     var fieldTest: Bool { (4...8).contains(selectedModeIndex) }
     var hybridTest: Bool { selectedModeIndex == 5 }
     var fusionTest: Bool { selectedModeIndex == 6 || stableTest }
@@ -303,7 +306,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     let fieldVisionQueue = DispatchQueue(label:"pullup.field.vision")
     var fieldMapURL: URL { FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent("field-test-v1.worldmap") }
 
-    var nonMagneticMode: Bool { gameWorldMode || photoMode || commercialMode }
+    var nonMagneticMode: Bool { gameWorldMode || photoMode || commercialMode || rurikMode }
     var photoReferences = Set<ARReferenceImage>()
     var photoVenue = "ROSTIC'S"
     var photoImportButton: UIButton?
@@ -439,7 +442,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var lastMotionError: String?
     var motionNeedsMovement = false
     let northMode = UIButton(type:.system)
-    let modeNames = ["Север","Gravity","Game","Фото","Гео","Микс","Fusion","Stable","Gravity Fusion","Рекламные зоны"]
+    let modeNames = ["Север","Gravity","Game","Фото","Гео","Микс","Fusion","Stable","Gravity Fusion","Рекламные зоны","Тысячелетие России · Рюрик"]
     var selectedModeIndex = 9
     var gameWorldMode: Bool { selectedModeIndex == 2 }
     var gameWorldLocked = false
@@ -467,7 +470,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build v11.7-commercial-kb-zone legacy=v10.12-shops")
+        logEvent("build v11.8-rurik-pilot legacy=v11.7-commercial")
         scene.addGestureRecognizer(UITapGestureRecognizer(target:self,action:#selector(commercialTap(_:))))
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
@@ -783,6 +786,16 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         commercialPreviewControls.addArrangedSubview(commercialEnvironmentControls)
         commercialPreviewControls.isHidden = !commercialMode
         panel.addArrangedSubview(commercialPreviewControls)
+        rurikControls.axis = .horizontal
+        rurikControls.distribution = .fillEqually
+        rurikControls.spacing = 4
+        for b in [button("Фотоопора +",#selector(rurikCapture)),button("Показать",#selector(rurikPreview)),button("Повтор",#selector(rurikRepeat))] {
+            b.titleLabel?.font = .systemFont(ofSize:13,weight:.semibold)
+            b.titleLabel?.adjustsFontSizeToFitWidth = true
+            rurikControls.addArrangedSubview(b)
+        }
+        rurikControls.isHidden = true
+        panel.addArrangedSubview(rurikControls)
         auditBanner.textColor = .white
         auditBanner.backgroundColor = UIColor.black.withAlphaComponent(0.65)
         auditBanner.font = .systemFont(ofSize: 15, weight: .semibold)
@@ -981,6 +994,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     @objc func togglePanel() { setSettingsVisible(controls.isHidden) }
     @objc func clear() {
+        rurik.reset()
         commercialNodes.removeAll();commercialZone=nil;commercialStarted=false;commercialState="Ожидание GPS и камеры"
         commercialResumeAt=nil;commercialNormalSince=nil;commercialVisualScale=1
         commercialInitialFacing=0;commercialNear=false
@@ -1019,7 +1033,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     @objc func changeNorthMode() {
         localGravityMode = selectedModeIndex == 1
-        photoOtherControls.forEach { $0.isHidden = photoMode || fieldTest || commercialMode }
+        photoOtherControls.forEach { $0.isHidden = photoMode || fieldTest || commercialMode || rurikMode }
         gameDisabledControls.forEach { $0.isHidden = nonMagneticMode || fieldTest }
         fieldMapControls.forEach { v in
             let mapControl = (v as? UIButton)?.currentTitle?.hasPrefix("WorldMap:") == true
@@ -1035,13 +1049,15 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         photoServerLastRequest = .distantPast
         auditBanner.isHidden = nonMagneticMode || fieldTest
         calibration.isHidden = true
-        auditButton?.isHidden = commercialMode
+        auditButton?.isHidden = commercialMode || rurikMode
         commercialFormatControl.isHidden = !commercialMode
         commercialPreviewControls.isHidden = !commercialMode
+        rurikControls.isHidden = !rurikMode
+        if rurikMode { rurik.loadReferences() }
         scene.antialiasingMode = commercialMode ? .multisampling4X : .none
         scene.autoenablesDefaultLighting = false
         scene.automaticallyUpdatesLighting = !commercialMode
-        radar.isHidden = photoMode || fieldTest || commercialMode
+        radar.isHidden = photoMode || fieldTest || commercialMode || rurikMode
         aim.isHidden = photoMode || (fieldTest && !gravityFusionTest)
         labControls.isHidden = !gravityFusionTest
         labMapBar.isHidden = !gravityFusionTest
@@ -1080,7 +1096,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         reset()
         if fieldTest { reloadFieldTest() }
-        if commercialMode { setSettingsVisible(false) }
+        if commercialMode || rurikMode { setSettingsVisible(false) }
     }
     @objc func reset() {
         fieldMapPending = false
@@ -1212,7 +1228,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         return frame
     }
     func checkAROrientation(_ frame: ARFrame) {
-        if commercialMode || gravityFusionTest || photoMode || (fieldTest && !fusionTest) { return }
+        if commercialMode || rurikMode || gravityFusionTest || photoMode || (fieldTest && !fusionTest) { return }
         if gameWorldMode {
             if !arChecked, case .normal = frame.camera.trackingState {
                 arChecked = true
@@ -1487,6 +1503,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             commercialEnvironment.attach(to:scene.scene)
             commercialEnvironment.update(frame:frame,ad:markers.first(where:{$0.name=="commercial-demo"}),size:commercialVisualScale,neon:commercialFormat == .neon,occlusion:false,spill:commercialSpillSwitch.isOn,shadow:commercialShadowSwitch.isOn,debug:commercialPlaneDebugSwitch.isOn)
         }
+        if rurikMode { rurik.update(frame:frame,scene:scene,log:{ [weak self] in self?.logEvent($0) }) }
         if photoMode { updatePhotoSign(frame) }
         if fusionTest { updateFusion(frame) }
         else if fieldTest { updateFieldTest(frame) }
@@ -2518,6 +2535,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         refresh()
     }
     func sessionWasInterrupted(_ session: ARSession) {
+        if rurikMode { rurik.reset() }
         // v11.2: preserve commercial world coordinates through app switching.
         // Hide content while ARKit has no valid pose; do not seed another layout.
         if commercialMode,commercialStarted {
@@ -2570,6 +2588,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         reset()
     }
     func session(_ session: ARSession, didFailWithError error: Error) {
+        if rurikMode { rurik.reset() }
         commercialMotion.stopDeviceMotionUpdates()
         removeCloudTransition()
         endGuide()
@@ -2678,6 +2697,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         } catch { notice = "Ошибка экспорта: \(error.localizedDescription)"; refresh() }
     }
     func updateLocator() {
+        if rurikMode { locator.text = rurik.status; return }
         if commercialMode {
             locator.text=commercialState+(commercialPlaneDebugSwitch.isOn ? "\n"+commercialEnvironment.diagnostics : "")
             return
@@ -6257,7 +6277,23 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         refresh()
     }
 
+    @objc private func rurikCapture() {
+        guard rurikMode,let frame=validARFrame() else { return }
+        rurik.capture(frame:frame);refresh()
+    }
+    @objc private func rurikPreview() {
+        guard rurikMode,let frame=validARFrame() else { return }
+        rurik.show(frame:frame,scene:scene,source:"manual");refresh()
+    }
+    @objc private func rurikRepeat() {
+        guard rurikMode else { return }
+        rurik.reset();refresh()
+    }
     func refresh() {
+        if rurikMode {
+            status.text = "PULLUP! v11.8 · РЮРИК\n"+rurik.status+"\nAR: "+tracking
+            return
+        }
         if commercialMode {
             status.text="PULLUP! v11.7 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
             return
