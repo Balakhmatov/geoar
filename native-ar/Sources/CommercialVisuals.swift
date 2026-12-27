@@ -1,5 +1,6 @@
 import UIKit
 import SceneKit
+import CoreFoundation
 import simd
 
 // v11.3: three native display formats. No generated image assets or video.
@@ -77,6 +78,14 @@ enum CommercialVisuals {
         geometry.materials=[material]
         let node=SCNNode(geometry:geometry)
         node.renderingOrder=3
+        // Smooth round tips, as on a bent neon rod.
+        if simd_distance(p[0],p[p.count-1])>0.0001 {
+            for endpoint in [p[0],p[p.count-1]] {
+                let cap=SCNSphere(radius:CGFloat(s.radius));cap.segmentCount=10;cap.materials=[material]
+                let tip=SCNNode(geometry:cap);tip.position=SCNVector3(endpoint.x,endpoint.y,0)
+                node.addChildNode(tip)
+            }
+        }
         return node
     }
     // Render only the soft halo around the same centreline. Alpha is zero
@@ -84,7 +93,7 @@ enum CommercialVisuals {
     // It is generated once from paths, not a per-frame video/texture update.
     private static func neonGroup(_ strokes:[Stroke])->SCNNode {
         let root=SCNNode()
-        let w:CGFloat=5,h:CGFloat=4
+        let w:CGFloat=5.2,h:CGFloat=4.8
         let pixels:CGFloat=200
         let format=UIGraphicsImageRendererFormat();format.opaque=false;format.scale=1
         let image=UIGraphicsImageRenderer(size:CGSize(width:w*pixels,height:h*pixels),format:format).image { ctx in
@@ -96,7 +105,8 @@ enum CommercialVisuals {
                     let q=CGPoint(x:(CGFloat(p.x)+w/2)*pixels,y:(h/2-CGFloat(p.y))*pixels)
                     if i==0 {path.move(to:q)} else {path.addLine(to:q)}
                 }
-                for (width,blur,alpha) in [(0.23,0.19,0.11),(0.14,0.10,0.24),(0.075,0.035,0.65)] {
+                let glow:[(CGFloat,CGFloat,CGFloat)]=[(0.23,0.19,0.11),(0.14,0.10,0.24),(0.075,0.035,0.65)]
+                for (width,blur,alpha) in glow {
                     cg.saveGState()
                     cg.setStrokeColor(s.color.withAlphaComponent(alpha).cgColor)
                     cg.setLineWidth(width*pixels)
@@ -117,7 +127,8 @@ enum CommercialVisuals {
         root.addChildNode(plane)
         let solid=SCNNode()
         for s in strokes {solid.addChildNode(tube(s))}
-        root.addChildNode(solid.flattenedClone())
+        let mesh=solid.flattenedClone();mesh.renderingOrder=3
+        root.addChildNode(mesh)
         return root
     }
     private static func glyph(_ letter:Character)->[[P]] {
