@@ -467,7 +467,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build v11.4-commercial-kb-zone legacy=v10.12-shops")
+        logEvent("build v11.5-commercial-kb-zone legacy=v10.12-shops")
         scene.addGestureRecognizer(UITapGestureRecognizer(target:self,action:#selector(commercialTap(_:))))
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
@@ -748,6 +748,38 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         commercialPreviewControls.axis = .vertical;commercialPreviewControls.spacing=3
         commercialPreviewControls.addArrangedSubview(previewButtons)
         commercialPreviewControls.addArrangedSubview(sizeRow)
+        commercialDistanceLabel.font = .monospacedDigitSystemFont(ofSize:12,weight:.medium)
+        commercialDistanceLabel.textColor = .white
+        commercialDistanceLabel.text="Дистанция: 2 м"
+        commercialDistanceSlider.minimumValue=1
+        commercialDistanceSlider.maximumValue=60
+        commercialDistanceSlider.value=2
+        commercialDistanceSlider.addTarget(self,action:#selector(commercialDistanceBegin),for:.touchDown)
+        commercialDistanceSlider.addTarget(self,action:#selector(commercialDistanceChanged),for:.valueChanged)
+        commercialDistanceSlider.addTarget(self,action:#selector(commercialDistanceEnd),for:[.touchUpInside,.touchUpOutside,.touchCancel])
+        let distanceRow=UIStackView(arrangedSubviews:[commercialDistanceLabel,commercialDistanceSlider])
+        distanceRow.axis = .horizontal;distanceRow.alignment = .center;distanceRow.spacing=8
+        commercialDistanceLabel.setContentHuggingPriority(.required,for:.horizontal)
+        commercialPreviewControls.addArrangedSubview(distanceRow)
+        commercialLightingControl.selectedSegmentIndex=0
+        commercialLightingControl.addTarget(self,action:#selector(commercialLightingChanged),for:.valueChanged)
+        commercialPreviewControls.addArrangedSubview(commercialLightingControl)
+        // Keep advanced tests in one collapsible row, not another full screen.
+        let advanced=button("Свет / перекрытие / вращение",#selector(commercialToggleEnvironmentControls))
+        commercialPreviewControls.addArrangedSubview(advanced)
+        commercialEnvironmentControls.axis = .vertical;commercialEnvironmentControls.spacing=2
+        for (title,toggle,action,on) in [
+            ("Вращение 3D",commercialSpinSwitch,#selector(commercialSpinChanged),false),
+            ("Перекрытие плоскостями",commercialOcclusionSwitch,#selector(commercialEnvironmentChanged),true),
+            ("Свет на окружении",commercialSpillSwitch,#selector(commercialEnvironmentChanged),true)
+        ] {
+            let label=UILabel();label.text=title;label.textColor = .white;label.font = .systemFont(ofSize:12)
+            toggle.isOn=on;toggle.addTarget(self,action:action,for:.valueChanged)
+            let row=UIStackView(arrangedSubviews:[label,toggle]);row.axis = .horizontal;row.alignment = .center
+            commercialEnvironmentControls.addArrangedSubview(row)
+        }
+        commercialEnvironmentControls.isHidden=true
+        commercialPreviewControls.addArrangedSubview(commercialEnvironmentControls)
         commercialPreviewControls.isHidden = !commercialMode
         panel.addArrangedSubview(commercialPreviewControls)
         auditBanner.textColor = .white
@@ -951,7 +983,10 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         commercialNodes.removeAll();commercialZone=nil;commercialStarted=false;commercialState="Ожидание GPS и камеры"
         commercialResumeAt=nil;commercialNormalSince=nil;commercialVisualScale=1
         commercialInitialFacing=0;commercialNear=false
+        commercialDistanceOrigin=nil;commercialDistanceDirection=nil
+        commercialEnvironment.reset()
         commercialSizeLabel.text="Размер: авто"
+        commercialDistanceSlider.value=2;commercialDistanceLabel.text="Дистанция: 2 м"
         markers.forEach { $0.removeFromParentNode() }
         markers.removeAll()
         crossIDs.removeAll()
@@ -1003,7 +1038,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         commercialFormatControl.isHidden = !commercialMode
         commercialPreviewControls.isHidden = !commercialMode
         scene.antialiasingMode = commercialMode ? .multisampling4X : .none
-        scene.autoenablesDefaultLighting = commercialMode
+        scene.autoenablesDefaultLighting = false
+        scene.automaticallyUpdatesLighting = !commercialMode
         radar.isHidden = photoMode || fieldTest || commercialMode
         aim.isHidden = photoMode || (fieldTest && !gravityFusionTest)
         labControls.isHidden = !gravityFusionTest
@@ -1138,6 +1174,16 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                 orientationStatus = gameWorldMode ? "Game World: локальный трекинг, без магнитометра" : (ready ? "Ориентация: свежие данные; точность не подтверждена" : "Ориентация: запуск без подтверждения датчиков")
                 let config = ARWorldTrackingConfiguration()
                 config.worldAlignment = (gravityFusionTest || localGravityMode || nonMagneticMode) ? .gravity : .gravityAndHeading
+                if commercialMode {
+                    // Passive detection only, never blocks content on a scan.
+                    config.planeDetection=[.horizontal,.vertical]
+                    if ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth) {
+                        config.frameSemantics.insert(.personSegmentationWithDepth)
+                    }
+                    commercialEnvironment.attach(to:scene.scene)
+                    commercialEnvironment.setNight(commercialLightingControl.selectedSegmentIndex==1)
+                    logEvent("COMMERCIAL environment planes=true peopleDepth=\(config.frameSemantics.contains(.personSegmentationWithDepth))")
+                }
                 if photoMode {
                     config.detectionImages = photoReferences
                     config.maximumNumberOfTrackedImages = min(3,photoReferences.count)
@@ -1436,7 +1482,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         guard !arStartPending, !arInterrupted, frame.timestamp >= arRunAt else { return }
-        if commercialMode { updateCommercial(frame) }
+        if commercialMode {
+            updateCommercial(frame)
+            commercialEnvironment.attach(to:scene.scene)
+            commercialEnvironment.update(frame:frame,ad:markers.first(where:{$0.name=="commercial-demo"}),size:commercialVisualScale,neon:commercialFormat == .neon,occlusion:commercialOcclusionSwitch.isOn,spill:commercialSpillSwitch.isOn)
+        }
         if photoMode { updatePhotoSign(frame) }
         if fusionTest { updateFusion(frame) }
         else if fieldTest { updateFieldTest(frame) }
@@ -2618,7 +2668,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.4-commercial-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.5-commercial-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -3175,6 +3225,16 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     private let commercialPreviewControls=UIStackView()
     private let commercialSizeLabel=UILabel()
     private let commercialSizeSlider=UISlider()
+    private let commercialDistanceSlider=UISlider()
+    private let commercialDistanceLabel=UILabel()
+    private let commercialLightingControl=UISegmentedControl(items:["День","Ночь"])
+    private let commercialSpinSwitch=UISwitch()
+    private let commercialOcclusionSwitch=UISwitch()
+    private let commercialSpillSwitch=UISwitch()
+    private let commercialEnvironmentControls=UIStackView()
+    private let commercialEnvironment=CommercialEnvironment()
+    private var commercialDistanceOrigin:SIMD3<Float>?
+    private var commercialDistanceDirection:SIMD3<Float>?
     private var commercialZone:CommercialZone?
     private var commercialStarted=false
     private var commercialResumeAt:TimeInterval?
@@ -3275,6 +3335,9 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         // share this exact root; only visual children change when selecting.
         commercialVisualScale=max(1.2,min(12,simd_length(displacement)*0.15))
         commercialInitialFacing=atan2(-displacement.x,-displacement.z)
+        let range=simd_length(displacement)
+        commercialDistanceSlider.value=max(1,min(60,range))
+        commercialDistanceLabel.text=String(format:"Дистанция: %.1f м",range)
         commercialSizeSlider.value=commercialVisualScale
         commercialSizeLabel.text=String(format:"Размер: %.1f м",commercialVisualScale)
         scene.scene.rootNode.addChildNode(node)
@@ -3301,6 +3364,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         visual.simdScale=SIMD3<Float>(repeating:commercialVisualScale)
         if commercialFormat == .spatial {visual.eulerAngles.y=commercialInitialFacing}
         root.addChildNode(visual)
+        commercialEnvironment.markVisual(visual)
+        updateCommercialSpin(visual)
         let ad:CommercialAd
         switch commercialFormat {
         case .neon:
@@ -3350,6 +3415,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         commercialStarted=true;commercialNear=true
         commercialInitialFacing=atan2(-forward.x,-forward.z)
         commercialVisualScale=1.15
+        commercialDistanceSlider.value=2;commercialDistanceLabel.text="Дистанция: 2 м"
         commercialSizeSlider.value=commercialVisualScale
         commercialSizeLabel.text=String(format:"Размер: %.1f м",commercialVisualScale)
         if applyCommercialVisual(to:node) {commercialState="Ближний тест · обойдите объект"}
@@ -3366,6 +3432,59 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
     }
 
+    // The range slider captures a fixed camera pose at touch-down. Moving the
+    // slider is an explicit admin placement edit, never a camera-follow rule.
+    @objc private func commercialDistanceBegin() {
+        guard commercialMode,commercialResumeAt==nil,let frame=validARFrame(),
+              let node=markers.first(where:{$0.name=="commercial-demo"}) else {return}
+        let t=frame.camera.transform
+        let camera=SIMD3<Float>(t.columns.3.x,t.columns.3.y,t.columns.3.z)
+        var v=node.simdPosition-camera;v.y=0
+        if simd_length(v)<0.1 {v=SIMD3<Float>(-t.columns.2.x,0,-t.columns.2.z)}
+        guard simd_length(v)>0.1 else {return}
+        commercialDistanceOrigin=camera;commercialDistanceDirection=simd_normalize(v)
+    }
+    @objc private func commercialDistanceChanged() {
+        guard commercialMode else {return}
+        if commercialDistanceOrigin==nil {commercialDistanceBegin()}
+        guard commercialResumeAt==nil,let origin=commercialDistanceOrigin,let direction=commercialDistanceDirection,
+              let node=markers.first(where:{$0.name=="commercial-demo"}) else {return}
+        let range=commercialDistanceSlider.value
+        var position=origin+direction*range;position.y=node.simdPosition.y
+        node.simdPosition=position
+        commercialDistanceLabel.text=String(format:"Дистанция: %.1f м",range)
+        if !commercialDistanceSlider.isTracking {commercialDistanceEnd()}
+    }
+    @objc private func commercialDistanceEnd() {
+        if commercialDistanceOrigin != nil {
+            logEvent("COMMERCIAL manual range=\(commercialDistanceSlider.value) fixed=true")
+        }
+        commercialDistanceOrigin=nil;commercialDistanceDirection=nil
+    }
+    @objc private func commercialToggleEnvironmentControls() {
+        commercialEnvironmentControls.isHidden.toggle()
+    }
+    @objc private func commercialLightingChanged() {
+        commercialEnvironment.setNight(commercialLightingControl.selectedSegmentIndex==1)
+        logEvent("COMMERCIAL lighting mode=\(commercialLightingControl.selectedSegmentIndex==1 ? "night" : "day")")
+    }
+    @objc private func commercialEnvironmentChanged() {
+        logEvent("COMMERCIAL environment occlusion=\(commercialOcclusionSwitch.isOn) spill=\(commercialSpillSwitch.isOn)")
+    }
+    @objc private func commercialSpinChanged() {
+        if let root=markers.first(where:{$0.name=="commercial-demo"}),let visual=root.childNodes.first {updateCommercialSpin(visual)}
+    }
+    private func updateCommercialSpin(_ visual:SCNNode) {
+        let angle=visual.presentation.eulerAngles.y
+        if visual.action(forKey:"commercial-spin") != nil {
+            visual.removeAction(forKey:"commercial-spin")
+            visual.eulerAngles.y=angle
+        }
+        guard commercialFormat == .spatial,commercialSpinSwitch.isOn else {return}
+        let action=SCNAction.rotateBy(x:0,y:2*CGFloat.pi,z:0,duration:12)
+        action.timingMode = .linear
+        visual.runAction(.repeatForever(action),forKey:"commercial-spin")
+    }
     @objc private func commercialImport() {
         guard commercialMode else {return}
         let type=UTType(filenameExtension:"usdz") ?? .data
@@ -6135,7 +6254,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
 
     func refresh() {
         if commercialMode {
-            status.text="PULLUP! v11.4 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
+            status.text="PULLUP! v11.5 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
             return
         }
         if fusionTest {
