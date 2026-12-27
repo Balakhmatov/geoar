@@ -26,7 +26,7 @@ final class LaunchMap: UIView, MKMapViewDelegate {
             let zone=CommercialZone(east:x,north:y)
             let coords=zone.corners
             let polygon=MKPolygon(coordinates:coords,count:coords.count)
-            polygon.title=zone==currentZone ? "selected" : zone.id
+            polygon.title=zone==CommercialZone.kb ? "kb-demo" : zone==currentZone ? "selected" : zone.id
             zones.append(polygon)
         }}
         map.addOverlays(zones,level:.aboveRoads)
@@ -35,9 +35,11 @@ final class LaunchMap: UIView, MKMapViewDelegate {
         guard let polygon=overlay as? MKPolygon else {return MKOverlayRenderer(overlay:overlay)}
         let renderer=MKPolygonRenderer(polygon:polygon)
         let selected=polygon.title=="selected"
-        renderer.fillColor=UIColor.systemBlue.withAlphaComponent(selected ? 0.19 : 0.025)
-        renderer.strokeColor=UIColor.systemBlue.withAlphaComponent(selected ? 0.9 : 0.40)
-        renderer.lineWidth=selected ? 2 : 0.7
+        let kb=polygon.title=="kb-demo"
+        let color:UIColor=kb ? .systemRed : .systemBlue
+        renderer.fillColor=color.withAlphaComponent(kb ? 0.23 : selected ? 0.19 : 0.025)
+        renderer.strokeColor=color.withAlphaComponent(kb || selected ? 0.9 : 0.40)
+        renderer.lineWidth=kb || selected ? 2 : 0.7
         return renderer
     }
     private func refreshNumbers() {
@@ -151,7 +153,7 @@ final class LaunchMap: UIView, MKMapViewDelegate {
         }
         let zone=CommercialZone(fix.coordinate)
         if currentZone != zone {currentZone=zone;refreshZones()}
-        status.text=String(format:"GPS ±%.0f м · %@",fix.horizontalAccuracy,zone.id)+"\nЯчейки рекламного показа · тестовая сетка"
+        status.text=String(format:"GPS ±%.0f м · %@",fix.horizontalAccuracy,zone.id)+"\nКрасная ячейка: КБ (тест) · доступ до 100 м от центра"
         expiry?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.clear() }
         expiry = work
