@@ -467,7 +467,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build v11.2-commercial-kb-zone legacy=v10.12-shops")
+        logEvent("build v11.3-commercial-kb-zone legacy=v10.12-shops")
         scene.addGestureRecognizer(UITapGestureRecognizer(target:self,action:#selector(commercialTap(_:))))
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
@@ -723,6 +723,14 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         labMap.onPick = { [weak self] coordinate in self?.labMapPick(coordinate) }
         labMap.onSource = { [weak self] satellite in self?.logEvent("MAP background satellite=\(satellite)") }
         panel.addArrangedSubview(diagnosticsRow)
+        commercialFormatControl.selectedSegmentIndex=CommercialFormat.neon.rawValue
+        commercialFormatControl.backgroundColor=UIColor(white:0.18,alpha:1)
+        commercialFormatControl.selectedSegmentTintColor = .systemIndigo
+        commercialFormatControl.setTitleTextAttributes([.foregroundColor:UIColor.white],for:.normal)
+        commercialFormatControl.addTarget(self,action:#selector(commercialFormatChanged),for:.valueChanged)
+        commercialFormatControl.heightAnchor.constraint(equalToConstant:34).isActive=true
+        commercialFormatControl.isHidden = !commercialMode
+        panel.addArrangedSubview(commercialFormatControl)
         auditBanner.textColor = .white
         auditBanner.backgroundColor = UIColor.black.withAlphaComponent(0.65)
         auditBanner.font = .systemFont(ofSize: 15, weight: .semibold)
@@ -853,6 +861,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         preparedAt = stationaryGPSReady() ? Date() : nil
         logEvent("MAP enterAR history=\(mapHistory.count) prepared=\(preparedAt != nil) samples=\(warmLocations.count)")
         if commercialMode {
+            commercialCampaignZone=map.demoZone
+            logEvent("COMMERCIAL selected map zone=\(commercialCampaignZone.id)")
             removeCloudTransition()
             launchMap=nil
             map.removeFromSuperview()
@@ -920,7 +930,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     @objc func togglePanel() { setSettingsVisible(controls.isHidden) }
     @objc func clear() {
         commercialNodes.removeAll();commercialZone=nil;commercialStarted=false;commercialState="Ожидание GPS и камеры"
-        commercialResumeAt=nil;commercialNormalSince=nil
+        commercialResumeAt=nil;commercialNormalSince=nil;commercialVisualScale=1
         markers.forEach { $0.removeFromParentNode() }
         markers.removeAll()
         crossIDs.removeAll()
@@ -969,6 +979,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         auditBanner.isHidden = nonMagneticMode || fieldTest
         calibration.isHidden = true
         auditButton?.isHidden = commercialMode
+        commercialFormatControl.isHidden = !commercialMode
         radar.isHidden = photoMode || fieldTest || commercialMode
         aim.isHidden = photoMode || (fieldTest && !gravityFusionTest)
         labControls.isHidden = !gravityFusionTest
@@ -2583,7 +2594,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.2-commercial-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.3-commercial-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -3130,6 +3141,10 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     // New session = new random layout. The selected cell is a delivery rule,
     // not a claim that the virtual coordinates lie inside a surveyed polygon.
     private let commercialMotion=CMMotionManager()
+    private var commercialCampaignZone=CommercialZone.kb
+    private let commercialFormatControl=UISegmentedControl(items:CommercialFormat.allCases.map{$0.title})
+    private var commercialFormat:CommercialFormat = .neon
+    private var commercialVisualScale:Float=1
     private var commercialZone:CommercialZone?
     private var commercialStarted=false
     private var commercialResumeAt:TimeInterval?
@@ -3150,7 +3165,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                 if frame.timestamp-(commercialNormalSince ?? frame.timestamp)>=0.4 {
                     commercialResumeAt=nil;commercialNormalSince=nil
                     markers.forEach{$0.isHidden=false}
-                    commercialState="КБ · прежняя сцена восстановлена"
+                    commercialState="Прежняя сцена восстановлена"
                     logEvent("COMMERCIAL resume success generation=\(arStartGeneration) elapsed=\(frame.timestamp-start) nodes=\(markers.map{$0.simdPosition}) noGeoCorrection=true")
                     refresh()
                     return
@@ -3178,12 +3193,12 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
               CLLocationCoordinate2DIsValid(f.coordinate) else {
             commercialState="Ожидаем GPS для выбора зоны";return
         }
-        let zone=CommercialZone.kb
+        let zone=commercialCampaignZone
         let distance=zone.distanceToCenter(f.coordinate)
         // Pilot: one named campaign cell, with 100 m viewing catchment.
         // No real offer, alcohol products or paid placement in this private test.
         guard CommercialZone(f.coordinate)==zone || distance<=CommercialZone.kbReach else {
-            commercialState="Вне тестовой зоны КБ · \(Int(distance.rounded())) м до центра"
+            commercialState="Вне выбранной зоны · \(Int(distance.rounded())) м до центра"
             return
         }
         let transform=frame.camera.transform
@@ -3222,25 +3237,52 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         commercialMotion.stopDeviceMotionUpdates()
         commercialZone=zone
         commercialStarted=true
-        let ad=CommercialAd(title:"КБ · ТЕСТ",icon:"КБ",offer:"Техническая демонстрация размещения. Не является предложением магазина.",color:UIColor(red:0.80,green:0.08,blue:0.12,alpha:1),style:0)
         let node=SCNNode()
-        let id="commercial-kb-demo"
+        let id="commercial-demo"
         node.name=id
         node.simdPosition=camera+displacement+SIMD3<Float>(0,3,0)
-        let visual=SCNNode()
-        let face=SCNBillboardConstraint();face.freeAxes = .Y
-        visual.constraints=[face]
-        node.addChildNode(visual)
-        let board=plate(ad.title,icon:ad.icon,color:ad.color)
-        let scale=max(1.0,min(4.5,simd_length(displacement)*0.10/2.4))
-        board.simdScale=SIMD3<Float>(repeating:scale)
-        visual.addChildNode(board)
+        // Scale once from initial range, not on camera motion. All formats
+        // share this exact root; only visual children change when selecting.
+        commercialVisualScale=max(1.0,min(2.8,simd_length(displacement)*0.10/3.6))
         scene.scene.rootNode.addChildNode(node)
         markers.append(node)
-        commercialNodes[id]=ad
-        commercialState="КБ · тестовый бабл закреплён"
-        logEvent("COMMERCIAL spawn zone=\(zone.id) userCell=\(CommercialZone(f.coordinate).id) id=\(id) source=\(source) yawDeg=\(String(describing:seedYaw)) center=\(zone.center.latitude),\(zone.center.longitude) centerDistance=\(distance) position=\(node.simdPosition) scale=\(scale)")
+        applyCommercialVisual(to:node)
+        commercialState="Демо · \(commercialFormat.title) · позиция закреплена"
+        logEvent("COMMERCIAL spawn zone=\(zone.id) userCell=\(CommercialZone(f.coordinate).id) id=\(id) source=\(source) yawDeg=\(String(describing:seedYaw)) center=\(zone.center.latitude),\(zone.center.longitude) centerDistance=\(distance) position=\(node.simdPosition) scale=\(commercialVisualScale)")
         logEvent("COMMERCIAL lock generation=\(arStartGeneration) zone=\(zone.id) fixAcc=\(f.horizontalAccuracy) inventory=private-demo noGeoCorrection=true")
+        refresh()
+    }
+
+    // v11.3: format previews are fictional, not an actual advertiser's campaign.
+    // Replace only child geometry. Preserve root position, session, eligibility,
+    // interruption state and initial scale. Do not trigger reset() on selection.
+    private func applyCommercialVisual(to root:SCNNode) {
+        root.childNodes.forEach{$0.removeFromParentNode()}
+        let visual=CommercialVisuals.make(commercialFormat)
+        visual.simdScale=SIMD3<Float>(repeating:commercialVisualScale)
+        root.addChildNode(visual)
+        let ad:CommercialAd
+        switch commercialFormat {
+        case .neon:
+            ad=CommercialAd(title:"CAFE · неон",icon:"",offer:"Демонстрация анимированных неоновых трубок.",color:.systemPink,style:0)
+        case .billboard:
+            ad=CommercialAd(title:"LUMIÈRE · 2,5D",icon:"",offer:"Демонстрация изображения товара, обращённого к камере.",color:.systemPink,style:1)
+        case .spatial:
+            ad=CommercialAd(title:"Подарок · 3D",icon:"",offer:"Демонстрация объёмной модели, доступной для осмотра со всех сторон.",color:.systemRed,style:2)
+        }
+        if let id=root.name {commercialNodes[id]=ad}
+        logEvent("COMMERCIAL visual format=\(commercialFormat.title) fixedPosition=\(root.simdPosition) generation=\(arStartGeneration)")
+    }
+
+    @objc private func commercialFormatChanged() {
+        guard commercialMode,let format=CommercialFormat(rawValue:commercialFormatControl.selectedSegmentIndex) else {return}
+        commercialFormat=format
+        if let root=markers.first(where:{$0.name=="commercial-demo"}) {
+            applyCommercialVisual(to:root)
+            if commercialResumeAt==nil && !arInterrupted {
+                commercialState="Демо · \(format.title) · позиция закреплена"
+            }
+        }
         refresh()
     }
     @objc private func commercialTap(_ recognizer:UITapGestureRecognizer) {
@@ -5976,7 +6018,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
 
     func refresh() {
         if commercialMode {
-            status.text="PULLUP! v11.2 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
+            status.text="PULLUP! v11.3 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
             return
         }
         if fusionTest {
