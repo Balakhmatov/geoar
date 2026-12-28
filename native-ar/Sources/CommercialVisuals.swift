@@ -266,6 +266,21 @@ enum CommercialVisuals {
         n.constraints=[face]
         return n
     }
+    // Optional soft, camera-facing environmental-looking aura. Unlike text
+    // halos it is deliberately radial; no changes to the physical material.
+    static func setObjectGlow(_ visual:SCNNode,enabled:Bool,night:Bool,matryoshka:Bool) {
+        var node=visual.childNode(withName:"commercial-product-glow",recursively:false)
+        if enabled && node==nil {
+            let n=productGlow()
+            visual.addChildNode(n);node=n
+        }
+        guard let n=node else {return}
+        n.isHidden = !enabled
+        n.opacity=night ? 1.0 : 0.48
+        n.scale=matryoshka ? SCNVector3(0.55,0.82,1) : SCNVector3(0.75,0.75,1)
+        n.castsShadow=false
+        n.geometry?.firstMaterial?.readsFromDepthBuffer=true
+    }
     static func make(_ format:CommercialFormat)->SCNNode? {
         if format == .matryoshka {return MatryoshkaVisual.make()}
         let visual=SCNNode()
@@ -302,7 +317,6 @@ enum CommercialVisuals {
                 }
                 node.geometry=geo
             }
-            if isOrange {visual.addChildNode(productGlow())}
             visual.addChildNode(copy)
         }
         if format != .spatial {

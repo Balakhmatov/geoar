@@ -470,7 +470,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build v11.14-matryoshka legacy=v11.8-rurik")
+        logEvent("build v11.15-matryoshka legacy=v11.8-rurik")
         scene.addGestureRecognizer(UITapGestureRecognizer(target:self,action:#selector(commercialTap(_:))))
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
@@ -796,6 +796,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             ("Свечение надписи",commercialTitleGlowSwitch,#selector(commercialEnvironmentChanged),false),
             ("Свечение скидки",commercialOfferGlowSwitch,#selector(commercialEnvironmentChanged),false),
             ("Свечение золотого канта",commercialRimGlowSwitch,#selector(commercialEnvironmentChanged),false),
+            ("Ореол вокруг 3D",commercialObjectGlowSwitch,#selector(commercialEnvironmentChanged),false),
+            ("Магия при раскрытии",commercialMagicSwitch,#selector(commercialEnvironmentChanged),true),
             ("Матрёшка: оживление",commercialIdleSwitch,#selector(commercialAnimationChanged),true),
             ("Матрёшка: раскрытие по тапу",commercialRevealSwitch,#selector(commercialAnimationChanged),true),
             ("Показать плоскости",commercialPlaneDebugSwitch,#selector(commercialEnvironmentChanged),false)
@@ -2737,7 +2739,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.14-commercial-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.15-commercial-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -3311,6 +3313,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     private let commercialSignHeightSlider=UISlider()
     private let commercialSignHeightLabel=UILabel()
     private let commercialRimGlowSwitch=UISwitch()
+    private let commercialObjectGlowSwitch=UISwitch()
+    private let commercialMagicSwitch=UISwitch()
     private let commercialIdleSwitch=UISwitch()
     private let commercialRevealSwitch=UISwitch()
     private let commercialLightingControl=UISegmentedControl(items:["День","Ночь"])
@@ -3458,6 +3462,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         if commercialFormat == .spatial || commercialFormat == .matryoshka {visual.eulerAngles.y=commercialInitialFacing}
         root.addChildNode(visual)
         commercialEnvironment.markVisual(visual)
+        updateCommercialObjectGlow(visual)
         if commercialFormat == .matryoshka {
             configureMatryoshka(visual,rebuild:true)
             MatryoshkaVisual.updateIdle(visual,enabled:commercialIdleSwitch.isOn,interactive:commercialRevealSwitch.isOn,signOffset:commercialSignHeightSlider.value)
@@ -3595,6 +3600,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     @objc private func commercialLightingChanged() {
         commercialEnvironment.setNight(commercialLightingControl.selectedSegmentIndex==1)
+        if let visual=markers.first(where:{$0.name=="commercial-demo"})?.childNodes.first {updateCommercialObjectGlow(visual)}
         logEvent("COMMERCIAL lighting mode=\(commercialLightingControl.selectedSegmentIndex==1 ? "night" : "day")")
     }
     private func configureMatryoshka(_ visual:SCNNode,rebuild:Bool) {
@@ -3618,7 +3624,12 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         })
         present(dialog,animated:true)
     }
+    private func updateCommercialObjectGlow(_ visual:SCNNode) {
+        let eligible = commercialFormat == .matryoshka || commercialFormat == .spatial || commercialFormat == .billboard
+        CommercialVisuals.setObjectGlow(visual,enabled:eligible && commercialObjectGlowSwitch.isOn,night:commercialLightingControl.selectedSegmentIndex==1,matryoshka:commercialFormat == .matryoshka)
+    }
     @objc private func commercialEnvironmentChanged() {
+        if let visual=markers.first(where:{$0.name=="commercial-demo"})?.childNodes.first {updateCommercialObjectGlow(visual)}
         if commercialFormat == .matryoshka,let root=markers.first(where:{$0.name=="commercial-demo"}),let visual=root.childNodes.first {configureMatryoshka(visual,rebuild:false)}
         logEvent("COMMERCIAL environment occlusion=false spill=\(commercialSpillSwitch.isOn) shadow=\(commercialShadowSwitch.isOn) debug=\(commercialPlaneDebugSwitch.isOn)")
     }
@@ -3693,7 +3704,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             while let current=n {
                 if let id=current.name,let ad=commercialNodes[id] {
                     if commercialFormat == .matryoshka,commercialRevealSwitch.isOn,let visual=current.childNodes.first {
-                        if MatryoshkaVisual.toggleOpen(visual,idle:commercialIdleSwitch.isOn,spin:commercialSpinSwitch.isOn,signOffset:commercialSignHeightSlider.value) {
+                        if MatryoshkaVisual.toggleOpen(visual,idle:commercialIdleSwitch.isOn,spin:commercialSpinSwitch.isOn,signOffset:commercialSignHeightSlider.value,magic:commercialMagicSwitch.isOn) {
                             logEvent("COMMERCIAL matryoshka interactive tap")
                         }
                         return
@@ -6435,11 +6446,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     func refresh() {
         if rurikMode {
-            status.text = "PULLUP! v11.14 · РЮРИК\n"+rurik.status+"\nAR: "+tracking
+            status.text = "PULLUP! v11.15 · РЮРИК\n"+rurik.status+"\nAR: "+tracking
             return
         }
         if commercialMode {
-            status.text="PULLUP! v11.14 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
+            status.text="PULLUP! v11.15 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
             return
         }
         if fusionTest {

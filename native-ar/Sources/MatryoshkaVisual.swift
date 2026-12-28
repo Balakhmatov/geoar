@@ -1,6 +1,8 @@
 import UIKit
 import SceneKit
 import CoreFoundation
+import CoreText
+import CoreImage
 import simd
 
 // Native lathe mesh reconstructed from the four generated product views.
@@ -283,6 +285,79 @@ enum MatryoshkaVisual {
         p.close()
         return p
     }
+    // Real alpha falloff around each glyph/outline. Never a rectangular
+    // emissive sprite: the source is transparent and all pixels are blurred.
+    private static let fxCI=CIContext(options:[.cacheIntermediates:false])
+    private static func canvas(_ size:CGSize,_ draw:(CGContext)->Void)->UIImage {
+        let f=UIGraphicsImageRendererFormat();f.scale=1;f.opaque=false
+        return UIGraphicsImageRenderer(size:size,format:f).image{draw($0.cgContext)}
+    }
+    private static func blurred(_ mask:UIImage,pad:CGFloat)->UIImage? {
+        guard let cg=mask.cgImage else {return nil}
+        let input=CIImage(cgImage:cg)
+        let size=mask.size
+        let format=UIGraphicsImageRendererFormat();format.scale=1;format.opaque=false
+        let layers:[(CGFloat,CGFloat)]=[(pad*0.34,0.64),(pad*0.12,0.85)]
+        let rendered=layers.compactMap{ pair -> (UIImage,CGFloat)? in
+            let filtered=input.applyingFilter("CIGaussianBlur",parameters:[kCIInputRadiusKey:pair.0]).cropped(to:input.extent)
+            guard let result=fxCI.createCGImage(filtered,from:input.extent) else {return nil}
+            return (UIImage(cgImage:result),pair.1)
+        }
+        guard !rendered.isEmpty else {return nil}
+        return UIGraphicsImageRenderer(size:size,format:format).image { _ in
+            for (img,a) in rendered {img.draw(in:CGRect(origin:.zero,size:size),blendMode:.normal,alpha:a)}
+        }
+    }
+    private static func glowPlane(_ img:UIImage,width:CGFloat,height:CGFloat,name:String)->SCNNode {
+        let plane=SCNPlane(width:width,height:height)
+        let m=SCNMaterial()
+        m.diffuse.contents=img;m.lightingModel = .constant
+        m.blendMode = .alpha;m.writesToDepthBuffer=false;m.readsFromDepthBuffer=true
+        m.diffuse.minificationFilter = .linear;m.diffuse.magnificationFilter = .linear;m.diffuse.mipFilter = .linear
+        plane.materials=[m]
+        let node=SCNNode(geometry:plane);node.name=name;node.renderingOrder=8
+        node.castsShadow=false;node.isHidden=true
+        return node
+    }
+    private static func textGlow(_ text:String,font:UIFont,width:Float,height:Float,offer:Bool)->SCNNode? {
+        let ctFont=CTFontCreateWithName(font.fontName as CFString,font.pointSize,nil)
+        let attr=NSAttributedString(string:text,attributes:[
+            NSAttributedString.Key(kCTFontAttributeName as String):ctFont,
+            NSAttributedString.Key(kCTForegroundColorAttributeName as String):UIColor(red:1,green:0.72,blue:0.20,alpha:0.95).cgColor
+        ])
+        let line=CTLineCreateWithAttributedString(attr)
+        let bounds=CTLineGetBoundsWithOptions(line,.useGlyphPathBounds)
+        guard bounds.width>0,bounds.height>0,width>0,height>0 else {return nil}
+        let px:CGFloat=920
+        let padding:CGFloat=offer ? 26 : 34
+        let w=CGFloat(width)*px,h=CGFloat(height)*px
+        let size=CGSize(width:ceil(w+2*padding),height:ceil(h+2*padding))
+        let mask=canvas(size){ctx in
+            ctx.translateBy(x:padding,y:size.height-padding)
+            ctx.scaleBy(x:w/bounds.width,y:-h/bounds.height)
+            ctx.translateBy(x:-bounds.minX,y:-bounds.minY)
+            ctx.textMatrix = .identity;ctx.textPosition = .zero
+            CTLineDraw(line,ctx)
+        }
+        guard let img=blurred(mask,pad:padding) else {return nil}
+        return glowPlane(img,width:size.width/px,height:size.height/px,name:"glyph-halo")
+    }
+    private static func rimGlow()->SCNNode? {
+        let px:CGFloat=850,padding:CGFloat=45
+        let w:CGFloat=1.28*px,h:CGFloat=0.42*px
+        let size=CGSize(width:ceil(w+2*padding),height:ceil(h+2*padding))
+        let mask=canvas(size){ctx in
+            ctx.translateBy(x:size.width/2,y:size.height/2)
+            ctx.scaleBy(x:px,y:-px)
+            ctx.addPath(plaquePath().cgPath)
+            ctx.setStrokeColor(UIColor(red:1,green:0.67,blue:0.14,alpha:0.94).cgColor)
+            ctx.setLineWidth(0.022);ctx.setLineJoin(.round);ctx.strokePath()
+        }
+        guard let img=blurred(mask,pad:padding) else {return nil}
+        let n=glowPlane(img,width:size.width/px,height:size.height/px,name:"rim-halo")
+        n.position.z=0.069
+        return n
+    }
     private static func plaque()->SCNNode {
         let root=SCNNode();root.name="matryoshka-sign-base"
         let rim=SCNShape(path:plaquePath(),extrusionDepth:0.045)
@@ -297,6 +372,7 @@ enum MatryoshkaVisual {
         face.materials=[red]
         let n=SCNNode(geometry:face);n.scale=SCNVector3(0.955,0.94,1);n.position.z=0.019
         root.addChildNode(n)
+        if let halo=rimGlow() {root.addChildNode(halo)}
         root.scale=SCNVector3(1,1.28,1)
         return root
     }
@@ -316,6 +392,10 @@ enum MatryoshkaVisual {
         letters.scale=SCNVector3(s,s,s)
         letters.position=SCNVector3(-(b.min.x+b.max.x)*s/2,-(b.min.y+b.max.y)*s/2,-b.min.z*s+0.003)
         group.addChildNode(letters)
+        if let halo=textGlow(str,font:font,width:width*s,height:height*s,offer:offer) {
+            halo.position.z=(b.max.z-b.min.z)*s+0.006
+            group.addChildNode(halo)
+        }
         return group
     }
     static func configure(_ visual:SCNNode,title:String,offer:String,titleGlow:Bool,offerGlow:Bool,shadow:Bool,rimGlow:Bool=false,signOffset:Float=0,rebuildText:Bool=false) {
@@ -330,14 +410,16 @@ enum MatryoshkaVisual {
             if let group=sign.childNode(withName:name,recursively:false) {
                 let m=group.childNode(withName:"letters",recursively:false)?.geometry?.firstMaterial
                 m?.emission.contents=on ? goldColor : UIColor.black
-                m?.emission.intensity=on ? 0.92 : 0
+                m?.emission.intensity=on ? 0.32 : 0
+                group.childNode(withName:"glyph-halo",recursively:false)?.isHidden = !on
             }
         }
         let rim=sign.childNode(withName:"gold-rim",recursively:true)?.geometry?.firstMaterial
         rim?.emission.contents=rimGlow ? goldColor : UIColor.black
-        rim?.emission.intensity=rimGlow ? 0.72 : 0
+        rim?.emission.intensity=rimGlow ? 0.28 : 0
+        sign.childNode(withName:"rim-halo",recursively:true)?.isHidden = !rimGlow
         if visual.action(forKey:"matryoshka-transition")==nil {
-            sign.position.y = isOpen(visual) ? 0.20+signOffset : -0.82+signOffset
+            sign.position.y = isOpen(visual) ? 0.40+signOffset : -0.82+signOffset
         }
         if let light=visual.childNode(withName:"matryoshka-top-light",recursively:false)?.light {
             light.castsShadow=shadow
@@ -362,80 +444,160 @@ enum MatryoshkaVisual {
         wobble.position=SCNVector3Zero;wobble.eulerAngles=SCNVector3Zero
     }
     private static func eased(_ action:SCNAction)->SCNAction {action.timingMode = .easeInEaseOut;return action}
+    // Alternating tilt + lift, keeping the base near its resting point.
+    private static func rock(_ angle:Float,_ hop:Float,_ duration:TimeInterval)->SCNAction {
+        let x=0.34*sin(angle)
+        let lift=max(0,0.18*abs(sin(angle))-0.5*(1-cos(angle)))+hop
+        return .group([eased(.move(to:SCNVector3(x,lift,0),duration:duration)),
+                       eased(.rotateTo(x:0,y:0,z:CGFloat(angle),duration:duration))])
+    }
+    private static func peek(_ height:Float,_ tilt:Float,_ duration:TimeInterval)->SCNAction {
+        .group([eased(.move(to:SCNVector3(0,seamY+height,0),duration:duration)),
+                eased(.rotateTo(x:0,y:0,z:CGFloat(tilt),duration:duration))])
+    }
     static func updateIdle(_ visual:SCNNode,enabled:Bool,interactive:Bool,signOffset:Float) {
         guard let (_,wobble,top,sign)=parts(visual),visual.action(forKey:"matryoshka-transition")==nil else {return}
         if isOpen(visual) && interactive {return}
         if isOpen(visual) {setOpen(visual,false)}
         stopIdle(wobble,top)
         top.removeAllActions();top.position=SCNVector3(0,seamY,0);top.eulerAngles=SCNVector3Zero
-        top.opacity=1;top.isHidden=false
+        top.scale=SCNVector3(1,1,1);top.opacity=1;top.isHidden=false
         sign.removeAllActions();sign.position=SCNVector3(0,-0.82+signOffset,0)
         sign.scale=SCNVector3(1,1,1);sign.opacity=interactive ? 0 : 1;sign.isHidden=interactive
         guard enabled else {return}
         let rocking:[SCNAction]=[
-            .wait(duration:1.6),
-            eased(.rotateTo(x:0.025,y:0,z:0.042,duration:0.12)),
-            eased(.rotateTo(x:-0.018,y:0,z:-0.04,duration:0.12)),
-            eased(.rotateTo(x:0.018,y:0,z:0.028,duration:0.13)),
-            eased(.rotateTo(x:0,y:0,z:0,duration:0.18)),
-            .wait(duration:1.2)]
+            .wait(duration:1.55),rock(0.13,0.018,0.16),rock(-0.15,0.025,0.17),
+            rock(0.09,0.012,0.15),rock(0,0,0.20),.wait(duration:1.35)]
         wobble.runAction(.repeatForever(.sequence(rocking)),forKey:"matryoshka-idle")
         if interactive {
-            let peek:[SCNAction]=[
-                .wait(duration:1.9),
-                eased(.move(to:SCNVector3(0,seamY+0.026,0),duration:0.13)),
-                eased(.move(to:SCNVector3(0,seamY,0),duration:0.18)),
-                eased(.move(to:SCNVector3(0,seamY+0.041,0),duration:0.16)),
-                eased(.move(to:SCNVector3(0,seamY,0),duration:0.23)),
-                .wait(duration:0.75)]
-            top.runAction(.repeatForever(.sequence(peek)),forKey:"matryoshka-peek")
+            let little:[SCNAction]=[
+                .wait(duration:1.55),peek(0.019,0.035,0.16),peek(0.035,-0.045,0.17),
+                peek(0.022,0.02,0.15),peek(0,0,0.20),.wait(duration:1.35)]
+            top.runAction(.repeatForever(.sequence(little)),forKey:"matryoshka-peek")
         }
     }
-    // Spin runs on the body container, while the sign remains in world-facing
-    // visual coordinates. Opening is mutually exclusive with idle and spin.
-    @discardableResult static func toggleOpen(_ visual:SCNNode,idle:Bool,spin:Bool,signOffset:Float)->Bool {
+    // Small emissive, camera-facing stars with soft edges. No physics or
+    // allocation per frame. Effects remain in local anchor coordinates.
+    private static let starImage:UIImage = {
+        canvas(CGSize(width:128,height:128)){ctx in
+            let color=UIColor(red:1,green:0.69,blue:0.14,alpha:1)
+            let colors=[color.withAlphaComponent(0.8).cgColor,color.withAlphaComponent(0.25).cgColor,color.withAlphaComponent(0).cgColor]
+            if let g=CGGradient(colorsSpace:CGColorSpaceCreateDeviceRGB(),colors:colors as CFArray,locations:[0,0.35,1]) {
+                ctx.drawRadialGradient(g,startCenter:CGPoint(x:64,y:64),startRadius:0,endCenter:CGPoint(x:64,y:64),endRadius:62,options:[.drawsAfterEndLocation])
+            }
+            let p=CGMutablePath()
+            for j in 0..<8 {
+                let a=CGFloat(j)*CGFloat.pi/4-CGFloat.pi/2,r:CGFloat=j%2==0 ? 34 : 6
+                let v=CGPoint(x:64+r*cos(a),y:64+r*sin(a))
+                if j==0 {p.move(to:v)} else {p.addLine(to:v)}
+            }
+            p.closeSubpath();ctx.addPath(p);ctx.setFillColor(UIColor(red:1,green:0.96,blue:0.77,alpha:1).cgColor);ctx.fillPath()
+        }
+    }()
+    private static let magicImage:UIImage = {
+        canvas(CGSize(width:256,height:256)){ctx in
+            let c=UIColor(red:1,green:0.68,blue:0.16,alpha:1)
+            let colors=[UIColor(white:1,alpha:0.9).cgColor,c.withAlphaComponent(0.65).cgColor,c.withAlphaComponent(0.17).cgColor,c.withAlphaComponent(0).cgColor]
+            if let g=CGGradient(colorsSpace:CGColorSpaceCreateDeviceRGB(),colors:colors as CFArray,locations:[0,0.20,0.51,1]){
+                ctx.drawRadialGradient(g,startCenter:CGPoint(x:128,y:128),startRadius:0,endCenter:CGPoint(x:128,y:128),endRadius:127,options:[.drawsAfterEndLocation])
+            }
+        }
+    }()
+    private static func sparkNode(_ image:UIImage,_ size:CGFloat)->SCNNode {
+        let n=glowPlane(image,width:size,height:size,name:"magic-spark")
+        n.isHidden=false;n.renderingOrder=10
+        n.geometry?.firstMaterial?.isDoubleSided=true
+        let facing=SCNBillboardConstraint();facing.freeAxes = .all;n.constraints=[facing]
+        return n
+    }
+    private static func burst(_ visual:SCNNode) {
+        visual.childNode(withName:"matryoshka-magic",recursively:false)?.removeFromParentNode()
+        let root=SCNNode();root.name="matryoshka-magic";root.position=SCNVector3(0,seamY,0)
+        visual.addChildNode(root)
+        let flash=sparkNode(magicImage,0.74);flash.scale=SCNVector3(0.2,0.2,0.2)
+        flash.opacity=0;root.addChildNode(flash)
+        flash.runAction(.sequence([.group([.fadeIn(duration:0.11),.scale(to:0.95,duration:0.18)]),
+            .group([.fadeOut(duration:0.55),.scale(to:1.65,duration:0.55)]),.removeFromParentNode()]))
+        for i in 0..<26 {
+            let a=Float(i)*2.399963,reach:Float=0.34+Float(i%5)*0.092
+            let n=sparkNode(starImage,CGFloat(0.055+Float(i%4)*0.024))
+            n.opacity=0;n.scale=SCNVector3(0.25,0.25,0.25);root.addChildNode(n)
+            let peak=SCNVector3(cos(a)*reach,0.28+Float(i%7)*0.105,sin(a)*reach*0.68)
+            let end=SCNVector3(peak.x*1.35,peak.y-0.18,peak.z*1.35)
+            let delay=Double(i%6)*0.025
+            let fly=0.40+Double(i%4)*0.07
+            n.runAction(.sequence([.wait(duration:delay),
+                .group([.fadeIn(duration:0.09),.scale(to:1,duration:0.15),eased(.move(to:peak,duration:fly))]),
+                .group([.fadeOut(duration:0.55),.scale(to:0.25,duration:0.55),eased(.move(to:end,duration:0.55))]),
+                .removeFromParentNode()]))
+        }
+        root.runAction(.sequence([.wait(duration:1.45),.removeFromParentNode()]))
+    }
+    // Staged anticipation, launch, growth and settling. The sign physically
+    // starts INSIDE the bottom shell, and stays small until it clears the rim.
+    @discardableResult static func toggleOpen(_ visual:SCNNode,idle:Bool,spin:Bool,signOffset:Float,magic:Bool=true)->Bool {
         guard let (body,wobble,top,sign)=parts(visual),visual.action(forKey:"matryoshka-transition")==nil else {return false}
         let closing=isOpen(visual)
-        let previousTop=top.presentation.position
         stopIdle(wobble,top);top.removeAllActions();sign.removeAllActions()
         let currentYaw=body.presentation.eulerAngles.y
         body.removeAction(forKey:"commercial-spin");body.eulerAngles.y=currentYaw
         let actions:[SCNAction]
         if !closing {
             setOpen(visual,true)
-            top.position=previousTop;top.eulerAngles=SCNVector3Zero
-            sign.isHidden=false;sign.opacity=0
-            sign.position=SCNVector3(0,seamY-0.06,0.12);sign.scale=SCNVector3(0.18,0.18,0.18)
+            top.position=SCNVector3(0,seamY,0);top.eulerAngles=SCNVector3Zero
+            top.isHidden=false;top.opacity=1;top.scale=SCNVector3(1,1,1)
+            sign.isHidden=true;sign.opacity=0
+            sign.position=SCNVector3(0,seamY-0.14,0);sign.scale=SCNVector3(0.08,0.08,0.08)
             actions=[
                 .run{_ in
+                    wobble.runAction(.sequence([
+                        rock(0.20,0.035,0.16),rock(-0.23,0.045,0.17),
+                        rock(0.32,0.075,0.19),rock(-0.36,0.095,0.20),
+                        rock(0,0.055,0.16),rock(0,0,0.13)]))
                     top.runAction(.sequence([
-                        eased(.move(to:SCNVector3(0,seamY+0.26,0),duration:0.23)),
-                        .group([eased(.move(to:SCNVector3(0.44,seamY+0.65,-0.16),duration:0.48)),
-                                eased(.rotateTo(x:0.18,y:0.38,z:-0.65,duration:0.48))])]))
+                        peek(0.025,0.035,0.16),peek(0.04,-0.05,0.17),
+                        peek(0.06,0.075,0.19),peek(0.09,-0.09,0.20),
+                        peek(0.04,0,0.16),peek(0,0,0.13)]))
                 },
-                .wait(duration:0.28),
+                .wait(duration:1.02),
                 .run{_ in
-                    sign.runAction(.group([
-                        eased(.move(to:SCNVector3(0,0.20+signOffset,0.34),duration:0.46)),
-                        .sequence([.scale(to:1.07,duration:0.36),eased(.scale(to:1,duration:0.14))]),
-                        .fadeIn(duration:0.28)]))
+                    top.runAction(.sequence([
+                        eased(.move(to:SCNVector3(0,seamY+0.25,0),duration:0.15)),
+                        .group([eased(.move(to:SCNVector3(0.92,seamY+1.15,-0.38),duration:0.52)),
+                                .rotateBy(x:0.55,y:0.8,z:-2.3,duration:0.52),
+                                .sequence([.wait(duration:0.18),.fadeOut(duration:0.34)])]),
+                        .run{n in n.isHidden=true}]))
+                    if magic {burst(visual)}
                 },
-                .wait(duration:0.53)]
+                .wait(duration:0.15),
+                .run{_ in
+                    sign.isHidden=false
+                    sign.runAction(.sequence([
+                        .group([eased(.move(to:SCNVector3(0,seamY+0.11,0),duration:0.20)),.scale(to:0.24,duration:0.20),.fadeIn(duration:0.12)]),
+                        .group([eased(.move(to:SCNVector3(0,0.48+signOffset,0.20),duration:0.32)),.scale(to:0.99,duration:0.32)]),
+                        .group([eased(.move(to:SCNVector3(0,0.37+signOffset,0.15),duration:0.16)),eased(.scale(to:0.82,duration:0.16))]),
+                        .group([eased(.move(to:SCNVector3(0,0.40+signOffset,0.16),duration:0.18)),eased(.scale(to:0.86,duration:0.18))])]))
+                },
+                .wait(duration:0.90)]
         } else {
+            visual.childNode(withName:"matryoshka-magic",recursively:false)?.removeFromParentNode()
             actions=[
                 .run{_ in
-                    sign.runAction(.group([eased(.move(to:SCNVector3(0,seamY-0.06,0.12),duration:0.28)),.scale(to:0.18,duration:0.28),.fadeOut(duration:0.25)]))
+                    sign.runAction(.sequence([
+                        .group([eased(.move(to:SCNVector3(0,seamY+0.10,0),duration:0.26)),.scale(to:0.24,duration:0.26)]),
+                        .group([eased(.move(to:SCNVector3(0,seamY-0.14,0),duration:0.18)),.scale(to:0.08,duration:0.18),.fadeOut(duration:0.18)])]))
+                },
+                .wait(duration:0.32),
+                .run{_ in
+                    top.isHidden=false
                     top.runAction(.sequence([
-                        .group([eased(.move(to:SCNVector3(0,seamY+0.23,0),duration:0.36)),eased(.rotateTo(x:0,y:0,z:0,duration:0.36))]),
+                        .group([eased(.move(to:SCNVector3(0,seamY+0.23,0),duration:0.38)),eased(.rotateTo(x:0,y:0,z:0,duration:0.38)),.fadeIn(duration:0.22)]),
                         eased(.move(to:SCNVector3(0,seamY,0),duration:0.20))]))
                 },
-                .wait(duration:0.62),
-                .run{_ in
-                    setOpen(visual,false);sign.isHidden=true
-                }]
+                .wait(duration:0.63),
+                .run{_ in setOpen(visual,false);sign.isHidden=true}]
         }
         visual.runAction(.sequence(actions+[.run{_ in
-            // The final action key may still exist during the callback.
             DispatchQueue.main.async {
                 visual.removeAction(forKey:"matryoshka-transition")
                 if closing {
