@@ -248,8 +248,8 @@ enum CommercialVisuals {
         let f=UIGraphicsImageRendererFormat();f.scale=1;f.opaque=false
         return UIGraphicsImageRenderer(size:CGSize(width:512,height:512),format:f).image {ctx in
             let c=UIColor(red:1,green:0.48,blue:0.06,alpha:1)
-            let colors=[c.withAlphaComponent(0.26).cgColor,c.withAlphaComponent(0.18).cgColor,c.withAlphaComponent(0.065).cgColor,c.withAlphaComponent(0).cgColor]
-            if let g=CGGradient(colorsSpace:CGColorSpaceCreateDeviceRGB(),colors:colors as CFArray,locations:[0,0.30,0.63,1]) {
+            let colors=[c.withAlphaComponent(0.96).cgColor,c.withAlphaComponent(0.78).cgColor,c.withAlphaComponent(0.24).cgColor,c.withAlphaComponent(0).cgColor]
+            if let g=CGGradient(colorsSpace:CGColorSpaceCreateDeviceRGB(),colors:colors as CFArray,locations:[0,0.36,0.70,1]) {
                 ctx.cgContext.drawRadialGradient(g,startCenter:CGPoint(x:256,y:256),startRadius:0,endCenter:CGPoint(x:256,y:256),endRadius:252,options:[.drawsAfterEndLocation])
             }
         }
@@ -261,7 +261,7 @@ enum CommercialVisuals {
         m.blendMode = .alpha;m.writesToDepthBuffer=false;m.isDoubleSided=true
         plane.materials=[m]
         let n=SCNNode(geometry:plane);n.name="commercial-product-glow"
-        n.renderingOrder = -1
+        n.renderingOrder = 6
         let face=SCNBillboardConstraint();face.freeAxes = .all
         n.constraints=[face]
         return n
@@ -269,6 +269,11 @@ enum CommercialVisuals {
     // Optional soft, camera-facing environmental-looking aura. Unlike text
     // halos it is deliberately radial; no changes to the physical material.
     static func setObjectGlow(_ visual:SCNNode,enabled:Bool,night:Bool,matryoshka:Bool) {
+        if matryoshka {
+            visual.childNode(withName:"commercial-product-glow",recursively:false)?.removeFromParentNode()
+            MatryoshkaVisual.setObjectGlow(visual,enabled:enabled,night:night)
+            return
+        }
         var node=visual.childNode(withName:"commercial-product-glow",recursively:false)
         if enabled && node==nil {
             let n=productGlow()
@@ -276,8 +281,9 @@ enum CommercialVisuals {
         }
         guard let n=node else {return}
         n.isHidden = !enabled
-        n.opacity=night ? 1.0 : 0.48
-        n.scale=matryoshka ? SCNVector3(0.55,0.82,1) : SCNVector3(0.75,0.75,1)
+        n.opacity=night ? 1.0 : 0.68
+        n.scale=SCNVector3(0.88,0.88,1)
+        n.categoryBitMask=1<<6
         n.castsShadow=false
         n.geometry?.firstMaterial?.readsFromDepthBuffer=true
     }

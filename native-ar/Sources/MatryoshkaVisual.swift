@@ -269,20 +269,32 @@ enum MatryoshkaVisual {
     }
     private static func plaquePath()->UIBezierPath {
         let p=UIBezierPath()
-        p.move(to:CGPoint(x:-0.64,y:0))
-        p.addQuadCurve(to:CGPoint(x:-0.56,y:0.13),controlPoint:CGPoint(x:-0.64,y:0.12))
-        p.addQuadCurve(to:CGPoint(x:-0.28,y:0.15),controlPoint:CGPoint(x:-0.48,y:0.21))
-        p.addQuadCurve(to:CGPoint(x:0,y:0.21),controlPoint:CGPoint(x:-0.12,y:0.13))
-        p.addQuadCurve(to:CGPoint(x:0.28,y:0.15),controlPoint:CGPoint(x:0.12,y:0.13))
-        p.addQuadCurve(to:CGPoint(x:0.56,y:0.13),controlPoint:CGPoint(x:0.48,y:0.21))
-        p.addQuadCurve(to:CGPoint(x:0.64,y:0),controlPoint:CGPoint(x:0.64,y:0.12))
-        p.addQuadCurve(to:CGPoint(x:0.56,y:-0.13),controlPoint:CGPoint(x:0.64,y:-0.12))
-        p.addQuadCurve(to:CGPoint(x:0.28,y:-0.15),controlPoint:CGPoint(x:0.48,y:-0.21))
-        p.addQuadCurve(to:CGPoint(x:0,y:-0.21),controlPoint:CGPoint(x:0.12,y:-0.13))
-        p.addQuadCurve(to:CGPoint(x:-0.28,y:-0.15),controlPoint:CGPoint(x:-0.12,y:-0.13))
-        p.addQuadCurve(to:CGPoint(x:-0.56,y:-0.13),controlPoint:CGPoint(x:-0.48,y:-0.21))
-        p.addQuadCurve(to:CGPoint(x:-0.64,y:0),controlPoint:CGPoint(x:-0.64,y:-0.12))
+        var last=CGPoint(x:-0.64,y:0)
+        p.move(to:last)
+        func quad(_ x:CGFloat,_ y:CGFloat,_ cx:CGFloat,_ cy:CGFloat) {
+            let from=last
+            for i in 1...12 {
+                let t=CGFloat(i)/12,u=1-t
+                let xx=u*u*from.x+2*u*t*cx+t*t*x
+                let yy=u*u*from.y+2*u*t*cy+t*t*y
+                p.addLine(to:CGPoint(x:xx,y:yy))
+            }
+            last=CGPoint(x:x,y:y)
+        }
+        quad(-0.56,0.13,-0.64,0.12)
+        quad(-0.28,0.15,-0.48,0.21)
+        quad(0,0.21,-0.12,0.13)
+        quad(0.28,0.15,0.12,0.13)
+        quad(0.56,0.13,0.48,0.21)
+        quad(0.64,0,0.64,0.12)
+        quad(0.56,-0.13,0.64,-0.12)
+        quad(0.28,-0.15,0.48,-0.21)
+        quad(0,-0.21,0.12,-0.13)
+        quad(-0.28,-0.15,-0.12,-0.13)
+        quad(-0.56,-0.13,-0.48,-0.21)
+        quad(-0.64,0,-0.64,-0.12)
         p.close()
+        p.flatness=0.004
         return p
     }
     // Real alpha falloff around each glyph/outline. Never a rectangular
@@ -292,12 +304,12 @@ enum MatryoshkaVisual {
         let f=UIGraphicsImageRendererFormat();f.scale=1;f.opaque=false
         return UIGraphicsImageRenderer(size:size,format:f).image{draw($0.cgContext)}
     }
-    private static func blurred(_ mask:UIImage,pad:CGFloat)->UIImage? {
+    private static func blurred(_ mask:UIImage,pad:CGFloat,wide:Bool=false)->UIImage? {
         guard let cg=mask.cgImage else {return nil}
         let input=CIImage(cgImage:cg)
         let size=mask.size
         let format=UIGraphicsImageRendererFormat();format.scale=1;format.opaque=false
-        let layers:[(CGFloat,CGFloat)]=[(pad*0.34,0.64),(pad*0.12,0.85)]
+        let layers:[(CGFloat,CGFloat)]=wide ? [(pad*0.42,0.92),(pad*0.20,0.76),(pad*0.075,0.44)] : [(pad*0.34,0.85),(pad*0.12,0.96)]
         let rendered=layers.compactMap{ pair -> (UIImage,CGFloat)? in
             let filtered=input.applyingFilter("CIGaussianBlur",parameters:[kCIInputRadiusKey:pair.0]).cropped(to:input.extent)
             guard let result=fxCI.createCGImage(filtered,from:input.extent) else {return nil}
@@ -329,7 +341,7 @@ enum MatryoshkaVisual {
         let bounds=CTLineGetBoundsWithOptions(line,.useGlyphPathBounds)
         guard bounds.width>0,bounds.height>0,width>0,height>0 else {return nil}
         let px:CGFloat=920
-        let padding:CGFloat=offer ? 26 : 34
+        let padding:CGFloat=offer ? 55 : 72
         let w=CGFloat(width)*px,h=CGFloat(height)*px
         let size=CGSize(width:ceil(w+2*padding),height:ceil(h+2*padding))
         let mask=canvas(size){ctx in
@@ -339,23 +351,29 @@ enum MatryoshkaVisual {
             ctx.textMatrix = .identity;ctx.textPosition = .zero
             CTLineDraw(line,ctx)
         }
-        guard let img=blurred(mask,pad:padding) else {return nil}
+        guard let img=blurred(mask,pad:padding,wide:true) else {return nil}
         return glowPlane(img,width:size.width/px,height:size.height/px,name:"glyph-halo")
     }
-    private static func rimGlow()->SCNNode? {
-        let px:CGFloat=850,padding:CGFloat=45
-        let w:CGFloat=1.28*px,h:CGFloat=0.42*px
-        let size=CGSize(width:ceil(w+2*padding),height:ceil(h+2*padding))
+    // Blur a FILLED silhouette, behind the actual opaque rim. Depth testing
+    // removes the interior; the exterior is soft light, not a second outline.
+    private static let rimHaloImage:UIImage? = {
+        let px:CGFloat=700,padding:CGFloat=196
+        let box=plaquePath().bounds
+        let size=CGSize(width:ceil(box.width*px+2*padding),height:ceil(box.height*px+2*padding))
         let mask=canvas(size){ctx in
             ctx.translateBy(x:size.width/2,y:size.height/2)
             ctx.scaleBy(x:px,y:-px)
             ctx.addPath(plaquePath().cgPath)
-            ctx.setStrokeColor(UIColor(red:1,green:0.67,blue:0.14,alpha:0.94).cgColor)
-            ctx.setLineWidth(0.022);ctx.setLineJoin(.round);ctx.strokePath()
+            ctx.setFillColor(UIColor(red:1,green:0.64,blue:0.12,alpha:0.96).cgColor)
+            ctx.fillPath()
         }
-        guard let img=blurred(mask,pad:padding) else {return nil}
-        let n=glowPlane(img,width:size.width/px,height:size.height/px,name:"rim-halo")
-        n.position.z=0.069
+        return blurred(mask,pad:padding,wide:true)
+    }()
+    private static func rimGlow()->SCNNode? {
+        guard let img=rimHaloImage else {return nil}
+        let n=glowPlane(img,width:img.size.width/700,height:img.size.height/700,name:"rim-halo")
+        n.position.z = -0.035
+        n.renderingOrder=7
         return n
     }
     private static func plaque()->SCNNode {
@@ -376,29 +394,92 @@ enum MatryoshkaVisual {
         root.scale=SCNVector3(1,1.28,1)
         return root
     }
+    private static var glyphImages:[String:UIImage]=[:]
+    private static func glyphHalo(_ value:String,font:UIFont,width:Float,height:Float,offer:Bool)->SCNNode? {
+        let key="\(font.fontName)|\(value)|\(Int(width*10000))|\(Int(height*10000))|\(offer)"
+        if let img=glyphImages[key] {
+            return glowPlane(img,width:img.size.width/920,height:img.size.height/920,name:"glyph-halo")
+        }
+        guard let halo=textGlow(value,font:font,width:width,height:height,offer:offer) else {return nil}
+        if let img=halo.geometry?.firstMaterial?.diffuse.contents as? UIImage {
+            if glyphImages.count>=240 {glyphImages.removeAll(keepingCapacity:true)}
+            glyphImages[key]=img
+        }
+        return halo
+    }
     private static func word(_ value:String,name:String,y:Float,maxW:Float,maxH:Float,offer:Bool)->SCNNode {
         let group=SCNNode();group.name=name;group.position=SCNVector3(0,y,0.045)
         let font=offer ? UIFont.systemFont(ofSize:80,weight:.heavy) : (UIFont(name:"Georgia-Bold",size:80) ?? UIFont.systemFont(ofSize:80,weight:.heavy))
         guard !value.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else {return group}
-        let str=value
-        let geo=SCNText(string:str,extrusionDepth:5.0);geo.font=font
-        geo.chamferRadius=1.5;geo.flatness=0.25
-        let m=metal(offer ? UIColor(red:1,green:0.83,blue:0.41,alpha:1) : goldColor,roughness:0.26)
-        m.emission.contents=UIColor.black;geo.materials=[m]
-        let letters=SCNNode(geometry:geo);letters.name="letters"
-        let b=geo.boundingBox
-        let width=max(0.001,b.max.x-b.min.x),height=max(0.001,b.max.y-b.min.y)
-        let s=min(maxW/width,maxH/height)
-        letters.scale=SCNVector3(s,s,s)
-        letters.position=SCNVector3(-(b.min.x+b.max.x)*s/2,-(b.min.y+b.max.y)*s/2,-b.min.z*s+0.003)
-        group.addChildNode(letters)
-        if let halo=textGlow(str,font:font,width:width*s,height:height*s,offer:offer) {
-            halo.position.z=(b.max.z-b.min.z)*s+0.006
-            group.addChildNode(halo)
+        let ctFont=CTFontCreateWithName(font.fontName as CFString,font.pointSize,nil)
+        let line=CTLineCreateWithAttributedString(NSAttributedString(string:value,attributes:[NSAttributedString.Key(kCTFontAttributeName as String):ctFont]))
+        var records:[(String,SCNText,Float,SCNVector3,SCNVector3)]=[]
+        var offset=0
+        var minX=Float.greatestFiniteMagnitude,maxX = -Float.greatestFiniteMagnitude
+        var minY=Float.greatestFiniteMagnitude,maxY = -Float.greatestFiniteMagnitude
+        for char in value {
+            let str=String(char)
+            let x=Float(CTLineGetOffsetForStringIndex(line,offset,nil))
+            offset += str.utf16.count
+            if char.isWhitespace {continue}
+            let geo=SCNText(string:str,extrusionDepth:4.0)
+            geo.font=font;geo.chamferRadius=1.1;geo.flatness=0.30
+            let b=geo.boundingBox
+            guard b.max.x>b.min.x,b.max.y>b.min.y else {continue}
+            minX=min(minX,x+b.min.x);maxX=max(maxX,x+b.max.x)
+            minY=min(minY,b.min.y);maxY=max(maxY,b.max.y)
+            records.append((str,geo,x,b.min,b.max))
+        }
+        guard !records.isEmpty,maxX>minX,maxY>minY else {return group}
+        let scale=min(maxW/(maxX-minX),maxH/(maxY-minY))
+        let midX=(minX+maxX)/2,midY=(minY+maxY)/2
+        for (index,record) in records.enumerated() {
+            let (str,geo,x,lo,hi)=record
+            let cx=(lo.x+hi.x)/2,cy=(lo.y+hi.y)/2
+            let glyph=SCNNode();glyph.name="glyph-\(index)"
+            glyph.position=SCNVector3((x+cx-midX)*scale,(cy-midY)*scale,0)
+            let m=metal(offer ? UIColor(red:1,green:0.83,blue:0.41,alpha:1) : goldColor,roughness:0.26)
+            m.emission.contents=UIColor.black;geo.materials=[m]
+            let letters=SCNNode(geometry:geo);letters.name="letters"
+            letters.scale=SCNVector3(scale,scale,scale)
+            letters.position=SCNVector3(-cx*scale,-cy*scale,-lo.z*scale+0.003)
+            glyph.addChildNode(letters)
+            if let halo=glyphHalo(str,font:font,width:(hi.x-lo.x)*scale,height:(hi.y-lo.y)*scale,offer:offer) {
+                halo.position.z=(hi.z-lo.z)*scale+0.006
+                glyph.addChildNode(halo)
+            }
+            group.addChildNode(glyph)
         }
         return group
     }
-    static func configure(_ visual:SCNNode,title:String,offer:String,titleGlow:Bool,offerGlow:Bool,shadow:Bool,rimGlow:Bool=false,signOffset:Float=0,rebuildText:Bool=false) {
+    // Pulse nodes individually. The same geometry and halo scale together
+    // about the letter centre; advance width and overall sign stay fixed.
+    private static func animateGlyph(_ node:SCNNode,glow:Bool,night:Bool,mode:Int,delay:TimeInterval,cycle:TimeInterval) {
+        node.removeAction(forKey:"letter-pulse")
+        node.scale=SCNVector3(1,1,1)
+        let m=node.childNode(withName:"letters",recursively:false)?.geometry?.firstMaterial
+        let halo=node.childNode(withName:"glyph-halo",recursively:false)
+        let base:CGFloat=night ? 0.48 : 0.26
+        let opacity:CGFloat=night ? 0.90 : 0.62
+        m?.emission.contents=glow ? goldColor : UIColor.black
+        m?.emission.intensity=glow ? base : 0
+        halo?.isHidden = !glow
+        halo?.opacity=opacity
+        guard mode>0 else {return}
+        let duration:TimeInterval=mode==1 ? 1.75 : 0.46
+        let pulse=SCNAction.customAction(duration:duration){ n,elapsed in
+            let phase=min(1,max(0,elapsed/CGFloat(duration)))
+            let energy=sin(phase*CGFloat.pi)
+            let scale=Float(1+energy*(mode==1 ? 0.055 : 0.13))
+            n.scale=SCNVector3(scale,scale,scale)
+            m?.emission.intensity=glow ? base+energy*(night ? 0.83 : 0.48) : 0
+            halo?.opacity=min(1,opacity+energy*0.32)
+        }
+        let wait=max(0.12,cycle-delay-duration)
+        let seq=SCNAction.sequence([.wait(duration:delay),pulse,.wait(duration:wait)])
+        node.runAction(.repeatForever(seq),forKey:"letter-pulse")
+    }
+    static func configure(_ visual:SCNNode,title:String,offer:String,titleGlow:Bool,offerGlow:Bool,shadow:Bool,rimGlow:Bool=false,signOffset:Float=0,rebuildText:Bool=false,night:Bool=false,pulseMode:Int=0) {
         guard let sign=visual.childNode(withName:"matryoshka-sign",recursively:false) else {return}
         if rebuildText {
             for name in ["title","offer"] {sign.childNode(withName:name,recursively:false)?.removeFromParentNode()}
@@ -408,21 +489,66 @@ enum MatryoshkaVisual {
         sign.enumerateChildNodes {n,_ in n.categoryBitMask=(1<<6)|localMask;n.castsShadow=false}
         for (name,on) in [("title",titleGlow),("offer",offerGlow)] {
             if let group=sign.childNode(withName:name,recursively:false) {
-                let m=group.childNode(withName:"letters",recursively:false)?.geometry?.firstMaterial
-                m?.emission.contents=on ? goldColor : UIColor.black
-                m?.emission.intensity=on ? 0.32 : 0
-                group.childNode(withName:"glyph-halo",recursively:false)?.isHidden = !on
+                let glyphs=group.childNodes
+                let step:TimeInterval=name=="title" ? 0.105 : 0.045
+                let cycle:TimeInterval=pulseMode==1 ? 3.1 : max(2.6,Double(glyphs.count)*step+0.9)
+                for (i,glyph) in glyphs.enumerated() {
+                    let delay=pulseMode==2 ? Double(i)*step : 0
+                    animateGlyph(glyph,glow:on,night:night,mode:pulseMode,delay:delay,cycle:cycle)
+                }
             }
         }
         let rim=sign.childNode(withName:"gold-rim",recursively:true)?.geometry?.firstMaterial
         rim?.emission.contents=rimGlow ? goldColor : UIColor.black
-        rim?.emission.intensity=rimGlow ? 0.28 : 0
-        sign.childNode(withName:"rim-halo",recursively:true)?.isHidden = !rimGlow
+        rim?.emission.intensity=rimGlow ? (night ? 0.42 : 0.22) : 0
+        if let halo=sign.childNode(withName:"rim-halo",recursively:true) {
+            halo.isHidden = !rimGlow;halo.opacity=night ? 1 : 0.65
+        }
         if visual.action(forKey:"matryoshka-transition")==nil {
             sign.position.y = isOpen(visual) ? 0.40+signOffset : -0.82+signOffset
         }
         if let light=visual.childNode(withName:"matryoshka-top-light",recursively:false)?.light {
             light.castsShadow=shadow
+        }
+    }
+    private static func silhouetteHalo(_ upper:Bool)->UIImage? {
+        let lo:Float=upper ? 0 : seam,hi:Float=upper ? seam : 1
+        let px:CGFloat=700,pad:CGFloat=190
+        let halfW:CGFloat=0.265
+        let size=CGSize(width:ceil(2*halfW*px+2*pad),height:ceil(CGFloat(hi-lo)*px+2*pad))
+        let mask=canvas(size){ctx in
+            let p=CGMutablePath()
+            for i in 0...128 {
+                let t=lo+(hi-lo)*Float(i)/128
+                let v=CGPoint(x:size.width/2+CGFloat(radius(t))*px,y:pad+CGFloat(t-lo)*px)
+                if i==0 {p.move(to:v)} else {p.addLine(to:v)}
+            }
+            for i in (0...128).reversed() {
+                let t=lo+(hi-lo)*Float(i)/128
+                p.addLine(to:CGPoint(x:size.width/2-CGFloat(radius(t))*px,y:pad+CGFloat(t-lo)*px))
+            }
+            p.closeSubpath();ctx.addPath(p)
+            ctx.setFillColor(UIColor(red:1,green:0.55,blue:0.10,alpha:0.98).cgColor);ctx.fillPath()
+        }
+        return blurred(mask,pad:pad,wide:true)
+    }
+    private static let upperAura=silhouetteHalo(true)
+    private static let lowerAura=silhouetteHalo(false)
+    static func setObjectGlow(_ visual:SCNNode,enabled:Bool,night:Bool) {
+        for (name,upper) in [("matryoshka-top",true),("matryoshka-bottom",false)] {
+            guard let part=visual.childNode(withName:name,recursively:true) else {continue}
+            var halo=part.childNode(withName:"matryoshka-object-halo",recursively:false)
+            if enabled && halo==nil,let img=upper ? upperAura : lowerAura {
+                let n=glowPlane(img,width:img.size.width/700,height:img.size.height/700,name:"matryoshka-object-halo")
+                let lo:Float=upper ? 0 : seam,hi:Float=upper ? seam : 1
+                n.position=SCNVector3(0,0.5-(lo+hi)/2-seamY,0)
+                n.renderingOrder=6;n.categoryBitMask=(1<<6)|localMask
+                let facing=SCNBillboardConstraint();facing.freeAxes = .Y;n.constraints=[facing]
+                n.geometry?.firstMaterial?.isDoubleSided=true
+                part.addChildNode(n);halo=n
+            }
+            halo?.isHidden = !enabled
+            halo?.opacity=night ? 1 : 0.68
         }
     }
     private static func isOpen(_ visual:SCNNode)->Bool {
