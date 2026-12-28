@@ -470,7 +470,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build v11.8-rurik-pilot legacy=v11.7-commercial")
+        logEvent("build v11.9-commercial-glow legacy=v11.8-rurik")
         scene.addGestureRecognizer(UITapGestureRecognizer(target:self,action:#selector(commercialTap(_:))))
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
@@ -748,7 +748,10 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         let sizeRow=UIStackView(arrangedSubviews:[commercialSizeLabel,commercialSizeSlider])
         sizeRow.axis = .horizontal;sizeRow.alignment = .center;sizeRow.spacing=8
         commercialSizeLabel.setContentHuggingPriority(.required,for:.horizontal)
-        commercialPreviewControls.axis = .vertical;commercialPreviewControls.spacing=3
+        commercialPreviewControls.axis = .vertical;commercialPreviewControls.spacing=10
+        commercialPreviewControls.isLayoutMarginsRelativeArrangement=true
+        commercialPreviewControls.layoutMargins=UIEdgeInsets(top:6,left:4,bottom:8,right:4)
+        sizeRow.heightAnchor.constraint(greaterThanOrEqualToConstant:44).isActive=true
         commercialPreviewControls.addArrangedSubview(previewButtons)
         commercialPreviewControls.addArrangedSubview(sizeRow)
         commercialDistanceLabel.font = .monospacedDigitSystemFont(ofSize:12,weight:.medium)
@@ -763,14 +766,16 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         let distanceRow=UIStackView(arrangedSubviews:[commercialDistanceLabel,commercialDistanceSlider])
         distanceRow.axis = .horizontal;distanceRow.alignment = .center;distanceRow.spacing=8
         commercialDistanceLabel.setContentHuggingPriority(.required,for:.horizontal)
+        distanceRow.heightAnchor.constraint(greaterThanOrEqualToConstant:44).isActive=true
         commercialPreviewControls.addArrangedSubview(distanceRow)
         commercialLightingControl.selectedSegmentIndex=0
         commercialLightingControl.addTarget(self,action:#selector(commercialLightingChanged),for:.valueChanged)
+        commercialLightingControl.heightAnchor.constraint(greaterThanOrEqualToConstant:40).isActive=true
         commercialPreviewControls.addArrangedSubview(commercialLightingControl)
         // Keep advanced tests in one collapsible row, not another full screen.
         let advanced=button("Свет / тени / вращение",#selector(commercialToggleEnvironmentControls))
         commercialPreviewControls.addArrangedSubview(advanced)
-        commercialEnvironmentControls.axis = .vertical;commercialEnvironmentControls.spacing=2
+        commercialEnvironmentControls.axis = .vertical;commercialEnvironmentControls.spacing=10
         for (title,toggle,action,on) in [
             ("Вращение 3D",commercialSpinSwitch,#selector(commercialSpinChanged),false),
             ("Свет на окружении",commercialSpillSwitch,#selector(commercialEnvironmentChanged),true),
@@ -780,12 +785,25 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let label=UILabel();label.text=title;label.textColor = .white;label.font = .systemFont(ofSize:12)
             toggle.isOn=on;toggle.addTarget(self,action:action,for:.valueChanged)
             let row=UIStackView(arrangedSubviews:[label,toggle]);row.axis = .horizontal;row.alignment = .center
+            row.heightAnchor.constraint(greaterThanOrEqualToConstant:48).isActive=true
             commercialEnvironmentControls.addArrangedSubview(row)
         }
         commercialEnvironmentControls.isHidden=true
         commercialPreviewControls.addArrangedSubview(commercialEnvironmentControls)
-        commercialPreviewControls.isHidden = !commercialMode
-        panel.addArrangedSubview(commercialPreviewControls)
+        commercialPreviewScroll.isHidden = !commercialMode
+        commercialPreviewScroll.showsVerticalScrollIndicator=true
+        commercialPreviewScroll.delaysContentTouches=false
+        commercialPreviewScroll.addSubview(commercialPreviewControls)
+        commercialPreviewControls.translatesAutoresizingMaskIntoConstraints=false
+        let previewHeight=commercialPreviewScroll.heightAnchor.constraint(equalToConstant:196)
+        previewHeight.priority = .defaultHigh
+        NSLayoutConstraint.activate([previewHeight,
+            commercialPreviewControls.topAnchor.constraint(equalTo:commercialPreviewScroll.contentLayoutGuide.topAnchor),
+            commercialPreviewControls.bottomAnchor.constraint(equalTo:commercialPreviewScroll.contentLayoutGuide.bottomAnchor),
+            commercialPreviewControls.leadingAnchor.constraint(equalTo:commercialPreviewScroll.contentLayoutGuide.leadingAnchor),
+            commercialPreviewControls.trailingAnchor.constraint(equalTo:commercialPreviewScroll.contentLayoutGuide.trailingAnchor),
+            commercialPreviewControls.widthAnchor.constraint(equalTo:commercialPreviewScroll.frameLayoutGuide.widthAnchor)])
+        panel.addArrangedSubview(commercialPreviewScroll)
         rurikControls.axis = .horizontal
         rurikControls.distribution = .fillEqually
         rurikControls.spacing = 4
@@ -1051,7 +1069,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         calibration.isHidden = true
         auditButton?.isHidden = commercialMode || rurikMode
         commercialFormatControl.isHidden = !commercialMode
-        commercialPreviewControls.isHidden = !commercialMode
+        commercialPreviewScroll.isHidden = !commercialMode
         rurikControls.isHidden = !rurikMode
         if rurikMode { rurik.loadReferences() }
         scene.antialiasingMode = commercialMode ? .multisampling4X : .none
@@ -2688,7 +2706,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.7-commercial-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.9-commercial-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -3247,6 +3265,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     private var commercialInitialFacing:Float=0
     private var commercialNear=false
     private let commercialPreviewControls=UIStackView()
+    private let commercialPreviewScroll=UIScrollView()
     private let commercialSizeLabel=UILabel()
     private let commercialSizeSlider=UISlider()
     private let commercialDistanceSlider=UISlider()
@@ -3488,6 +3507,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     @objc private func commercialToggleEnvironmentControls() {
         commercialEnvironmentControls.isHidden.toggle()
+        commercialPreviewScroll.layoutIfNeeded()
+        if !commercialEnvironmentControls.isHidden {
+            let rect=commercialEnvironmentControls.convert(commercialEnvironmentControls.bounds,to:commercialPreviewScroll)
+            commercialPreviewScroll.scrollRectToVisible(CGRect(x:rect.minX,y:rect.minY,width:rect.width,height:min(140,rect.height)),animated:true)
+        }
     }
     @objc private func commercialLightingChanged() {
         commercialEnvironment.setNight(commercialLightingControl.selectedSegmentIndex==1)
@@ -6291,11 +6315,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     func refresh() {
         if rurikMode {
-            status.text = "PULLUP! v11.8 · РЮРИК\n"+rurik.status+"\nAR: "+tracking
+            status.text = "PULLUP! v11.9 · РЮРИК\n"+rurik.status+"\nAR: "+tracking
             return
         }
         if commercialMode {
-            status.text="PULLUP! v11.7 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
+            status.text="PULLUP! v11.9 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
             return
         }
         if fusionTest {
