@@ -132,13 +132,38 @@ enum MatryoshkaVisual {
         let j=p.firstIndex(where:{$0.0>=t}) ?? p.count-1
         let i=max(0,j-1),h=p[j].0-p[i].0,u=(t-p[i].0)/h
         let u2=u*u,u3=u2*u
-        let v=(2*u3-3*u2+1)*p[i].1+(u3-2*u2+u)*h*derivatives[i]
-            +(-2*u3+3*u2)*p[j].1+(u3-u2)*h*derivatives[j]
-        return sqrt(max(0,v))
+        // Explicit terms: a leading '+' without whitespace on the next line
+        // can be parsed as unary plus, dropping the second half of the spline.
+        let leftValue = (2*u3-3*u2+1)*p[i].1
+        let leftTangent = (u3-2*u2+u)*h*derivatives[i]
+        let rightValue = (-2*u3+3*u2)*p[j].1
+        let rightTangent = (u3-u2)*h*derivatives[j]
+        let v = leftValue + leftTangent + rightValue + rightTangent
+        // Monotone cubic must stay between its control radii.
+        return sqrt(max(0,min(max(p[i].1,p[j].1),max(min(p[i].1,p[j].1),v))))
     }
+    // Check the actual spline (not the reference image) before making faces.
+    // Reject pinched interior rings, invalid values and any discontinuity.
+    private static let profileHealthy:Bool = {
+        var previous:Float=0
+        for i in 0...4096 {
+            let t=Float(i)/4096
+            let r=radius(t)
+            guard r.isFinite,r>=0,r<=0.26,abs(r-previous)<0.04 else {return false}
+            if i>0 && i<4096 && r<=0 {return false}
+            previous=r
+        }
+        for (t,r) in profile {
+            guard abs(radius(t)-r)<0.0001 else {return false}
+            if t>0 && t<1 {
+                guard abs(radius(t-0.00001)-radius(t+0.00001))<0.003 else {return false}
+            }
+        }
+        return true
+    }()
     private static func mesh()->SCNGeometry? {
         if let g=cachedMesh {return g}
-        guard let texture=activeAtlas else {return nil}
+        guard profileHealthy,let texture=activeAtlas else {return nil}
         let rings=192,sides=128
         var vertices=[SCNVector3](),normals=[SCNVector3](),uv=[CGPoint](),indices=[Int32]()
         for i in 0...rings {
