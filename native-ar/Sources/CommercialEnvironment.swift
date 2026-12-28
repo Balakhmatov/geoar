@@ -62,11 +62,11 @@ final class CommercialEnvironment {
         night=value
         if let scene=activeScene {
             scene.lightingEnvironment.contents=value ? nightSky : daySky
-            scene.lightingEnvironment.intensity=value ? 0.42 : 0.55
+            scene.lightingEnvironment.intensity=value ? 0.62 : 0.72
         }
-        ambient.color=UIColor(white:1,alpha:1);ambient.intensity=value ? 310 : 330
+        ambient.color=UIColor(white:1,alpha:1);ambient.intensity=value ? 410 : 390
         key.color=value ? UIColor(red:0.84,green:0.9,blue:1,alpha:1) : UIColor(white:1,alpha:1)
-        key.intensity=value ? 450 : 650
+        key.intensity=value ? 540 : 680
         fill.color=value ? UIColor(red:1,green:0.86,blue:0.74,alpha:1) : UIColor(white:1,alpha:1)
         fill.intensity=value ? 230 : 200
     }
@@ -158,14 +158,14 @@ final class CommercialEnvironment {
                 }
             }
             guard spill else {continue}
-            let radius=max(1.6,min(9.0,size*2.6))
+            let radius=max(2.2,min(12.0,size*(neon ? 4.0 : 3.2)))
             let distance=abs(local.y)
             // No glow through the back of a wall. Source and camera must be
             // on the same side. Check projected footprint before making a patch.
             guard distance<radius,local.y*camLocal.y>=0 else {continue}
             let spread=sqrt(max(0.01,radius*radius-distance*distance))
             guard overlaps(a,x:local.x,z:local.z,radius:spread) else {continue}
-            let strength:Float=(night ? 0.82 : 0.42)*(neon ? 1 : 0.72)
+            let strength:Float=(night ? 0.92 : 0.48)*(neon ? 1 : 0.82)
             let opacity=strength*pow(max(0,1-distance/radius),0.9)
             if let n=patch(a,x:local.x,z:local.z,radius:spread,image:coloredHalo(neon:neon),alpha:opacity,side:side,order:-24) {
                 group.addChildNode(n);patches += 1
@@ -199,7 +199,7 @@ final class CommercialEnvironment {
     }
     private lazy var shadowHalo=makeColoredHalo(.black)
     private lazy var pinkHalo=makeColoredHalo(UIColor(red:1,green:0.10,blue:0.48,alpha:1))
-    private lazy var warmHalo=makeColoredHalo(UIColor(red:1,green:0.78,blue:0.48,alpha:1))
+    private lazy var warmHalo=makeColoredHalo(UIColor(red:1,green:0.49,blue:0.12,alpha:1))
     private func coloredHalo(neon:Bool)->UIImage {neon ? pinkHalo : warmHalo}
     private func makeColoredHalo(_ color:UIColor)->UIImage {
         let f=UIGraphicsImageRendererFormat();f.scale=1;f.opaque=false
