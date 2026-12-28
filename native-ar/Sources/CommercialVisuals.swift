@@ -93,8 +93,8 @@ enum CommercialVisuals {
     // It is generated once from paths, not a per-frame video/texture update.
     private static func neonGroup(_ strokes:[Stroke])->SCNNode {
         let root=SCNNode()
-        let w:CGFloat=5.2,h:CGFloat=4.8
-        let pixels:CGFloat=384
+        let w:CGFloat=7.6,h:CGFloat=7.4
+        let pixels:CGFloat=240
         let format=UIGraphicsImageRendererFormat();format.opaque=false;format.scale=1
         let image=UIGraphicsImageRenderer(size:CGSize(width:w*pixels,height:h*pixels),format:format).image { ctx in
             let cg=ctx.cgContext
@@ -107,7 +107,7 @@ enum CommercialVisuals {
                 }
                 // Saturated narrow inner glow plus a soft wide halo. Unlike an
                 // additive-only bloom, alpha colour remains visible in daylight.
-                let glow:[(CGFloat,CGFloat,CGFloat)]=[(0.42,0.26,0.22),(0.23,0.14,0.37),(0.115,0.06,0.78),(0.062,0.025,0.95)]
+                let glow:[(CGFloat,CGFloat,CGFloat)]=[(1.18,0.68,0.035),(0.80,0.48,0.055),(0.49,0.30,0.11),(0.28,0.18,0.23),(0.15,0.085,0.48),(0.075,0.035,0.78)]
                 for (width,blur,alpha) in glow {
                     cg.saveGState()
                     cg.setStrokeColor(s.color.withAlphaComponent(alpha).cgColor)
@@ -228,6 +228,29 @@ enum CommercialVisuals {
         }
         return bundled==nil ? "missing" : "bundled-orange-scan"
     }
+    // Camera-facing soft bloom behind the model. Independent of plane detection.
+    private static let productHalo:UIImage = {
+        let f=UIGraphicsImageRendererFormat();f.scale=1;f.opaque=false
+        return UIGraphicsImageRenderer(size:CGSize(width:512,height:512),format:f).image {ctx in
+            let c=UIColor(red:1,green:0.48,blue:0.06,alpha:1)
+            let colors=[c.withAlphaComponent(0.26).cgColor,c.withAlphaComponent(0.18).cgColor,c.withAlphaComponent(0.065).cgColor,c.withAlphaComponent(0).cgColor]
+            if let g=CGGradient(colorsSpace:CGColorSpaceCreateDeviceRGB(),colors:colors as CFArray,locations:[0,0.30,0.63,1]) {
+                ctx.cgContext.drawRadialGradient(g,startCenter:CGPoint(x:256,y:256),startRadius:0,endCenter:CGPoint(x:256,y:256),endRadius:252,options:[.drawsAfterEndLocation])
+            }
+        }
+    }()
+    private static func productGlow()->SCNNode {
+        let plane=SCNPlane(width:2.55,height:2.55)
+        let m=SCNMaterial()
+        m.diffuse.contents=productHalo;m.lightingModel = .constant
+        m.blendMode = .alpha;m.writesToDepthBuffer=false;m.isDoubleSided=true
+        plane.materials=[m]
+        let n=SCNNode(geometry:plane);n.name="commercial-product-glow"
+        n.renderingOrder = -1
+        let face=SCNBillboardConstraint();face.freeAxes = .all
+        n.constraints=[face]
+        return n
+    }
     static func make(_ format:CommercialFormat)->SCNNode? {
         let visual=SCNNode()
         if format == .neon {
@@ -238,6 +261,7 @@ enum CommercialVisuals {
             _=modelSource
             guard let model=imported ?? bundled else {return nil}
             let copy=model.clone()
+            let isOrange = imported == nil
             // v11.6: preserve texture and geometry. Increase chroma BEFORE
             // lighting, rather than boosting several lights until whites clip.
             // Copy shared materials so the cached source stays unmodified.
@@ -251,7 +275,10 @@ enum CommercialVisuals {
                         #pragma body
                         float3 pullupRGB = _surface.diffuse.rgb;
                         float pullupLuma = dot(pullupRGB, float3(0.2126, 0.7152, 0.0722));
-                        _surface.diffuse.rgb = clamp(mix(float3(pullupLuma), pullupRGB, 1.16), float3(0.0), float3(1.0));
+                        float3 pullupColor = clamp(mix(float3(pullupLuma), pullupRGB, \(isOrange ? "1.48" : "1.18")), float3(0.0), float3(1.0));
+                        pullupColor = clamp(pullupColor * \(isOrange ? "float3(1.20, 1.07, 0.91)" : "float3(1.07)"), float3(0.0), float3(1.0));
+                        _surface.diffuse.rgb = pullupColor;
+                        _surface.emission.rgb += pullupColor * \(isOrange ? "0.13" : "0.075");
                         """
                         m.shaderModifiers=shaders
                     }
@@ -259,6 +286,7 @@ enum CommercialVisuals {
                 }
                 node.geometry=geo
             }
+            if isOrange {visual.addChildNode(productGlow())}
             visual.addChildNode(copy)
         }
         if format != .spatial {
