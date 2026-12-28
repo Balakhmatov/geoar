@@ -470,7 +470,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build v11.13-matryoshka legacy=v11.8-rurik")
+        logEvent("build v11.14-matryoshka legacy=v11.8-rurik")
         scene.addGestureRecognizer(UITapGestureRecognizer(target:self,action:#selector(commercialTap(_:))))
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
@@ -768,6 +768,18 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         commercialDistanceLabel.setContentHuggingPriority(.required,for:.horizontal)
         distanceRow.heightAnchor.constraint(greaterThanOrEqualToConstant:44).isActive=true
         commercialPreviewControls.addArrangedSubview(distanceRow)
+        commercialHeightLabel.font = .monospacedDigitSystemFont(ofSize:12,weight:.medium)
+        commercialHeightLabel.textColor = .white
+        commercialHeightLabel.text="Высота: от камеры"
+        commercialHeightSlider.minimumValue = -1.5
+        commercialHeightSlider.maximumValue = 6
+        commercialHeightSlider.value = 0.5
+        commercialHeightSlider.addTarget(self,action:#selector(commercialHeightChanged),for:.valueChanged)
+        commercialHeightLabel.setContentHuggingPriority(.required,for:.horizontal)
+        let heightRow=UIStackView(arrangedSubviews:[commercialHeightLabel,commercialHeightSlider])
+        heightRow.axis = .horizontal;heightRow.alignment = .center;heightRow.spacing=8
+        heightRow.heightAnchor.constraint(greaterThanOrEqualToConstant:44).isActive=true
+        commercialPreviewControls.addArrangedSubview(heightRow)
         commercialLightingControl.selectedSegmentIndex=0
         commercialLightingControl.addTarget(self,action:#selector(commercialLightingChanged),for:.valueChanged)
         commercialLightingControl.heightAnchor.constraint(greaterThanOrEqualToConstant:40).isActive=true
@@ -783,6 +795,9 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             ("Тень матрёшки на вывеске",commercialMatryoshkaShadowSwitch,#selector(commercialEnvironmentChanged),false),
             ("Свечение надписи",commercialTitleGlowSwitch,#selector(commercialEnvironmentChanged),false),
             ("Свечение скидки",commercialOfferGlowSwitch,#selector(commercialEnvironmentChanged),false),
+            ("Свечение золотого канта",commercialRimGlowSwitch,#selector(commercialEnvironmentChanged),false),
+            ("Матрёшка: оживление",commercialIdleSwitch,#selector(commercialAnimationChanged),true),
+            ("Матрёшка: раскрытие по тапу",commercialRevealSwitch,#selector(commercialAnimationChanged),true),
             ("Показать плоскости",commercialPlaneDebugSwitch,#selector(commercialEnvironmentChanged),false)
         ] {
             let label=UILabel();label.text=title;label.textColor = .white;label.font = .systemFont(ofSize:12)
@@ -791,6 +806,18 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             row.heightAnchor.constraint(greaterThanOrEqualToConstant:48).isActive=true
             commercialEnvironmentControls.addArrangedSubview(row)
         }
+        commercialSignHeightLabel.font = .monospacedDigitSystemFont(ofSize:12,weight:.medium)
+        commercialSignHeightLabel.textColor = .white
+        commercialSignHeightLabel.text="Вывеска: 0%"
+        commercialSignHeightLabel.setContentHuggingPriority(.required,for:.horizontal)
+        commercialSignHeightSlider.minimumValue = -0.35
+        commercialSignHeightSlider.maximumValue = 0.35
+        commercialSignHeightSlider.value = 0
+        commercialSignHeightSlider.addTarget(self,action:#selector(commercialSignHeightChanged),for:.valueChanged)
+        let signHeightRow=UIStackView(arrangedSubviews:[commercialSignHeightLabel,commercialSignHeightSlider])
+        signHeightRow.axis = .horizontal;signHeightRow.alignment = .center;signHeightRow.spacing=8
+        signHeightRow.heightAnchor.constraint(greaterThanOrEqualToConstant:44).isActive=true
+        commercialEnvironmentControls.addArrangedSubview(signHeightRow)
         commercialEnvironmentControls.addArrangedSubview(button("Текст / скидка матрёшки",#selector(commercialEditMatryoshkaText)))
         commercialEnvironmentControls.isHidden=true
         commercialPreviewControls.addArrangedSubview(commercialEnvironmentControls)
@@ -1019,7 +1046,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         rurik.reset()
         commercialNodes.removeAll();commercialZone=nil;commercialStarted=false;commercialState="Ожидание GPS и камеры"
         commercialResumeAt=nil;commercialNormalSince=nil;commercialVisualScale=1
-        commercialInitialFacing=0;commercialNear=false
+        commercialInitialFacing=0;commercialNear=false;commercialHeightReference=nil
         commercialDistanceOrigin=nil;commercialDistanceDirection=nil
         commercialEnvironment.reset()
         commercialSizeLabel.text="Размер: авто"
@@ -2710,7 +2737,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.13-commercial-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.14-commercial-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -3278,6 +3305,14 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     private let commercialSizeSlider=UISlider()
     private let commercialDistanceSlider=UISlider()
     private let commercialDistanceLabel=UILabel()
+    private let commercialHeightSlider=UISlider()
+    private let commercialHeightLabel=UILabel()
+    private var commercialHeightReference:Float?
+    private let commercialSignHeightSlider=UISlider()
+    private let commercialSignHeightLabel=UILabel()
+    private let commercialRimGlowSwitch=UISwitch()
+    private let commercialIdleSwitch=UISwitch()
+    private let commercialRevealSwitch=UISwitch()
     private let commercialLightingControl=UISegmentedControl(items:["День","Ночь"])
     private let commercialSpinSwitch=UISwitch()
     private let commercialSpillSwitch=UISwitch()
@@ -3387,7 +3422,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         let node=SCNNode()
         let id="commercial-demo"
         node.name=id
-        node.simdPosition=camera+displacement+SIMD3<Float>(0,3,0)
+        setCommercialHeightReference(camera.y,offset:3)
+        node.simdPosition=camera+displacement+SIMD3<Float>(0,commercialHeightSlider.value,0)
         // Scale once from initial range, not on camera motion. All formats
         // share this exact root; only visual children change when selecting.
         commercialVisualScale=max(1.2,min(12,simd_length(displacement)*0.15))
@@ -3422,7 +3458,10 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         if commercialFormat == .spatial || commercialFormat == .matryoshka {visual.eulerAngles.y=commercialInitialFacing}
         root.addChildNode(visual)
         commercialEnvironment.markVisual(visual)
-        if commercialFormat == .matryoshka {configureMatryoshka(visual,rebuild:true)}
+        if commercialFormat == .matryoshka {
+            configureMatryoshka(visual,rebuild:true)
+            MatryoshkaVisual.updateIdle(visual,enabled:commercialIdleSwitch.isOn,interactive:commercialRevealSwitch.isOn,signOffset:commercialSignHeightSlider.value)
+        }
         updateCommercialSpin(visual)
         let ad:CommercialAd
         switch commercialFormat {
@@ -3469,7 +3508,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             node=SCNNode();node.name="commercial-demo"
             scene.scene.rootNode.addChildNode(node);markers.append(node)
         }
-        node.simdPosition=camera+forward*2+SIMD3<Float>(0,-0.25,0)
+        setCommercialHeightReference(camera.y,offset:commercialFormat == .matryoshka ? 0.45 : -0.25)
+        node.simdPosition=camera+forward*2+SIMD3<Float>(0,commercialHeightSlider.value,0)
         node.isHidden=false
         commercialMotion.stopDeviceMotionUpdates()
         commercialStarted=true;commercialNear=true
@@ -3483,6 +3523,30 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         refresh()
     }
 
+    // World Y is sampled only on explicit placement. Walking, tilting or
+    // raising the phone never automatically moves an established AR anchor.
+    private func setCommercialHeightReference(_ y:Float,offset:Float) {
+        commercialHeightReference=y
+        commercialHeightSlider.value=offset
+        commercialHeightLabel.text=String(format:"Высота: %+.2f м",offset)
+    }
+    @objc private func commercialHeightChanged() {
+        let offset=commercialHeightSlider.value
+        commercialHeightLabel.text=String(format:"Высота: %+.2f м",offset)
+        guard commercialMode,commercialResumeAt==nil,let reference=commercialHeightReference,
+              let root=markers.first(where:{$0.name=="commercial-demo"}) else {return}
+        var position=root.simdPosition;position.y=reference+offset;root.simdPosition=position
+    }
+    @objc private func commercialSignHeightChanged() {
+        commercialSignHeightLabel.text=String(format:"Вывеска: %+.0f%%",commercialSignHeightSlider.value*100)
+        guard commercialFormat == .matryoshka,let visual=markers.first(where:{$0.name=="commercial-demo"})?.childNodes.first else {return}
+        configureMatryoshka(visual,rebuild:false)
+    }
+    @objc private func commercialAnimationChanged() {
+        guard commercialFormat == .matryoshka,let visual=markers.first(where:{$0.name=="commercial-demo"})?.childNodes.first else {return}
+        MatryoshkaVisual.updateIdle(visual,enabled:commercialIdleSwitch.isOn,interactive:commercialRevealSwitch.isOn,signOffset:commercialSignHeightSlider.value)
+        updateCommercialSpin(visual)
+    }
     @objc private func commercialSizeChanged() {
         guard commercialMode else {return}
         commercialVisualScale=commercialSizeSlider.value
@@ -3534,7 +3598,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         logEvent("COMMERCIAL lighting mode=\(commercialLightingControl.selectedSegmentIndex==1 ? "night" : "day")")
     }
     private func configureMatryoshka(_ visual:SCNNode,rebuild:Bool) {
-        MatryoshkaVisual.configure(visual,title:commercialTitleText,offer:commercialOfferText,titleGlow:commercialTitleGlowSwitch.isOn,offerGlow:commercialOfferGlowSwitch.isOn,shadow:commercialMatryoshkaShadowSwitch.isOn,rebuildText:rebuild)
+        MatryoshkaVisual.configure(visual,title:commercialTitleText,offer:commercialOfferText,titleGlow:commercialTitleGlowSwitch.isOn,offerGlow:commercialOfferGlowSwitch.isOn,shadow:commercialMatryoshkaShadowSwitch.isOn,rimGlow:commercialRimGlowSwitch.isOn,signOffset:commercialSignHeightSlider.value,rebuildText:rebuild)
     }
     @objc private func commercialEditMatryoshkaText() {
         let dialog=UIAlertController(title:"Рекламная вывеска",message:"Надпись и предложение изменяются независимо",preferredStyle:.alert)
@@ -3562,7 +3626,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         if let root=markers.first(where:{$0.name=="commercial-demo"}),let visual=root.childNodes.first {updateCommercialSpin(visual)}
     }
     private func updateCommercialSpin(_ visual:SCNNode) {
-        let target=visual.childNode(withName:"matryoshka-body",recursively:false) ?? visual
+        if commercialFormat == .matryoshka {
+            MatryoshkaVisual.updateSpin(visual,enabled:commercialSpinSwitch.isOn)
+            return
+        }
+        let target=visual
         let angle=target.presentation.eulerAngles.y
         if target.action(forKey:"commercial-spin") != nil {
             target.removeAction(forKey:"commercial-spin")
@@ -3624,6 +3692,12 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             var n:SCNNode?=hit.node
             while let current=n {
                 if let id=current.name,let ad=commercialNodes[id] {
+                    if commercialFormat == .matryoshka,commercialRevealSwitch.isOn,let visual=current.childNodes.first {
+                        if MatryoshkaVisual.toggleOpen(visual,idle:commercialIdleSwitch.isOn,spin:commercialSpinSwitch.isOn,signOffset:commercialSignHeightSlider.value) {
+                            logEvent("COMMERCIAL matryoshka interactive tap")
+                        }
+                        return
+                    }
                     logEvent("COMMERCIAL tap zone=\(commercialZone?.id ?? "?") id=\(id)")
                     let alert=UIAlertController(title:ad.title,message:ad.offer+"\nТестовая карточка. Не является реальной скидкой.",preferredStyle:.alert)
                     alert.addAction(UIAlertAction(title:"Проверить интерактив",style:.default){[weak self] _ in
@@ -6361,11 +6435,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     func refresh() {
         if rurikMode {
-            status.text = "PULLUP! v11.13 · РЮРИК\n"+rurik.status+"\nAR: "+tracking
+            status.text = "PULLUP! v11.14 · РЮРИК\n"+rurik.status+"\nAR: "+tracking
             return
         }
         if commercialMode {
-            status.text="PULLUP! v11.13 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
+            status.text="PULLUP! v11.14 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
             return
         }
         if fusionTest {

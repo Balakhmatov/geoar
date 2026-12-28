@@ -1,7 +1,6 @@
 import UIKit
 import SceneKit
 import CoreFoundation
-import CoreImage
 import simd
 
 // Native lathe mesh reconstructed from the four generated product views.
@@ -77,7 +76,7 @@ enum MatryoshkaVisual {
     // The old four-view sheet remains a fallback until a matte atlas is imported.
     private static var loadedAtlas:UIImage?
     private static var didLoadAtlas=false
-    private static var cachedMesh:SCNGeometry?
+    private static var cachedMeshes:[SCNGeometry]?
     private static var atlasURL:URL? {
         FileManager.default.urls(for:.documentDirectory,in:.userDomainMask).first?.appendingPathComponent("MatryoshkaAlbedo.png")
     }
@@ -98,7 +97,7 @@ enum MatryoshkaVisual {
               cg.width>=512,cg.height>=256,abs(Float(cg.width)/Float(cg.height)-2)<0.05,
               let dest=atlasURL else {return false}
         do {try data.write(to:dest,options:.atomic)} catch {return false}
-        loadedAtlas=image;didLoadAtlas=true;cachedMesh=nil
+        loadedAtlas=image;didLoadAtlas=true;cachedMeshes=nil
         return true
     }
 
@@ -161,46 +160,98 @@ enum MatryoshkaVisual {
         }
         return true
     }()
-    private static func mesh()->SCNGeometry? {
-        if let g=cachedMesh {return g}
+    // Both halves share the same exact seam ring, material and UV coordinates.
+    // The inside has a wooden lip and a dark recessed cap, not a second texture.
+    private static let seam:Float=0.59
+    private static let seamY:Float=0.5-seam
+    private static func meshes()->[SCNGeometry]? {
+        if let g=cachedMeshes {return g}
         guard profileHealthy,let texture=activeAtlas else {return nil}
-        let rings=192,sides=128
-        var vertices=[SCNVector3](),normals=[SCNVector3](),uv=[CGPoint](),indices=[Int32]()
-        for i in 0...rings {
-            let t=(1-cos(Float(i)/Float(rings)*Float.pi))*0.5
-            let r=radius(t)
-            let lo=max(0,t-0.00015),hi=min(1,t+0.00015)
-            let slope=(radius(hi)-radius(lo))/max(0.000001,hi-lo)
-            for j in 0...sides {
-                let u=Float(j)/Float(sides),a=(u*2-1)*Float.pi
-                let n:SIMD3<Float>
-                if i==0 {n=SIMD3<Float>(0,1,0)}
-                else if i==rings {n=SIMD3<Float>(0,-1,0)}
-                else {n=simd_normalize(SIMD3<Float>(sin(a),slope,cos(a)))}
-                vertices.append(SCNVector3(r*sin(a),0.5-t,r*cos(a)))
-                normals.append(SCNVector3(n.x,n.y,n.z))
-                // v11.11 was upside down: the atlas stores top to bottom.
-                uv.append(CGPoint(x:CGFloat(u),y:CGFloat(t)))
-            }
-        }
-        for i in 0..<rings {for j in 0..<sides {
-            let a=Int32(i*(sides+1)+j),b=a+1,c=a+Int32(sides+1),d=c+1
-            indices += [a,c,b,b,c,d]
-        }}
-        let g=SCNGeometry(sources:[SCNGeometrySource(vertices:vertices),SCNGeometrySource(normals:normals),SCNGeometrySource(textureCoordinates:uv)],elements:[SCNGeometryElement(indices:indices,primitiveType:.triangles)])
         let m=SCNMaterial()
         m.diffuse.contents=texture
-        m.diffuse.wrapS = .repeat
-        m.diffuse.wrapT = .clamp
-        m.diffuse.minificationFilter = .linear
-        m.diffuse.magnificationFilter = .linear
-        m.diffuse.mipFilter = .linear
+        m.diffuse.wrapS = .repeat;m.diffuse.wrapT = .clamp
+        m.diffuse.minificationFilter = .linear;m.diffuse.magnificationFilter = .linear;m.diffuse.mipFilter = .linear
         m.lightingModel = .physicallyBased
-        m.roughness.contents=0.46
-        m.metalness.contents=0.0
-        m.emission.contents=UIColor.black
-        g.materials=[m]
-        cachedMesh=g
+        m.roughness.contents=0.46;m.metalness.contents=0.0;m.emission.contents=UIColor.black
+        let wood=SCNMaterial()
+        wood.lightingModel = .physicallyBased
+        wood.diffuse.contents=UIColor(red:0.60,green:0.32,blue:0.13,alpha:1)
+        wood.roughness.contents=0.82
+        let inside=SCNMaterial()
+        inside.lightingModel = .physicallyBased
+        inside.diffuse.contents=UIColor(red:0.18,green:0.075,blue:0.035,alpha:1)
+        inside.roughness.contents=0.93
+        let sides=128
+        let all=(0...192).map{(1-cos(Float($0)/192*Float.pi))*0.5}
+        let top=all.filter{$0<seam}+[seam]
+        let bottom=[seam]+all.filter{$0>seam}
+        func half(_ times:[Float],upper:Bool)->SCNGeometry {
+            var vertices=[SCNVector3](),normals=[SCNVector3](),uv=[CGPoint]()
+            var outer=[Int32](),lip=[Int32](),cap=[Int32]()
+            for t in times {
+                let r=radius(t)
+                let lo=max(0,t-0.00015),hi=min(1,t+0.00015)
+                let slope=(radius(hi)-radius(lo))/max(0.000001,hi-lo)
+                for j in 0...sides {
+                    let u=Float(j)/Float(sides),a=(u*2-1)*Float.pi
+                    let n:SIMD3<Float>
+                    if t==0 {n=SIMD3<Float>(0,1,0)}
+                    else if t==1 {n=SIMD3<Float>(0,-1,0)}
+                    else {n=simd_normalize(SIMD3<Float>(sin(a),slope,cos(a)))}
+                    vertices.append(SCNVector3(r*sin(a),0.5-t-seamY,r*cos(a)))
+                    normals.append(SCNVector3(n.x,n.y,n.z))
+                    uv.append(CGPoint(x:CGFloat(u),y:CGFloat(t)))
+                }
+            }
+            for i in 0..<(times.count-1) {for j in 0..<sides {
+                let a=Int32(i*(sides+1)+j),b=a+1,c=a+Int32(sides+1),d=c+1
+                // Skip degenerate triangles at the two poles.
+                if times[i] != 0 {outer += [a,c,b]}
+                if times[i+1] != 1 {outer += [b,c,d]}
+            }}
+            let r=radius(seam),inner=r-0.018
+            let ny:Float=upper ? -1 : 1
+            let start=Int32(vertices.count)
+            func ring(_ rr:Float,_ y:Float) {
+                for j in 0...sides {
+                    let a=Float(j)/Float(sides)*2*Float.pi
+                    vertices.append(SCNVector3(rr*sin(a),y,rr*cos(a)))
+                    normals.append(SCNVector3(0,ny,0));uv.append(.zero)
+                }
+            }
+            ring(r,0);ring(inner,0)
+            for j in 0..<sides {
+                let a=start+Int32(j),b=a+1,c=a+Int32(sides+1),d=c+1
+                lip += upper ? [a,c,b,b,c,d] : [a,b,c,b,d,c]
+            }
+            let disk=Int32(vertices.count)
+            let depth:Float=upper ? 0.045 : -0.045
+            ring(inner,depth)
+            // Inner wall joins the wooden lip to the recessed disk.
+            let wall=Int32(vertices.count)
+            for yy in [Float(0),depth] {
+                for j in 0...sides {
+                    let a=Float(j)/Float(sides)*2*Float.pi
+                    vertices.append(SCNVector3(inner*sin(a),yy,inner*cos(a)))
+                    normals.append(SCNVector3(-sin(a),0,-cos(a)));uv.append(.zero)
+                }
+            }
+            for j in 0..<sides {
+                let a=wall+Int32(j),b=a+1,c=a+Int32(sides+1),d=c+1
+                cap += upper ? [a,c,b,b,c,d] : [a,b,c,b,d,c]
+            }
+            let center=Int32(vertices.count)
+            vertices.append(SCNVector3(0,depth,0));normals.append(SCNVector3(0,ny,0));uv.append(.zero)
+            for j in 0..<sides {
+                let a=disk+Int32(j),b=a+1
+                cap += upper ? [center,b,a] : [center,a,b]
+            }
+            let g=SCNGeometry(sources:[SCNGeometrySource(vertices:vertices),SCNGeometrySource(normals:normals),SCNGeometrySource(textureCoordinates:uv)],elements:[SCNGeometryElement(indices:outer,primitiveType:.triangles),SCNGeometryElement(indices:lip,primitiveType:.triangles),SCNGeometryElement(indices:cap,primitiveType:.triangles)])
+            g.materials=[m,wood,inside]
+            return g
+        }
+        let g=[half(top,upper:true),half(bottom,upper:false)]
+        cachedMeshes=g
         return g
     }
 
@@ -237,41 +288,23 @@ enum MatryoshkaVisual {
         let rim=SCNShape(path:plaquePath(),extrusionDepth:0.045)
         rim.chamferRadius=0.009
         rim.materials=[metal(goldColor)]
-        root.addChildNode(SCNNode(geometry:rim))
+        let rimNode=SCNNode(geometry:rim);rimNode.name="gold-rim";root.addChildNode(rimNode)
         let face=SCNShape(path:plaquePath(),extrusionDepth:0.034)
         face.chamferRadius=0.006
         let red=SCNMaterial();red.lightingModel = .physicallyBased
         red.diffuse.contents=UIColor(red:0.55,green:0.022,blue:0.035,alpha:1)
         red.roughness.contents=0.43;red.metalness.contents=0.04
         face.materials=[red]
-        let n=SCNNode(geometry:face);n.scale=SCNVector3(0.955,0.91,1);n.position.z=0.019
+        let n=SCNNode(geometry:face);n.scale=SCNVector3(0.955,0.94,1);n.position.z=0.019
         root.addChildNode(n)
+        root.scale=SCNVector3(1,1.28,1)
         return root
-    }
-    private static let blurContext=CIContext(options:[.cacheIntermediates:false])
-    private static func haloImage(_ value:String,font:UIFont)->UIImage? {
-        let format=UIGraphicsImageRendererFormat();format.scale=1;format.opaque=false
-        let size=CGSize(width:1024,height:384)
-        let raw=UIGraphicsImageRenderer(size:size,format:format).image { _ in
-            let attr:[NSAttributedString.Key:Any]=[.font:font,.foregroundColor:goldColor.withAlphaComponent(0.96)]
-            let str=value as NSString
-            let b=str.size(withAttributes:attr)
-            guard b.width>0,b.height>0,let ctx=UIGraphicsGetCurrentContext() else {return}
-            let s=min(840/b.width,205/b.height)
-            ctx.translateBy(x:(size.width-b.width*s)/2,y:(size.height-b.height*s)/2)
-            ctx.scaleBy(x:s,y:s)
-            str.draw(at:.zero,withAttributes:attr)
-        }
-        guard let cg=raw.cgImage else {return nil}
-        let ci=CIImage(cgImage:cg)
-        let blurred=ci.applyingFilter("CIGaussianBlur",parameters:[kCIInputRadiusKey:22]).cropped(to:ci.extent)
-        guard let out=blurContext.createCGImage(blurred,from:ci.extent) else {return nil}
-        return UIImage(cgImage:out)
     }
     private static func word(_ value:String,name:String,y:Float,maxW:Float,maxH:Float,offer:Bool)->SCNNode {
         let group=SCNNode();group.name=name;group.position=SCNVector3(0,y,0.045)
         let font=offer ? UIFont.systemFont(ofSize:80,weight:.heavy) : (UIFont(name:"Georgia-Bold",size:80) ?? UIFont.systemFont(ofSize:80,weight:.heavy))
-        let str=value.isEmpty ? " " : value
+        guard !value.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else {return group}
+        let str=value
         let geo=SCNText(string:str,extrusionDepth:5.0);geo.font=font
         geo.chamferRadius=1.5;geo.flatness=0.25
         let m=metal(offer ? UIColor(red:1,green:0.83,blue:0.41,alpha:1) : goldColor,roughness:0.26)
@@ -283,46 +316,156 @@ enum MatryoshkaVisual {
         letters.scale=SCNVector3(s,s,s)
         letters.position=SCNVector3(-(b.min.x+b.max.x)*s/2,-(b.min.y+b.max.y)*s/2,-b.min.z*s+0.003)
         group.addChildNode(letters)
-        if let img=haloImage(str,font:font) {
-            let plane=SCNPlane(width:CGFloat(width*s*1.22),height:CGFloat(height*s*1.82))
-            let hm=SCNMaterial();hm.diffuse.contents=img;hm.lightingModel = .constant
-            hm.blendMode = .add;hm.writesToDepthBuffer=false;hm.readsFromDepthBuffer=true
-            hm.diffuse.minificationFilter = .linear;hm.diffuse.magnificationFilter = .linear
-            plane.materials=[hm]
-            let halo=SCNNode(geometry:plane);halo.name="glow";halo.position.z=0.001
-            halo.isHidden=true;halo.renderingOrder=2;group.addChildNode(halo)
-        }
         return group
     }
-    static func configure(_ visual:SCNNode,title:String,offer:String,titleGlow:Bool,offerGlow:Bool,shadow:Bool,rebuildText:Bool=false) {
+    static func configure(_ visual:SCNNode,title:String,offer:String,titleGlow:Bool,offerGlow:Bool,shadow:Bool,rimGlow:Bool=false,signOffset:Float=0,rebuildText:Bool=false) {
         guard let sign=visual.childNode(withName:"matryoshka-sign",recursively:false) else {return}
         if rebuildText {
             for name in ["title","offer"] {sign.childNode(withName:name,recursively:false)?.removeFromParentNode()}
-            sign.addChildNode(word(String(title.prefix(35)),name:"title",y:0.065,maxW:1.04,maxH:0.155,offer:false))
-            sign.addChildNode(word(String(offer.prefix(45)),name:"offer",y:-0.095,maxW:0.98,maxH:0.105,offer:true))
+            sign.addChildNode(word(String(title.prefix(35)),name:"title",y:0.075,maxW:1.00,maxH:0.135,offer:false))
+            sign.addChildNode(word(String(offer.prefix(45)),name:"offer",y:-0.071,maxW:0.91,maxH:0.085,offer:true))
         }
         sign.enumerateChildNodes {n,_ in n.categoryBitMask=(1<<6)|localMask;n.castsShadow=false}
         for (name,on) in [("title",titleGlow),("offer",offerGlow)] {
             if let group=sign.childNode(withName:name,recursively:false) {
-                group.childNode(withName:"glow",recursively:false)?.isHidden = !on
                 let m=group.childNode(withName:"letters",recursively:false)?.geometry?.firstMaterial
                 m?.emission.contents=on ? goldColor : UIColor.black
-                m?.emission.intensity=on ? 0.65 : 0
+                m?.emission.intensity=on ? 0.92 : 0
             }
+        }
+        let rim=sign.childNode(withName:"gold-rim",recursively:true)?.geometry?.firstMaterial
+        rim?.emission.contents=rimGlow ? goldColor : UIColor.black
+        rim?.emission.intensity=rimGlow ? 0.72 : 0
+        if visual.action(forKey:"matryoshka-transition")==nil {
+            sign.position.y = isOpen(visual) ? 0.20+signOffset : -0.82+signOffset
         }
         if let light=visual.childNode(withName:"matryoshka-top-light",recursively:false)?.light {
             light.castsShadow=shadow
         }
     }
+    private static func isOpen(_ visual:SCNNode)->Bool {
+        visual.childNode(withName:"matryoshka-open-state",recursively:false) != nil
+    }
+    private static func setOpen(_ visual:SCNNode,_ opened:Bool) {
+        visual.childNode(withName:"matryoshka-open-state",recursively:false)?.removeFromParentNode()
+        if opened {let n=SCNNode();n.name="matryoshka-open-state";visual.addChildNode(n)}
+    }
+    private static func parts(_ visual:SCNNode)->(SCNNode,SCNNode,SCNNode,SCNNode)? {
+        guard let body=visual.childNode(withName:"matryoshka-body",recursively:false),
+              let wobble=body.childNode(withName:"matryoshka-wobble",recursively:false),
+              let top=wobble.childNode(withName:"matryoshka-top",recursively:false),
+              let sign=visual.childNode(withName:"matryoshka-sign",recursively:false) else {return nil}
+        return (body,wobble,top,sign)
+    }
+    private static func stopIdle(_ wobble:SCNNode,_ top:SCNNode) {
+        wobble.removeAction(forKey:"matryoshka-idle");top.removeAction(forKey:"matryoshka-peek")
+        wobble.position=SCNVector3Zero;wobble.eulerAngles=SCNVector3Zero
+    }
+    private static func eased(_ action:SCNAction)->SCNAction {action.timingMode = .easeInEaseOut;return action}
+    static func updateIdle(_ visual:SCNNode,enabled:Bool,interactive:Bool,signOffset:Float) {
+        guard let (_,wobble,top,sign)=parts(visual),visual.action(forKey:"matryoshka-transition")==nil else {return}
+        if isOpen(visual) && interactive {return}
+        if isOpen(visual) {setOpen(visual,false)}
+        stopIdle(wobble,top)
+        top.removeAllActions();top.position=SCNVector3(0,seamY,0);top.eulerAngles=SCNVector3Zero
+        top.opacity=1;top.isHidden=false
+        sign.removeAllActions();sign.position=SCNVector3(0,-0.82+signOffset,0)
+        sign.scale=SCNVector3(1,1,1);sign.opacity=interactive ? 0 : 1;sign.isHidden=interactive
+        guard enabled else {return}
+        let rocking:[SCNAction]=[
+            .wait(duration:1.6),
+            eased(.rotateTo(x:0.025,y:0,z:0.042,duration:0.12)),
+            eased(.rotateTo(x:-0.018,y:0,z:-0.04,duration:0.12)),
+            eased(.rotateTo(x:0.018,y:0,z:0.028,duration:0.13)),
+            eased(.rotateTo(x:0,y:0,z:0,duration:0.18)),
+            .wait(duration:1.2)]
+        wobble.runAction(.repeatForever(.sequence(rocking)),forKey:"matryoshka-idle")
+        if interactive {
+            let peek:[SCNAction]=[
+                .wait(duration:1.9),
+                eased(.move(to:SCNVector3(0,seamY+0.026,0),duration:0.13)),
+                eased(.move(to:SCNVector3(0,seamY,0),duration:0.18)),
+                eased(.move(to:SCNVector3(0,seamY+0.041,0),duration:0.16)),
+                eased(.move(to:SCNVector3(0,seamY,0),duration:0.23)),
+                .wait(duration:0.75)]
+            top.runAction(.repeatForever(.sequence(peek)),forKey:"matryoshka-peek")
+        }
+    }
+    // Spin runs on the body container, while the sign remains in world-facing
+    // visual coordinates. Opening is mutually exclusive with idle and spin.
+    @discardableResult static func toggleOpen(_ visual:SCNNode,idle:Bool,spin:Bool,signOffset:Float)->Bool {
+        guard let (body,wobble,top,sign)=parts(visual),visual.action(forKey:"matryoshka-transition")==nil else {return false}
+        let closing=isOpen(visual)
+        let previousTop=top.presentation.position
+        stopIdle(wobble,top);top.removeAllActions();sign.removeAllActions()
+        let currentYaw=body.presentation.eulerAngles.y
+        body.removeAction(forKey:"commercial-spin");body.eulerAngles.y=currentYaw
+        let actions:[SCNAction]
+        if !closing {
+            setOpen(visual,true)
+            top.position=previousTop;top.eulerAngles=SCNVector3Zero
+            sign.isHidden=false;sign.opacity=0
+            sign.position=SCNVector3(0,seamY-0.06,0.12);sign.scale=SCNVector3(0.18,0.18,0.18)
+            actions=[
+                .run{_ in
+                    top.runAction(.sequence([
+                        eased(.move(to:SCNVector3(0,seamY+0.26,0),duration:0.23)),
+                        .group([eased(.move(to:SCNVector3(0.44,seamY+0.65,-0.16),duration:0.48)),
+                                eased(.rotateTo(x:0.18,y:0.38,z:-0.65,duration:0.48))])]))
+                },
+                .wait(duration:0.28),
+                .run{_ in
+                    sign.runAction(.group([
+                        eased(.move(to:SCNVector3(0,0.20+signOffset,0.34),duration:0.46)),
+                        .sequence([.scale(to:1.07,duration:0.36),eased(.scale(to:1,duration:0.14))]),
+                        .fadeIn(duration:0.28)]))
+                },
+                .wait(duration:0.53)]
+        } else {
+            actions=[
+                .run{_ in
+                    sign.runAction(.group([eased(.move(to:SCNVector3(0,seamY-0.06,0.12),duration:0.28)),.scale(to:0.18,duration:0.28),.fadeOut(duration:0.25)]))
+                    top.runAction(.sequence([
+                        .group([eased(.move(to:SCNVector3(0,seamY+0.23,0),duration:0.36)),eased(.rotateTo(x:0,y:0,z:0,duration:0.36))]),
+                        eased(.move(to:SCNVector3(0,seamY,0),duration:0.20))]))
+                },
+                .wait(duration:0.62),
+                .run{_ in
+                    setOpen(visual,false);sign.isHidden=true
+                }]
+        }
+        visual.runAction(.sequence(actions+[.run{_ in
+            // The final action key may still exist during the callback.
+            DispatchQueue.main.async {
+                visual.removeAction(forKey:"matryoshka-transition")
+                if closing {
+                    updateIdle(visual,enabled:idle,interactive:true,signOffset:signOffset)
+                    updateSpin(visual,enabled:spin)
+                }
+            }
+        }]),forKey:"matryoshka-transition")
+        return true
+    }
+    static func updateSpin(_ visual:SCNNode,enabled:Bool) {
+        guard let (body,_,_,_)=parts(visual) else {return}
+        let angle=body.presentation.eulerAngles.y
+        if body.action(forKey:"commercial-spin") != nil {body.removeAction(forKey:"commercial-spin");body.eulerAngles.y=angle}
+        guard enabled,!isOpen(visual),visual.action(forKey:"matryoshka-transition")==nil else {return}
+        let action=SCNAction.rotateBy(x:0,y:2*CGFloat.pi,z:0,duration:12);action.timingMode = .linear
+        body.runAction(.repeatForever(action),forKey:"commercial-spin")
+    }
     static func make()->SCNNode? {
-        guard let geo=mesh() else {return nil}
+        guard let geo=meshes(),geo.count==2 else {return nil}
         let visual=SCNNode()
-        let body=SCNNode(geometry:geo);body.name="matryoshka-body";body.categoryBitMask=(1<<6)|localMask;body.castsShadow=true
+        let body=SCNNode();body.name="matryoshka-body"
+        let wobble=SCNNode();wobble.name="matryoshka-wobble";body.addChildNode(wobble)
+        for (i,name) in ["matryoshka-top","matryoshka-bottom"].enumerated() {
+            let n=SCNNode(geometry:geo[i]);n.name=name;n.position.y=seamY
+            n.categoryBitMask=(1<<6)|localMask;n.castsShadow=true;wobble.addChildNode(n)
+        }
         visual.addChildNode(body)
-        let sign=SCNNode();sign.name="matryoshka-sign";sign.position.y = -0.75
+        let sign=SCNNode();sign.name="matryoshka-sign";sign.position.y = -0.82
         sign.addChildNode(plaque());visual.addChildNode(sign)
-        // Fixed in the non-spinning visual frame, aimed at the letters.
-        // No real-world receiver geometry is in this light's category.
         let light=SCNLight();light.type = .directional
         light.color=UIColor(white:1,alpha:1);light.intensity=360
         light.categoryBitMask=localMask;light.castsShadow=false
@@ -330,8 +473,7 @@ enum MatryoshkaVisual {
         light.shadowMapSize=CGSize(width:1024,height:1024)
         light.shadowColor=UIColor.black.withAlphaComponent(0.5)
         let lamp=SCNNode();lamp.name="matryoshka-top-light";lamp.light=light
-        lamp.position=SCNVector3(0.12,1.5,0.22)
-        visual.addChildNode(lamp)
+        lamp.position=SCNVector3(0.12,1.5,0.22);visual.addChildNode(lamp)
         lamp.look(at:SCNVector3(0,-0.75,0.02))
         configure(visual,title:"Сувениры",offer:"Подарки со скидкой −20%",titleGlow:false,offerGlow:false,shadow:false,rebuildText:true)
         return visual
