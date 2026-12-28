@@ -470,7 +470,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build v11.11-commercial-gaussian-glow legacy=v11.8-rurik")
+        logEvent("build v11.11-matryoshka legacy=v11.8-rurik")
         scene.addGestureRecognizer(UITapGestureRecognizer(target:self,action:#selector(commercialTap(_:))))
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
@@ -3401,7 +3401,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         root.childNodes.forEach{$0.removeFromParentNode()}
         if let id=root.name {commercialNodes.removeValue(forKey:id)}
         guard let visual=CommercialVisuals.make(commercialFormat) else {
-            commercialState= commercialFormat == .matryoshka ? "Матрёшка: не удалось загрузить текстуру" : "USDZ не загружен · нажмите Импорт USDZ"
+            commercialState = commercialFormat == .matryoshka ? "Матрёшка: не удалось загрузить текстуру" : "USDZ не загружен · нажмите Импорт USDZ"
             logEvent("COMMERCIAL asset missing format=\(commercialFormat.title)")
             return false
         }
