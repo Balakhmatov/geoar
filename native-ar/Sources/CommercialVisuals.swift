@@ -1,6 +1,7 @@
 import UIKit
 import SceneKit
 import CoreFoundation
+import CoreImage
 import simd
 
 // v11.4: native neon plus imported, textured USDZ geometry. No flat product icon.
@@ -91,29 +92,43 @@ enum CommercialVisuals {
     // Render only the soft halo around the same centreline. Alpha is zero
     // everywhere outside the glow; the camera remains visible through the sign.
     // It is generated once from paths, not a per-frame video/texture update.
+    private static let neonBlurContext=CIContext(options:[.cacheIntermediates:false])
     private static func neonGroup(_ strokes:[Stroke])->SCNNode {
         let root=SCNNode()
         let w:CGFloat=7.6,h:CGFloat=7.4
         let pixels:CGFloat=240
         let format=UIGraphicsImageRendererFormat();format.opaque=false;format.scale=1
-        let image=UIGraphicsImageRenderer(size:CGSize(width:w*pixels,height:h*pixels),format:format).image { ctx in
-            let cg=ctx.cgContext
-            cg.setLineCap(.round);cg.setLineJoin(.round)
-            for s in strokes where s.points.count>=2 {
-                let path=CGMutablePath()
-                for (i,p) in s.points.enumerated() {
-                    let q=CGPoint(x:(CGFloat(p.x)+w/2)*pixels,y:(h/2-CGFloat(p.y))*pixels)
-                    if i==0 {path.move(to:q)} else {path.addLine(to:q)}
+        let textureSize=CGSize(width:w*pixels,height:h*pixels)
+        // v11.10: rasterize each color's centreline once, then convolve it
+        // with Gaussian kernels. No unblurred strokes in the halo texture:
+        // the ONLY sharp contour is the separate physical tube mesh.
+        // Narrow and wide components overlap continuously, not as bands.
+        let image=UIGraphicsImageRenderer(size:textureSize,format:format).image { output in
+            for color in [cyan,pink,gold] {
+                let paths=strokes.filter { $0.color.isEqual(color) && $0.points.count>=2 }
+                guard !paths.isEmpty else {continue}
+                let mask=UIGraphicsImageRenderer(size:textureSize,format:format).image { ctx in
+                    let cg=ctx.cgContext
+                    cg.setLineCap(.round);cg.setLineJoin(.round)
+                    cg.setStrokeColor(color.cgColor)
+                    cg.setLineWidth(0.20*pixels)
+                    for s in paths {
+                        let path=CGMutablePath()
+                        for (i,p) in s.points.enumerated() {
+                            let q=CGPoint(x:(CGFloat(p.x)+w/2)*pixels,y:(h/2-CGFloat(p.y))*pixels)
+                            if i==0 {path.move(to:q)} else {path.addLine(to:q)}
+                        }
+                        cg.addPath(path);cg.strokePath()
+                    }
                 }
-                // Saturated narrow inner glow plus a soft wide halo. Unlike an
-                // additive-only bloom, alpha colour remains visible in daylight.
-                let glow:[(CGFloat,CGFloat,CGFloat)]=[(1.18,0.68,0.035),(0.80,0.48,0.055),(0.49,0.30,0.11),(0.28,0.18,0.23),(0.15,0.085,0.48),(0.075,0.035,0.78)]
-                for (width,blur,alpha) in glow {
-                    cg.saveGState()
-                    cg.setStrokeColor(s.color.withAlphaComponent(alpha).cgColor)
-                    cg.setLineWidth(width*pixels)
-                    cg.setShadow(offset:.zero,blur:blur*pixels,color:s.color.withAlphaComponent(alpha).cgColor)
-                    cg.addPath(path);cg.strokePath();cg.restoreGState()
+                guard let cgMask=mask.cgImage else {continue}
+                let input=CIImage(cgImage:cgMask)
+                // Broad haze, then local luminous falloff. Both are entirely
+                // blurred, including their edges; no raw mask is composited.
+                for (radius,opacity) in [(CGFloat(0.36),CGFloat(0.90)),(CGFloat(0.095),CGFloat(0.94))] {
+                    let blurred=input.applyingFilter("CIGaussianBlur",parameters:[kCIInputRadiusKey:radius*pixels]).cropped(to:input.extent)
+                    guard let cg=neonBlurContext.createCGImage(blurred,from:input.extent) else {continue}
+                    UIImage(cgImage:cg).draw(in:CGRect(origin:.zero,size:textureSize),blendMode:.normal,alpha:opacity)
                 }
             }
         }
