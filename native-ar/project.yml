@@ -10,6 +10,8 @@ targets:
       - path: Sources
       - path: Resources/Novgorod.json
         buildPhase: resources
+      - path: Resources/MatryoshkaViews.png
+        buildPhase: resources
       - path: Resources/RurikHologram.png
         buildPhase: resources
       - path: Resources/LaunchCat.png
@@ -26,5 +28,5 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         TARGETED_DEVICE_FAMILY: 1
         SWIFT_OBJC_BRIDGING_HEADER: Sources/WalkingNorth.h
-        MARKETING_VERSION: "11.10"
+        MARKETING_VERSION: "11.11"
         SWIFT_VERSION: 5.0

@@ -8,9 +8,9 @@ import simd
 // Only descendants of the immutable world-position root may animate.
 // Neon = round physical tube + transparent soft halo, never a filled sign.
 enum CommercialFormat:Int,CaseIterable {
-    case neon, billboard, spatial
+    case neon, billboard, spatial, matryoshka
     var title:String {
-        switch self {case .neon:return "Неон";case .billboard:return "2,5D";case .spatial:return "3D"}
+        switch self {case .neon:return "Неон";case .billboard:return "2,5D";case .spatial:return "3D";case .matryoshka:return "Матрёшка"}
     }
 }
 
@@ -267,6 +267,7 @@ enum CommercialVisuals {
         return n
     }
     static func make(_ format:CommercialFormat)->SCNNode? {
+        if format == .matryoshka {return MatryoshkaVisual.make()}
         let visual=SCNNode()
         if format == .neon {
             let sign=neon()

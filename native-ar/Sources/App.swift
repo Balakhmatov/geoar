@@ -470,7 +470,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build v11.10-commercial-gaussian-glow legacy=v11.8-rurik")
+        logEvent("build v11.11-commercial-gaussian-glow legacy=v11.8-rurik")
         scene.addGestureRecognizer(UITapGestureRecognizer(target:self,action:#selector(commercialTap(_:))))
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
@@ -2706,7 +2706,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.10-commercial-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.11-commercial-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -3401,12 +3401,12 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         root.childNodes.forEach{$0.removeFromParentNode()}
         if let id=root.name {commercialNodes.removeValue(forKey:id)}
         guard let visual=CommercialVisuals.make(commercialFormat) else {
-            commercialState="USDZ не загружен · нажмите Импорт USDZ"
+            commercialState= commercialFormat == .matryoshka ? "Матрёшка: не удалось загрузить текстуру" : "USDZ не загружен · нажмите Импорт USDZ"
             logEvent("COMMERCIAL asset missing format=\(commercialFormat.title)")
             return false
         }
         visual.simdScale=SIMD3<Float>(repeating:commercialVisualScale)
-        if commercialFormat == .spatial {visual.eulerAngles.y=commercialInitialFacing}
+        if commercialFormat == .spatial || commercialFormat == .matryoshka {visual.eulerAngles.y=commercialInitialFacing}
         root.addChildNode(visual)
         commercialEnvironment.markVisual(visual)
         updateCommercialSpin(visual)
@@ -3418,9 +3418,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             ad=CommercialAd(title:"Товар · 2,5D",icon:"",offer:"Объёмная модель, всегда обращённая лицевой стороной.",color:.systemPink,style:1)
         case .spatial:
             ad=CommercialAd(title:"Товар · 3D",icon:"",offer:"Текстурированная модель. Можно обойти со всех сторон.",color:.systemRed,style:2)
+        case .matryoshka:
+            ad=CommercialAd(title:"Сувенирная лавка · демо",icon:"",offer:"Сувениры −20% · демонстрационный оффер",color:.systemRed,style:2)
         }
         if let id=root.name {commercialNodes[id]=ad}
-        logEvent("COMMERCIAL visual format=\(commercialFormat.title) asset=\(commercialFormat == .neon ? "native" : CommercialVisuals.modelSource) fixedPosition=\(root.simdPosition) size=\(commercialVisualScale) generation=\(arStartGeneration)")
+        logEvent("COMMERCIAL visual format=\(commercialFormat.title) asset=\(commercialFormat == .neon ? "native" : (commercialFormat == .matryoshka ? "native-matryoshka-4view" : CommercialVisuals.modelSource)) fixedPosition=\(root.simdPosition) size=\(commercialVisualScale) generation=\(arStartGeneration)")
         return true
     }
 
@@ -3524,15 +3526,16 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         if let root=markers.first(where:{$0.name=="commercial-demo"}),let visual=root.childNodes.first {updateCommercialSpin(visual)}
     }
     private func updateCommercialSpin(_ visual:SCNNode) {
-        let angle=visual.presentation.eulerAngles.y
-        if visual.action(forKey:"commercial-spin") != nil {
-            visual.removeAction(forKey:"commercial-spin")
-            visual.eulerAngles.y=angle
+        let target=visual.childNode(withName:"matryoshka-body",recursively:false) ?? visual
+        let angle=target.presentation.eulerAngles.y
+        if target.action(forKey:"commercial-spin") != nil {
+            target.removeAction(forKey:"commercial-spin")
+            target.eulerAngles.y=angle
         }
-        guard commercialFormat == .spatial,commercialSpinSwitch.isOn else {return}
+        guard (commercialFormat == .spatial || commercialFormat == .matryoshka),commercialSpinSwitch.isOn else {return}
         let action=SCNAction.rotateBy(x:0,y:2*CGFloat.pi,z:0,duration:12)
         action.timingMode = .linear
-        visual.runAction(.repeatForever(action),forKey:"commercial-spin")
+        target.runAction(.repeatForever(action),forKey:"commercial-spin")
     }
     @objc private func commercialImport() {
         guard commercialMode else {return}
@@ -3559,7 +3562,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
                 commercialState="Не удалось прочитать геометрию USDZ";refresh();return
             }
             logEvent("COMMERCIAL imported USDZ bytes=\(bytes)")
-            if commercialFormat == .neon {
+            if commercialFormat == .neon || commercialFormat == .matryoshka {
                 commercialFormat = .spatial
                 commercialFormatControl.selectedSegmentIndex=CommercialFormat.spatial.rawValue
             }
@@ -6315,11 +6318,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     func refresh() {
         if rurikMode {
-            status.text = "PULLUP! v11.10 · РЮРИК\n"+rurik.status+"\nAR: "+tracking
+            status.text = "PULLUP! v11.11 · РЮРИК\n"+rurik.status+"\nAR: "+tracking
             return
         }
         if commercialMode {
-            status.text="PULLUP! v11.10 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
+            status.text="PULLUP! v11.11 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
             return
         }
         if fusionTest {
