@@ -26,5 +26,5 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         TARGETED_DEVICE_FAMILY: 1
         SWIFT_OBJC_BRIDGING_HEADER: Sources/WalkingNorth.h
-        MARKETING_VERSION: "11.8"
+        MARKETING_VERSION: "11.9"
         SWIFT_VERSION: 5.0
