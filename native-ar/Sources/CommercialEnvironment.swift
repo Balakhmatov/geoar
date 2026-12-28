@@ -72,7 +72,7 @@ final class CommercialEnvironment {
     }
     func markVisual(_ node:SCNNode) {
         node.categoryBitMask=mask
-        node.enumerateChildNodes {child,_ in child.categoryBitMask=self.mask}
+        node.enumerateChildNodes {child,_ in child.categoryBitMask=self.mask | (child.categoryBitMask & (1<<7))}
     }
     private func planeMesh(_ anchor:ARPlaneAnchor,uv:[CGPoint]?=nil)->SCNGeometry? {
         let vertices=anchor.geometry.vertices

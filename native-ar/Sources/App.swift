@@ -470,7 +470,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build v11.11-matryoshka legacy=v11.8-rurik")
+        logEvent("build v11.12-matryoshka legacy=v11.8-rurik")
         scene.addGestureRecognizer(UITapGestureRecognizer(target:self,action:#selector(commercialTap(_:))))
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
@@ -735,7 +735,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         commercialFormatControl.isHidden = !commercialMode
         panel.addArrangedSubview(commercialFormatControl)
         let near=button("Поставить рядом · 2 м",#selector(commercialPlaceNear))
-        let load=button("Импорт USDZ",#selector(commercialImport))
+        let load=button("Импорт USDZ / UV",#selector(commercialImport))
         let previewButtons=UIStackView(arrangedSubviews:[near,load])
         previewButtons.axis = .horizontal;previewButtons.distribution = .fillEqually;previewButtons.spacing=6
         commercialSizeLabel.font = .monospacedDigitSystemFont(ofSize:12,weight:.medium)
@@ -779,7 +779,10 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         for (title,toggle,action,on) in [
             ("Вращение 3D",commercialSpinSwitch,#selector(commercialSpinChanged),false),
             ("Свет на окружении",commercialSpillSwitch,#selector(commercialEnvironmentChanged),true),
-            ("Мягкая тень",commercialShadowSwitch,#selector(commercialEnvironmentChanged),true),
+            ("Тень на окружении (другие форматы)",commercialShadowSwitch,#selector(commercialEnvironmentChanged),true),
+            ("Тень матрёшки на вывеске",commercialMatryoshkaShadowSwitch,#selector(commercialEnvironmentChanged),false),
+            ("Свечение надписи",commercialTitleGlowSwitch,#selector(commercialEnvironmentChanged),false),
+            ("Свечение скидки",commercialOfferGlowSwitch,#selector(commercialEnvironmentChanged),false),
             ("Показать плоскости",commercialPlaneDebugSwitch,#selector(commercialEnvironmentChanged),false)
         ] {
             let label=UILabel();label.text=title;label.textColor = .white;label.font = .systemFont(ofSize:12)
@@ -788,6 +791,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             row.heightAnchor.constraint(greaterThanOrEqualToConstant:48).isActive=true
             commercialEnvironmentControls.addArrangedSubview(row)
         }
+        commercialEnvironmentControls.addArrangedSubview(button("Текст / скидка матрёшки",#selector(commercialEditMatryoshkaText)))
         commercialEnvironmentControls.isHidden=true
         commercialPreviewControls.addArrangedSubview(commercialEnvironmentControls)
         commercialPreviewScroll.isHidden = !commercialMode
@@ -1519,7 +1523,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         if commercialMode {
             updateCommercial(frame)
             commercialEnvironment.attach(to:scene.scene)
-            commercialEnvironment.update(frame:frame,ad:markers.first(where:{$0.name=="commercial-demo"}),size:commercialVisualScale,neon:commercialFormat == .neon,occlusion:false,spill:commercialSpillSwitch.isOn,shadow:commercialShadowSwitch.isOn,debug:commercialPlaneDebugSwitch.isOn)
+            commercialEnvironment.update(frame:frame,ad:markers.first(where:{$0.name=="commercial-demo"}),size:commercialVisualScale,neon:commercialFormat == .neon,occlusion:false,spill:commercialFormat != .matryoshka && commercialSpillSwitch.isOn,shadow:commercialFormat != .matryoshka && commercialShadowSwitch.isOn,debug:commercialPlaneDebugSwitch.isOn)
         }
         if rurikMode { rurik.update(frame:frame,scene:scene,log:{ [weak self] in self?.logEvent($0) }) }
         if photoMode { updatePhotoSign(frame) }
@@ -2706,7 +2710,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.11-commercial-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.12-commercial-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -3008,7 +3012,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         present(picker,animated:true)
     }
     func documentPicker(_ controller: UIDocumentPickerViewController,didPickDocumentsAt urls: [URL]) {
-        if commercialMode,let url=urls.first {commercialImportUSDZ(url);return}
+        if commercialMode,let url=urls.first {
+            if commercialFormat == .matryoshka {commercialImportMatryoshkaAtlas(url)}
+            else {commercialImportUSDZ(url)}
+            return
+        }
         guard photoMode, let url = urls.first else { return }
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
@@ -3274,6 +3282,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     private let commercialSpinSwitch=UISwitch()
     private let commercialSpillSwitch=UISwitch()
     private let commercialShadowSwitch=UISwitch()
+    private let commercialMatryoshkaShadowSwitch=UISwitch()
+    private let commercialTitleGlowSwitch=UISwitch()
+    private let commercialOfferGlowSwitch=UISwitch()
+    private var commercialTitleText=UserDefaults.standard.string(forKey:"matryoshkaTitle") ?? "Сувениры"
+    private var commercialOfferText=UserDefaults.standard.string(forKey:"matryoshkaOffer") ?? "Подарки со скидкой −20%"
     private let commercialPlaneDebugSwitch=UISwitch()
     private let commercialEnvironmentControls=UIStackView()
     private let commercialEnvironment=CommercialEnvironment()
@@ -3409,6 +3422,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         if commercialFormat == .spatial || commercialFormat == .matryoshka {visual.eulerAngles.y=commercialInitialFacing}
         root.addChildNode(visual)
         commercialEnvironment.markVisual(visual)
+        if commercialFormat == .matryoshka {configureMatryoshka(visual,rebuild:true)}
         updateCommercialSpin(visual)
         let ad:CommercialAd
         switch commercialFormat {
@@ -3419,10 +3433,10 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         case .spatial:
             ad=CommercialAd(title:"Товар · 3D",icon:"",offer:"Текстурированная модель. Можно обойти со всех сторон.",color:.systemRed,style:2)
         case .matryoshka:
-            ad=CommercialAd(title:"Сувенирная лавка · демо",icon:"",offer:"Сувениры −20% · демонстрационный оффер",color:.systemRed,style:2)
+            ad=CommercialAd(title:commercialTitleText,icon:"",offer:commercialOfferText,color:.systemRed,style:2)
         }
         if let id=root.name {commercialNodes[id]=ad}
-        logEvent("COMMERCIAL visual format=\(commercialFormat.title) asset=\(commercialFormat == .neon ? "native" : (commercialFormat == .matryoshka ? "native-matryoshka-4view" : CommercialVisuals.modelSource)) fixedPosition=\(root.simdPosition) size=\(commercialVisualScale) generation=\(arStartGeneration)")
+        logEvent("COMMERCIAL visual format=\(commercialFormat.title) asset=\(commercialFormat == .neon ? "native" : (commercialFormat == .matryoshka ? (MatryoshkaVisual.usingMatteAtlas ? "native-matryoshka-matte-uv" : "native-matryoshka-legacy-uv") : CommercialVisuals.modelSource)) fixedPosition=\(root.simdPosition) size=\(commercialVisualScale) generation=\(arStartGeneration)")
         return true
     }
 
@@ -3519,7 +3533,29 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         commercialEnvironment.setNight(commercialLightingControl.selectedSegmentIndex==1)
         logEvent("COMMERCIAL lighting mode=\(commercialLightingControl.selectedSegmentIndex==1 ? "night" : "day")")
     }
+    private func configureMatryoshka(_ visual:SCNNode,rebuild:Bool) {
+        MatryoshkaVisual.configure(visual,title:commercialTitleText,offer:commercialOfferText,titleGlow:commercialTitleGlowSwitch.isOn,offerGlow:commercialOfferGlowSwitch.isOn,shadow:commercialMatryoshkaShadowSwitch.isOn,rebuildText:rebuild)
+    }
+    @objc private func commercialEditMatryoshkaText() {
+        let dialog=UIAlertController(title:"Рекламная вывеска",message:"Надпись и предложение изменяются независимо",preferredStyle:.alert)
+        dialog.addTextField { [weak self] field in field.placeholder="Основная надпись";field.text=self?.commercialTitleText }
+        dialog.addTextField { [weak self] field in field.placeholder="Скидка / оффер";field.text=self?.commercialOfferText }
+        dialog.addAction(UIAlertAction(title:"Отмена",style:.cancel))
+        dialog.addAction(UIAlertAction(title:"Применить",style:.default) { [weak self,weak dialog] _ in
+            guard let self=self,let fields=dialog?.textFields,fields.count==2 else {return}
+            self.commercialTitleText=String((fields[0].text ?? "").prefix(35))
+            self.commercialOfferText=String((fields[1].text ?? "").prefix(45))
+            UserDefaults.standard.set(self.commercialTitleText,forKey:"matryoshkaTitle")
+            UserDefaults.standard.set(self.commercialOfferText,forKey:"matryoshkaOffer")
+            if self.commercialFormat == .matryoshka,let root=self.markers.first(where:{$0.name=="commercial-demo"}),let visual=root.childNodes.first {
+                self.configureMatryoshka(visual,rebuild:true)
+                if let id=root.name {self.commercialNodes[id]=CommercialAd(title:self.commercialTitleText,icon:"",offer:self.commercialOfferText,color:.systemRed,style:2)}
+            }
+        })
+        present(dialog,animated:true)
+    }
     @objc private func commercialEnvironmentChanged() {
+        if commercialFormat == .matryoshka,let root=markers.first(where:{$0.name=="commercial-demo"}),let visual=root.childNodes.first {configureMatryoshka(visual,rebuild:false)}
         logEvent("COMMERCIAL environment occlusion=false spill=\(commercialSpillSwitch.isOn) shadow=\(commercialShadowSwitch.isOn) debug=\(commercialPlaneDebugSwitch.isOn)")
     }
     @objc private func commercialSpinChanged() {
@@ -3539,12 +3575,19 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     @objc private func commercialImport() {
         guard commercialMode else {return}
-        let type=UTType(filenameExtension:"usdz") ?? .data
+        let type:UTType = commercialFormat == .matryoshka ? .image : (UTType(filenameExtension:"usdz") ?? .data)
         let picker=UIDocumentPickerViewController(forOpeningContentTypes:[type],asCopy:true)
         picker.delegate=self;picker.allowsMultipleSelection=false
         present(picker,animated:true)
     }
 
+    private func commercialImportMatryoshkaAtlas(_ url:URL) {
+        guard MatryoshkaVisual.importAtlas(url) else {commercialState="Нужна UV-текстура 2:1, PNG/JPEG до 20 МБ";refresh();return}
+        if let root=markers.first(where:{$0.name=="commercial-demo"}) {_ = applyCommercialVisual(to:root)}
+        commercialState="Матовая UV-текстура импортирована"
+        logEvent("COMMERCIAL matte UV atlas imported")
+        refresh()
+    }
     private func commercialImportUSDZ(_ url:URL) {
         let access=url.startAccessingSecurityScopedResource()
         defer {if access {url.stopAccessingSecurityScopedResource()}}
@@ -6318,11 +6361,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     func refresh() {
         if rurikMode {
-            status.text = "PULLUP! v11.11 · РЮРИК\n"+rurik.status+"\nAR: "+tracking
+            status.text = "PULLUP! v11.12 · РЮРИК\n"+rurik.status+"\nAR: "+tracking
             return
         }
         if commercialMode {
-            status.text="PULLUP! v11.11 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
+            status.text="PULLUP! v11.12 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
             return
         }
         if fusionTest {
