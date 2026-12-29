@@ -57,6 +57,13 @@ const friendshipSchema=new mongoose.Schema({
 },{timestamps:true});
 friendshipSchema.index({members:1,status:1});
 const Friendship=mongoose.model('Friendship',friendshipSchema,'friendships');
+const directMessageSchema=new mongoose.Schema({
+ conversation:{type:String,required:true},sender:{type:mongoose.Schema.Types.ObjectId,required:true},recipient:{type:mongoose.Schema.Types.ObjectId,required:true},text:{type:String,required:true,maxlength:2000},readAt:{type:Date,default:null}
+},{timestamps:true});
+directMessageSchema.index({conversation:1,_id:-1});
+directMessageSchema.index({recipient:1,readAt:1,conversation:1});
+const DirectMessage=mongoose.model('DirectMessage',directMessageSchema,'direct_messages');
+
 function friendshipKey(a,b){return [String(a),String(b)].sort().join(':');}
 function friendshipState(row,viewer){
  return !row?'none':row.status==='accepted'?'accepted':String(row.requester)===String(viewer)?'outgoing':'incoming';
@@ -142,6 +149,7 @@ const CommunityMember=mongoose.model('CommunityMember',communitySchema,'communit
 const circleSchema=new mongoose.Schema({
  placeId:{type:mongoose.Schema.Types.ObjectId,required:true},userId:{type:mongoose.Schema.Types.ObjectId,required:true},
  mime:{type:String,enum:['video/mp4','video/webm'],required:true},media:{type:Buffer,required:true,select:false},
+ viewers:{type:[mongoose.Schema.Types.ObjectId],default:[]},likes:{type:[mongoose.Schema.Types.ObjectId],default:[]},
  expiresAt:{type:Date,required:true}
 },{timestamps:true});
 circleSchema.index({placeId:1,userId:1},{unique:true});
@@ -561,6 +569,49 @@ app.delete('/api/friends/:id',auth,registeredOnly,route(async(req,res)=>{
  await Friendship.deleteOne({_id:friendshipKey(req.userId,id),members:req.userId});
  notifyMap();res.json({ok:true});
 }));
+// Private one-to-one messages: accepted friendship required on every read and send.
+const directLimit=rateLimit({windowMs:60000,limit:30,standardHeaders:true,legacyHeaders:false,keyGenerator:req=>String(req.userId)});
+async function directFriend(req,res){
+ const id=req.params.id,owner=String(req.userId);
+ if(!/^[a-f0-9]{24}$/i.test(id)||id.toLowerCase()===owner){res.status(400).json({error:'Неверный пользователь'});return null;}
+ const key=friendshipKey(owner,id.toLowerCase());
+ if(!await Friendship.exists({_id:key,members:owner,status:'accepted'})){res.status(403).json({error:'Переписка доступна только подтверждённым друзьям'});return null;}
+ return {id:id.toLowerCase(),key,owner};
+}
+function directPayload(m){return {id:String(m._id),sender:String(m.sender),recipient:String(m.recipient),text:m.text,createdAt:m.createdAt,readAt:m.readAt||null};}
+app.get('/api/messages',auth,registeredOnly,route(async(req,res)=>{
+ const owner=String(req.userId),rows=await Friendship.find({members:owner,status:'accepted'}).select('members').limit(300).lean();
+ const ids=rows.map(r=>r.members.find(id=>String(id)!==owner)).filter(Boolean);
+ const keys=ids.map(id=>friendshipKey(owner,id));
+ const [users,latest,unread]=await Promise.all([
+ User.find({_id:{$in:ids},guest:{$ne:true}}).select('name avatarPhoto').lean(),
+ DirectMessage.aggregate([{$match:{conversation:{$in:keys}}},{$sort:{_id:-1}},{$group:{_id:'$conversation',last:{$first:'$ROOT'}}}]),
+ DirectMessage.aggregate([{$match:{conversation:{$in:keys},recipient:new mongoose.Types.ObjectId(owner),readAt:null}},{$group:{_id:'$conversation',count:{$sum:1}}}])
+ ]);
+ const lastBy=new Map(latest.map(x=>[x._id,x.last])),unreadBy=new Map(unread.map(x=>[x._id,x.count]));
+ res.set('Cache-Control','no-store').json(users.map(u=>{const key=friendshipKey(owner,u._id),m=lastBy.get(key);return {id:String(u._id),name:u.name,avatarPhoto:u.avatarPhoto||'',last:m?directPayload(m):null,unread:unreadBy.get(key)||0};}).sort((a,b)=>+new Date(b.last?.createdAt||0)-+new Date(a.last?.createdAt||0)||a.name.localeCompare(b.name)));
+}));
+app.get('/api/messages/:id',auth,registeredOnly,route(async(req,res)=>{
+ const f=await directFriend(req,res);if(!f)return;
+ const q={conversation:f.key};if(req.query.before!==undefined){if(typeof req.query.before!=='string'||!/^[a-f0-9]{24}$/i.test(req.query.before))return res.status(400).json({error:'Неверный курсор'});q._id={$lt:req.query.before};}
+ const rows=await DirectMessage.find(q).sort({_id:-1}).limit(101).lean(),more=rows.length>100,page=rows.slice(0,100);
+ res.set('Cache-Control','no-store').json({messages:page.reverse().map(directPayload),more});
+}));
+app.post('/api/messages/:id/read',auth,registeredOnly,route(async(req,res)=>{
+ const f=await directFriend(req,res);if(!f)return;
+ const through=req.body?.through;if(typeof through!=='string'||!/^[a-f0-9]{24}$/i.test(through))return res.status(400).json({error:'Неверное сообщение'});
+ await DirectMessage.updateMany({conversation:f.key,recipient:f.owner,readAt:null,_id:{$lte:through}},{$set:{readAt:new Date()}});
+ res.set('Cache-Control','no-store').json({ok:true});
+}));
+app.post('/api/messages/:id',auth,registeredOnly,directLimit,route(async(req,res)=>{
+ const f=await directFriend(req,res);if(!f)return;
+ const value=typeof req.body?.text==='string'?req.body.text.trim():'';
+ if(!value||value.length>2000)return res.status(400).json({error:'Сообщение: от 1 до 2000 символов'});
+ if(!await User.exists({_id:f.id,guest:{$ne:true}}))return res.status(404).json({error:'Пользователь не найден'});
+ if(!await Friendship.exists({_id:f.key,status:'accepted'}))return res.status(403).json({error:'Переписка доступна только друзьям'});
+ const m=await DirectMessage.create({conversation:f.key,sender:f.owner,recipient:f.id,text:value});
+ res.set('Cache-Control','no-store').status(201).json(directPayload(m));
+}));
 app.get('/api/people',auth,route(async(req,res)=>{
  const now=Date.now();
  const rows=await Friendship.find({members:req.userId}).select('members requester status').lean();
@@ -955,10 +1006,10 @@ app.get('/api/communities/:id',auth,route(async(req,res)=>{
 const circleUploadLimit=rateLimit({windowMs:60000,limit:10,standardHeaders:true,legacyHeaders:false,keyGenerator:req=>String(req.userId)});
 app.get('/api/communities/:id/circles',auth,route(async(req,res)=>{
  const place=await findCommunity(req.params.id);if(!place)return res.status(404).json({error:'Сообщество недоступно'});
- const rows=await CommunityCircle.find({placeId:place._id,expiresAt:{$gt:new Date()}}).sort({updatedAt:-1}).limit(30).select('userId updatedAt expiresAt').lean();
+ const rows=await CommunityCircle.find({placeId:place._id,expiresAt:{$gt:new Date()}}).sort({updatedAt:-1}).limit(30).select('userId updatedAt expiresAt viewers likes').lean();
  const users=await User.find({_id:{$in:rows.map(r=>r.userId)}}).select('name').lean();
  const names=new Map(users.map(u=>[String(u._id),u.name]));
- res.set('Cache-Control','no-store').json(rows.filter(r=>names.has(String(r.userId))).map(r=>({id:String(r._id),name:names.get(String(r.userId)),mine:String(r.userId)===req.userId,updatedAt:r.updatedAt})));
+ res.set('Cache-Control','no-store').json(rows.filter(r=>names.has(String(r.userId))).map(r=>({id:String(r._id),name:names.get(String(r.userId)),mine:String(r.userId)===req.userId,updatedAt:r.updatedAt,views:(r.viewers||[]).length,likes:(r.likes||[]).length,liked:(r.likes||[]).some(id=>String(id)===String(req.userId))})));
 }));
 app.post('/api/communities/:id/circles',auth,registeredOnly,circleUploadLimit,express.raw({type:'application/octet-stream',limit:'750kb'}),route(async(req,res)=>{
  const place=await findCommunity(req.params.id);if(!place)return res.status(404).json({error:'Сообщество недоступно'});
@@ -969,13 +1020,31 @@ app.post('/api/communities/:id/circles',auth,registeredOnly,circleUploadLimit,ex
  // One active clip per person and place. Daily cap keeps the pilot storage bounded.
  const existing=await CommunityCircle.exists(filter);
  if(!existing&&await CommunityCircle.countDocuments({userId:req.userId,expiresAt:{$gt:new Date()}})>=5)return res.status(429).json({error:'До пяти активных кружков на пользователя'});
- await CommunityCircle.findOneAndUpdate(filter,{$set:{mime,media:req.body,expiresAt:new Date(Date.now()+24*3600000)}},{upsert:true,new:true,runValidators:true}).select('_id');
+ await CommunityCircle.findOneAndUpdate(filter,{$set:{mime,media:req.body,viewers:[],likes:[],expiresAt:new Date(Date.now()+24*3600000)}},{upsert:true,new:true,runValidators:true}).select('_id');
  res.set('Cache-Control','no-store').json({ok:true});
 }));
 app.delete('/api/communities/:id/circles',auth,registeredOnly,route(async(req,res)=>{
  if(!mongoose.isValidObjectId(req.params.id))return res.sendStatus(404);
  await CommunityCircle.deleteOne({placeId:req.params.id,userId:req.userId});res.json({ok:true});
 }));
+// A view is counted once per account after playback starts; reactions never extend the clip lifetime.
+async function updateCircleReaction(req,res,kind){
+ const place=await findCommunity(req.params.id),version=req.body?.version;
+ if(!place||!mongoose.isValidObjectId(req.params.clipId)||typeof version!=='string'||!Number.isFinite(Date.parse(version)))return res.status(400).json({error:'Неверный кружок'});
+ const q={_id:req.params.clipId,placeId:place._id,expiresAt:{$gt:new Date()},updatedAt:new Date(version)};
+ const clip=await CommunityCircle.findOne(q).select('userId viewers likes').lean();
+ if(!clip)return res.status(404).json({error:'Кружок уже недоступен'});
+ if(String(clip.userId)!==String(req.userId)){
+  const op=kind==='view'?{$addToSet:{viewers:req.userId}}:req.body.liked===true?{$addToSet:{likes:req.userId}}:{$pull:{likes:req.userId}};
+  if(kind==='like'&&typeof req.body.liked!=='boolean')return res.status(400).json({error:'Неверная реакция'});
+  const next=await CommunityCircle.findOneAndUpdate(q,op,{new:true,timestamps:false}).select('viewers likes').lean();
+  if(!next)return res.status(404).json({error:'Кружок уже недоступен'});
+  return res.set('Cache-Control','no-store').json({views:(next.viewers||[]).length,likes:(next.likes||[]).length,liked:(next.likes||[]).some(id=>String(id)===String(req.userId))});
+ }
+ res.set('Cache-Control','no-store').json({views:(clip.viewers||[]).length,likes:(clip.likes||[]).length,liked:false});
+}
+app.post('/api/communities/:id/circles/:clipId/view',auth,route(async(req,res)=>updateCircleReaction(req,res,'view')));
+app.post('/api/communities/:id/circles/:clipId/like',auth,registeredOnly,route(async(req,res)=>updateCircleReaction(req,res,'like')));
 app.get('/api/communities/:id/circles/:clipId',auth,route(async(req,res)=>{
  const place=await findCommunity(req.params.id);
  if(!place||!mongoose.isValidObjectId(req.params.clipId))return res.sendStatus(404);
