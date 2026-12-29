@@ -3895,9 +3895,9 @@ function freshCircleFix(){
 }
 $('circleSend').onclick=async()=>{
  if(!communityObject||!myUser||myUser.guest||!circleBlob||circleSending)return;
- const epoch=communityEpoch,gen=circleGeneration,id=communityObject.id,blob=circleBlob;circleSending=true;$('circleSend').disabled=true;$('circleHint').textContent='Проверяем GPS и загружаем…';
+ const epoch=communityEpoch,gen=circleGeneration,id=communityObject.id,blob=circleBlob;circleSending=true;$('circleSend').disabled=true;$('circleHint').textContent=myUser.admin===true?'Загружаем кружок…':'Проверяем GPS и загружаем…';
  try{
-  const fix=await freshCircleFix();if(epoch!==communityEpoch||gen!==circleGeneration)return;
+  const fix=myUser.admin===true?null:await freshCircleFix();if(epoch!==communityEpoch||gen!==circleGeneration)return;
   const res=await fetch('/api/communities/'+encodeURIComponent(id)+'/circles',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/octet-stream','X-Geoar-Fix':JSON.stringify(fix)},body:blob,signal:AbortSignal.timeout?AbortSignal.timeout(25000):undefined});
   let data;try{data=await res.json();}catch{throw Error('HTTP '+res.status);}if(!res.ok)throw Error(data.error||'HTTP '+res.status);
   geoarTrack('circle_post',id);if(epoch===communityEpoch&&gen===circleGeneration){closeCircle();circleMsg('Кружок опубликован на 24 часа!');loadCircles();}
