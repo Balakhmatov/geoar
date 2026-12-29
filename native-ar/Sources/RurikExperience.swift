@@ -24,16 +24,16 @@ final class RurikExperience {
     }
     init(isMill:Bool=false) {
         self.isMill=isMill
-        status=isMill ? "Мельница · импортируйте дневные опоры" : "Наведите на памятник"
+        status=isMill ? "Мельница · импортируйте дневные опоры" : "Рюрик · импортируйте ночные опоры"
     }
-    private var dayURL:URL { folder.appendingPathComponent("day.json") }
+    private var dayURL:URL { folder.appendingPathComponent(isMill ? "day.json" : "night.json") }
     private var activeReferences:[VNFeaturePrintObservation] {
-        isMill ? dayReferences + (dayOnly ? [] : references) : references
+        isMill ? dayReferences + (dayOnly ? [] : references) : dayReferences + references
     }
     private var targetName:String { isMill ? "Мельницу" : "памятник" }
-    private static func dayFeatures(_ data:Data)->[VNFeaturePrintObservation]? {
+    private static func dayFeatures(_ data:Data,target:String,maxCount:Int)->[VNFeaturePrintObservation]? {
         guard data.count<=20_000_000,let pack=try? JSONDecoder().decode(DayPack.self,from:data),
-              pack.version==1,pack.target=="melnitsa",(1...20).contains(pack.references.count) else{return nil}
+              pack.version==1,pack.target==target,(1...maxCount).contains(pack.references.count) else{return nil}
         var result=[VNFeaturePrintObservation]()
         for ref in pack.references {
             guard ref.jpeg.count<=2_000_000,let image=Self.image(ref.jpeg),let fp=Self.feature(image) else{return nil}
@@ -42,11 +42,11 @@ final class RurikExperience {
         return result
     }
     func importDayPack(_ data:Data,completion:@escaping(Bool)->Void) {
-        guard isMill,!importingDay,!loadingDay else {completion(false);return}
-        reset();importingDay=true;status="Импорт дневных опор…"
+        guard !importingDay,!loadingDay else {completion(false);return}
+        reset();importingDay=true;status=isMill ? "Импорт дневных опор…" : "Импорт ночных опор…"
         queue.async { [weak self] in
             guard let self=self else{return}
-            let prints=Self.dayFeatures(data)
+            let prints=Self.dayFeatures(data,target:self.isMill ? "melnitsa" : "rurik",maxCount:self.isMill ? 20 : 100)
             var saved=false
             if prints != nil {
                 do {
@@ -59,7 +59,7 @@ final class RurikExperience {
                 if saved,let prints=prints {
                     self.reset();self.dayReferences=prints;self.dayOnly=true
                     self.setReadyStatus();completion(true)
-                } else {self.status="Ошибка импорта дневных опор";completion(false)}
+                } else {self.status="Ошибка импорта фотоопор";completion(false)}
             }
         }
     }
@@ -81,7 +81,7 @@ final class RurikExperience {
     private let threshold:Float = 8.0 // Revision 1, provisional; tune on night footage.
     private(set) var status = "Наведите на памятник"
     private var folder:URL {
-        FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent(isMill ? "MelnitsaReferences" : "RurikReferences",isDirectory:true)
+        FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent(isMill ? "MelnitsaReferences" : "RurikNightReferences",isDirectory:true)
     }
 
     private static func request() -> VNGenerateImageFeaturePrintRequest {
@@ -127,49 +127,31 @@ final class RurikExperience {
                 self.setReadyStatus()
             }
         }
-        if isMill {
-            loadingDay=true
-            let url=dayURL
-            queue.async { [weak self] in
-                let result=(try? Data(contentsOf:url)).flatMap{Self.dayFeatures($0)} ?? []
-                DispatchQueue.main.async {
-                    guard let self=self else{return}
-                    self.loadingDay=false
-                    self.dayReferences=result
-                    self.setReadyStatus()
-                }
+        // New monument bank is separate from previous captures and online Commons photos.
+        // Old files remain untouched but are never used by this test.
+        loadingDay=true
+        let url=dayURL
+        let target=isMill ? "melnitsa" : "rurik"
+        let maxCount=isMill ? 20 : 100
+        queue.async { [weak self] in
+            let result=(try? Data(contentsOf:url)).flatMap{Self.dayFeatures($0,target:target,maxCount:maxCount)} ?? []
+            DispatchQueue.main.async {
+                guard let self=self else{return}
+                self.loadingDay=false
+                self.dayReferences=result
+                self.setReadyStatus()
             }
-            return
-        }
-        // Licensed Commons starter photos. Network failure never blocks the field test.
-        let names = [
-            "Veliky Novgorod. Monument Millennium of Russia P7211122 2645.jpg",
-            "Памятник \"Тысячелетие России.\".jpg",
-            "Памятник «Тысячелетие России» (Великий Новгород).jpg"
-        ]
-        for name in names {
-            let encoded=name.replacingOccurrences(of:" ",with:"_").addingPercentEncoding(withAllowedCharacters:.urlPathAllowed)
-            guard let encoded=encoded,let url=URL(string:"https://commons.wikimedia.org/wiki/Special:FilePath/"+encoded+"?width=960") else {continue}
-            var request=URLRequest(url:url,timeoutInterval:15)
-            request.setValue("PullUpAR field test/11.8 (website.pullup.artest)",forHTTPHeaderField:"User-Agent")
-            URLSession.shared.dataTask(with:request) { [weak self] data,_,_ in
-                guard let self=self,let data=data,data.count<12_000_000 else{return}
-                self.queue.async {
-                    guard let image=Self.image(data),let fp=Self.feature(image) else{return}
-                    DispatchQueue.main.async { self.references.append(fp);self.setReadyStatus() }
-                }
-            }.resume()
         }
     }
     private func setReadyStatus() {
         guard root == nil else{return}
+        if importingDay || loadingDay {status="Загрузка фотоопор…";return}
         if isMill {
-            if importingDay || loadingDay {status="Загрузка дневных опор…";return}
             let mode=dayOnly ? "только день" : "день + ночь"
             status=dayReferences.isEmpty ? "Мельница · импортируйте дневной JSON" : "Мельница · день: \(dayReferences.count), ночь: \(references.count) · \(mode)"
             return
         }
-        status=references.isEmpty ? "Нет опор · наведите на памятник и нажмите Фотоопора +" : "Опор: \(references.count) · наведите на памятник"
+        status=dayReferences.isEmpty ? "Рюрик · импортируйте ночной JSON" : "Рюрик · ночные опоры: \(dayReferences.count) + \(references.count) · наведите на памятник"
     }
     func capture(frame:ARFrame) {
         guard localCount<20 else {status="Лимит: 20 ночных опор";return}
@@ -214,7 +196,7 @@ final class RurikExperience {
         guard root==nil,!activeReferences.isEmpty,!busy,!loadingDay,!importingDay,frame.timestamp-last>=0.35 else{return}
         last=frame.timestamp;busy=true
         let refs=activeReferences,token=generation,buffer=frame.capturedImage,pose=frame.camera.transform
-        let mode=isMill ? (dayOnly ? "day" : "day+night") : "monument"
+        let mode=isMill ? (dayOnly ? "day" : "day+night") : "monument-night"
         queue.async { [weak self,weak scene] in
             var best=Float.infinity
             if let fp=Self.feature(buffer) {

@@ -82,7 +82,9 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     private var rurik:RurikExperience { millMode ? millExperience : monumentExperience }
     private let rurikControls = UIStackView()
     private let millControls = UIStackView()
+    private let monumentControls = UIStackView()
     private var millPickerOpen=false
+    private var monumentPickerOpen=false
     var fieldTest: Bool { (4...8).contains(selectedModeIndex) }
     var hybridTest: Bool { selectedModeIndex == 5 }
     var fusionTest: Bool { selectedModeIndex == 6 || stableTest }
@@ -475,7 +477,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build v11.20-strawberry legacy=v11.8-rurik")
+        logEvent("build v11.21-strawberry legacy=v11.8-rurik")
         scene.addGestureRecognizer(UITapGestureRecognizer(target:self,action:#selector(commercialTap(_:))))
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
@@ -870,6 +872,16 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         millControls.isHidden = true
         panel.addArrangedSubview(millControls)
+        monumentControls.axis = .horizontal
+        monumentControls.distribution = .fillEqually
+        monumentControls.spacing = 4
+        for b in [button("Ночные фото",#selector(monumentImport)),button("Лог",#selector(exportLog))] {
+            b.titleLabel?.font = .systemFont(ofSize:13,weight:.semibold)
+            b.titleLabel?.adjustsFontSizeToFitWidth = true
+            monumentControls.addArrangedSubview(b)
+        }
+        monumentControls.isHidden = true
+        panel.addArrangedSubview(monumentControls)
         auditBanner.textColor = .white
         auditBanner.backgroundColor = UIColor.black.withAlphaComponent(0.65)
         auditBanner.font = .systemFont(ofSize: 15, weight: .semibold)
@@ -1128,6 +1140,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         commercialPreviewScroll.isHidden = !commercialMode
         rurikControls.isHidden = !rurikMode
         millControls.isHidden = !millMode
+        monumentControls.isHidden = !rurikMode || millMode
         if rurikMode { rurik.loadReferences() }
         scene.antialiasingMode = commercialMode ? .multisampling4X : .none
         scene.autoenablesDefaultLighting = false
@@ -2763,7 +2776,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.20-commercial-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.21-commercial-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -3064,8 +3077,21 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         picker.allowsMultipleSelection = false
         present(picker,animated:true)
     }
-    func documentPickerWasCancelled(_ controller:UIDocumentPickerViewController) { millPickerOpen=false }
+    func documentPickerWasCancelled(_ controller:UIDocumentPickerViewController) { millPickerOpen=false;monumentPickerOpen=false }
     func documentPicker(_ controller: UIDocumentPickerViewController,didPickDocumentsAt urls: [URL]) {
+        if monumentPickerOpen {
+            monumentPickerOpen=false
+            guard rurikMode,!millMode,let url=urls.first else{return}
+            let access=url.startAccessingSecurityScopedResource()
+            defer {if access {url.stopAccessingSecurityScopedResource()}}
+            guard let size=try? url.resourceValues(forKeys:[.fileSizeKey]).fileSize,size<=20_000_000,
+                  let data=try? Data(contentsOf:url) else {logEvent("RURIK night import read error");return}
+            monumentExperience.importDayPack(data) { [weak self] success in
+                self?.logEvent("RURIK night import success=\(success)")
+                self?.refresh()
+            }
+            refresh();return
+        }
         if millPickerOpen {
             millPickerOpen=false
             guard millMode,let url=urls.first else{return}
@@ -6538,6 +6564,13 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         refresh()
     }
 
+    @objc private func monumentImport() {
+        guard rurikMode,!millMode else{return}
+        let picker=UIDocumentPickerViewController(forOpeningContentTypes:[.json],asCopy:true)
+        picker.delegate=self;picker.allowsMultipleSelection=false
+        monumentPickerOpen=true
+        present(picker,animated:true)
+    }
     @objc private func millImport() {
         guard millMode else{return}
         let picker=UIDocumentPickerViewController(forOpeningContentTypes:[.json],asCopy:true)
@@ -6563,11 +6596,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     func refresh() {
         if rurikMode {
-            status.text = "PULLUP! v11.20 · "+(millMode ? "МЕЛЬНИЦА" : "РЮРИК")+"\n"+rurik.status+"\nAR: "+tracking
+            status.text = "PULLUP! v11.21 · "+(millMode ? "МЕЛЬНИЦА" : "РЮРИК")+"\n"+rurik.status+"\nAR: "+tracking
             return
         }
         if commercialMode {
-            status.text="PULLUP! v11.20 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
+            status.text="PULLUP! v11.21 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
             return
         }
         if fusionTest {
