@@ -8,9 +8,9 @@ import simd
 // Only descendants of the immutable world-position root may animate.
 // Neon = round physical tube + transparent soft halo, never a filled sign.
 enum CommercialFormat:Int,CaseIterable {
-    case neon, billboard, spatial, matryoshka
+    case neon, billboard, spatial, matryoshka, cake
     var title:String {
-        switch self {case .neon:return "Неон";case .billboard:return "2,5D";case .spatial:return "3D";case .matryoshka:return "Матрёшка"}
+        switch self {case .neon:return "Неон";case .billboard:return "2,5D";case .spatial:return "3D";case .matryoshka:return "Матрёшка";case .cake:return "Торт"}
     }
 }
 
@@ -235,6 +235,26 @@ enum CommercialVisuals {
         imported=node
         return true
     }
+    private static var cakeModel:SCNNode?
+    private static let cakeKey="pullupCakeUSDZ"
+    static func importCake(_ url:URL)->Bool {
+        guard let node=normalizedModel(url) else {return false}
+        cakeModel=node
+        UserDefaults.standard.set(url.lastPathComponent,forKey:cakeKey)
+        return true
+    }
+    private static func cakeSource()->SCNNode? {
+        if let n=cakeModel {return n}
+        if let name=UserDefaults.standard.string(forKey:cakeKey),
+           let folder=FileManager.default.urls(for:.documentDirectory,in:.userDomainMask).first,
+           let n=normalizedModel(folder.appendingPathComponent(name)) {
+            cakeModel=n;return n
+        }
+        if let url=Bundle.main.url(forResource:"PullUp_Cake",withExtension:"usdz"),let n=normalizedModel(url) {
+            cakeModel=n;return n
+        }
+        return nil
+    }
     static var modelSource:String {
         if imported != nil {return "imported"}
         if !bundleChecked {
@@ -247,7 +267,7 @@ enum CommercialVisuals {
     private static let productHalo:UIImage = {
         let f=UIGraphicsImageRendererFormat();f.scale=1;f.opaque=false
         return UIGraphicsImageRenderer(size:CGSize(width:512,height:512),format:f).image {ctx in
-            let c=UIColor(red:1,green:0.48,blue:0.06,alpha:1)
+            let c=UIColor.white
             let colors=[c.withAlphaComponent(0.96).cgColor,c.withAlphaComponent(0.78).cgColor,c.withAlphaComponent(0.24).cgColor,c.withAlphaComponent(0).cgColor]
             if let g=CGGradient(colorsSpace:CGColorSpaceCreateDeviceRGB(),colors:colors as CFArray,locations:[0,0.36,0.70,1]) {
                 ctx.cgContext.drawRadialGradient(g,startCenter:CGPoint(x:256,y:256),startRadius:0,endCenter:CGPoint(x:256,y:256),endRadius:252,options:[.drawsAfterEndLocation])
@@ -268,10 +288,10 @@ enum CommercialVisuals {
     }
     // Optional soft, camera-facing environmental-looking aura. Unlike text
     // halos it is deliberately radial; no changes to the physical material.
-    static func setObjectGlow(_ visual:SCNNode,enabled:Bool,night:Bool,matryoshka:Bool) {
+    static func setObjectGlow(_ visual:SCNNode,enabled:Bool,night:Bool,matryoshka:Bool,color:UIColor=UIColor(red:1,green:0.55,blue:0.10,alpha:1),cake:Bool=false) {
         if matryoshka {
             visual.childNode(withName:"commercial-product-glow",recursively:false)?.removeFromParentNode()
-            MatryoshkaVisual.setObjectGlow(visual,enabled:enabled,night:night)
+            MatryoshkaVisual.setObjectGlow(visual,enabled:enabled,night:night,color:color)
             return
         }
         var node=visual.childNode(withName:"commercial-product-glow",recursively:false)
@@ -282,7 +302,8 @@ enum CommercialVisuals {
         guard let n=node else {return}
         n.isHidden = !enabled
         n.opacity=night ? 1.0 : 0.68
-        n.scale=SCNVector3(0.88,0.88,1)
+        n.scale=cake ? SCNVector3(0.73,0.58,1) : SCNVector3(0.88,0.88,1)
+        n.geometry?.firstMaterial?.multiply.contents=color
         n.categoryBitMask=1<<6
         n.castsShadow=false
         n.geometry?.firstMaterial?.readsFromDepthBuffer=true
@@ -290,6 +311,14 @@ enum CommercialVisuals {
     static func make(_ format:CommercialFormat)->SCNNode? {
         if format == .matryoshka {return MatryoshkaVisual.make()}
         let visual=SCNNode()
+        if format == .cake {
+            guard let source=cakeSource() else {return nil}
+            let body=SCNNode();body.name="cake-body"
+            let wobble=SCNNode();wobble.name="cake-wobble"
+            wobble.addChildNode(source.clone());body.addChildNode(wobble);visual.addChildNode(body)
+            MatryoshkaVisual.attachCakeSign(visual)
+            return visual
+        }
         if format == .neon {
             let sign=neon()
             sign.simdScale=SIMD3<Float>(repeating:1/3.5)

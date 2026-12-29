@@ -335,7 +335,7 @@ enum MatryoshkaVisual {
         let ctFont=CTFontCreateWithName(font.fontName as CFString,font.pointSize,nil)
         let attr=NSAttributedString(string:text,attributes:[
             NSAttributedString.Key(kCTFontAttributeName as String):ctFont,
-            NSAttributedString.Key(kCTForegroundColorAttributeName as String):UIColor(red:1,green:0.72,blue:0.20,alpha:0.95).cgColor
+            NSAttributedString.Key(kCTForegroundColorAttributeName as String):UIColor(white:1,alpha:0.95).cgColor
         ])
         let line=CTLineCreateWithAttributedString(attr)
         let bounds=CTLineGetBoundsWithOptions(line,.useGlyphPathBounds)
@@ -364,7 +364,7 @@ enum MatryoshkaVisual {
             ctx.translateBy(x:size.width/2,y:size.height/2)
             ctx.scaleBy(x:px,y:-px)
             ctx.addPath(plaquePath().cgPath)
-            ctx.setFillColor(UIColor(red:1,green:0.64,blue:0.12,alpha:0.96).cgColor)
+            ctx.setFillColor(UIColor(white:1,alpha:0.96).cgColor)
             ctx.fillPath()
         }
         return blurred(mask,pad:padding,wide:true)
@@ -454,14 +454,15 @@ enum MatryoshkaVisual {
     }
     // Pulse nodes individually. The same geometry and halo scale together
     // about the letter centre; advance width and overall sign stay fixed.
-    private static func animateGlyph(_ node:SCNNode,glow:Bool,night:Bool,mode:Int,delay:TimeInterval,cycle:TimeInterval) {
+    private static func animateGlyph(_ node:SCNNode,glow:Bool,night:Bool,mode:Int,delay:TimeInterval,cycle:TimeInterval,color:UIColor) {
         node.removeAction(forKey:"letter-pulse")
         node.scale=SCNVector3(1,1,1)
         let m=node.childNode(withName:"letters",recursively:false)?.geometry?.firstMaterial
         let halo=node.childNode(withName:"glyph-halo",recursively:false)
         let base:CGFloat=night ? 0.48 : 0.26
         let opacity:CGFloat=night ? 0.90 : 0.62
-        m?.emission.contents=glow ? goldColor : UIColor.black
+        m?.emission.contents=glow ? color : UIColor.black
+        halo?.geometry?.firstMaterial?.multiply.contents=color
         m?.emission.intensity=glow ? base : 0
         halo?.isHidden = !glow
         halo?.opacity=opacity
@@ -479,7 +480,7 @@ enum MatryoshkaVisual {
         let seq=SCNAction.sequence([.wait(duration:delay),pulse,.wait(duration:wait)])
         node.runAction(.repeatForever(seq),forKey:"letter-pulse")
     }
-    static func configure(_ visual:SCNNode,title:String,offer:String,titleGlow:Bool,offerGlow:Bool,shadow:Bool,rimGlow:Bool=false,signOffset:Float=0,rebuildText:Bool=false,night:Bool=false,pulseMode:Int=0) {
+    static func configure(_ visual:SCNNode,title:String,offer:String,titleGlow:Bool,offerGlow:Bool,shadow:Bool,rimGlow:Bool=false,signOffset:Float=0,rebuildText:Bool=false,night:Bool=false,pulseMode:Int=0,titleColor:UIColor=UIColor(red:1,green:0.72,blue:0.20,alpha:1),offerColor:UIColor=UIColor(red:1,green:0.72,blue:0.20,alpha:1),rimColor:UIColor=UIColor(red:1,green:0.64,blue:0.12,alpha:1),cake:Bool=false) {
         guard let sign=visual.childNode(withName:"matryoshka-sign",recursively:false) else {return}
         if rebuildText {
             for name in ["title","offer"] {sign.childNode(withName:name,recursively:false)?.removeFromParentNode()}
@@ -494,17 +495,22 @@ enum MatryoshkaVisual {
                 let cycle:TimeInterval=pulseMode==1 ? 3.1 : max(2.6,Double(glyphs.count)*step+0.9)
                 for (i,glyph) in glyphs.enumerated() {
                     let delay=pulseMode==2 ? Double(i)*step : 0
-                    animateGlyph(glyph,glow:on,night:night,mode:pulseMode,delay:delay,cycle:cycle)
+                    animateGlyph(glyph,glow:on,night:night,mode:pulseMode,delay:delay,cycle:cycle,color:name=="title" ? titleColor : offerColor)
                 }
             }
         }
         let rim=sign.childNode(withName:"gold-rim",recursively:true)?.geometry?.firstMaterial
-        rim?.emission.contents=rimGlow ? goldColor : UIColor.black
+        rim?.emission.contents=rimGlow ? rimColor : UIColor.black
         rim?.emission.intensity=rimGlow ? (night ? 0.42 : 0.22) : 0
         if let halo=sign.childNode(withName:"rim-halo",recursively:true) {
             halo.isHidden = !rimGlow;halo.opacity=night ? 1 : 0.65
+            halo.geometry?.firstMaterial?.multiply.contents=rimColor
         }
-        if visual.action(forKey:"matryoshka-transition")==nil {
+        if cake {
+            if visual.action(forKey:"cake-transition")==nil {
+                sign.position.y = sign.isHidden ? 0.10 : (visual.childNode(withName:"cake-open-state",recursively:false) != nil ? 0.66+signOffset : -0.57+signOffset)
+            }
+        } else if visual.action(forKey:"matryoshka-transition")==nil {
             sign.position.y = isOpen(visual) ? 0.40+signOffset : -0.82+signOffset
         }
         if let light=visual.childNode(withName:"matryoshka-top-light",recursively:false)?.light {
@@ -528,13 +534,13 @@ enum MatryoshkaVisual {
                 p.addLine(to:CGPoint(x:size.width/2-CGFloat(radius(t))*px,y:pad+CGFloat(t-lo)*px))
             }
             p.closeSubpath();ctx.addPath(p)
-            ctx.setFillColor(UIColor(red:1,green:0.55,blue:0.10,alpha:0.98).cgColor);ctx.fillPath()
+            ctx.setFillColor(UIColor(white:1,alpha:0.98).cgColor);ctx.fillPath()
         }
         return blurred(mask,pad:pad,wide:true)
     }
     private static let upperAura=silhouetteHalo(true)
     private static let lowerAura=silhouetteHalo(false)
-    static func setObjectGlow(_ visual:SCNNode,enabled:Bool,night:Bool) {
+    static func setObjectGlow(_ visual:SCNNode,enabled:Bool,night:Bool,color:UIColor=UIColor(red:1,green:0.55,blue:0.10,alpha:1)) {
         for (name,upper) in [("matryoshka-top",true),("matryoshka-bottom",false)] {
             guard let part=visual.childNode(withName:name,recursively:true) else {continue}
             var halo=part.childNode(withName:"matryoshka-object-halo",recursively:false)
@@ -549,6 +555,7 @@ enum MatryoshkaVisual {
             }
             halo?.isHidden = !enabled
             halo?.opacity=night ? 1 : 0.68
+            halo?.geometry?.firstMaterial?.multiply.contents=color
         }
     }
     private static func isOpen(_ visual:SCNNode)->Bool {
@@ -636,9 +643,9 @@ enum MatryoshkaVisual {
         let facing=SCNBillboardConstraint();facing.freeAxes = .all;n.constraints=[facing]
         return n
     }
-    private static func burst(_ visual:SCNNode) {
+    private static func burst(_ visual:SCNNode,origin:Float=seamY) {
         visual.childNode(withName:"matryoshka-magic",recursively:false)?.removeFromParentNode()
-        let root=SCNNode();root.name="matryoshka-magic";root.position=SCNVector3(0,seamY,0)
+        let root=SCNNode();root.name="matryoshka-magic";root.position=SCNVector3(0,origin,0)
         visual.addChildNode(root)
         let flash=sparkNode(magicImage,0.74);flash.scale=SCNVector3(0.2,0.2,0.2)
         flash.opacity=0;root.addChildNode(flash)
@@ -741,6 +748,55 @@ enum MatryoshkaVisual {
         guard enabled,!isOpen(visual),visual.action(forKey:"matryoshka-transition")==nil else {return}
         let action=SCNAction.rotateBy(x:0,y:2*CGFloat.pi,z:0,duration:12);action.timingMode = .linear
         body.runAction(.repeatForever(action),forKey:"commercial-spin")
+    }
+    static func attachCakeSign(_ visual:SCNNode) {
+        let sign=SCNNode();sign.name="matryoshka-sign";sign.position.y = -0.57
+        sign.addChildNode(plaque());visual.addChildNode(sign)
+        // The cake keeps the material colors from its photographic textures.
+        let light=SCNLight();light.type = .directional
+        light.color=UIColor(white:1,alpha:1);light.intensity=360
+        light.categoryBitMask=localMask;light.castsShadow=false
+        let lamp=SCNNode();lamp.name="matryoshka-top-light";lamp.light=light
+        lamp.position=SCNVector3(0.12,1.5,0.22);visual.addChildNode(lamp)
+        lamp.look(at:SCNVector3(0,-0.57,0.02))
+    }
+    static func updateCakeIdle(_ visual:SCNNode,enabled:Bool,interactive:Bool,offset:Float) {
+        guard visual.action(forKey:"cake-transition")==nil,
+              let body=visual.childNode(withName:"cake-body",recursively:false),
+              let sign=visual.childNode(withName:"matryoshka-sign",recursively:false) else {return}
+        let opened=visual.childNode(withName:"cake-open-state",recursively:false) != nil
+        if !interactive {
+            visual.childNode(withName:"cake-open-state",recursively:false)?.removeFromParentNode()
+            sign.isHidden=false;sign.opacity=1;sign.position=SCNVector3(0,-0.57+offset,0.12)
+            sign.scale=SCNVector3(0.83,0.83,0.83)
+        } else if !opened {
+            sign.isHidden=true;sign.opacity=0
+        }
+        let wobble=body.childNode(withName:"cake-wobble",recursively:false) ?? body
+        wobble.removeAction(forKey:"cake-idle")
+        wobble.position=SCNVector3Zero;wobble.eulerAngles=SCNVector3Zero
+        guard enabled else {return}
+        let a=SCNAction.sequence([.wait(duration:1.6),rock(0.07,0.018,0.20),rock(-0.08,0.023,0.22),rock(0,0,0.23),.wait(duration:1.6)])
+        wobble.runAction(.repeatForever(a),forKey:"cake-idle")
+    }
+    @discardableResult static func toggleCake(_ visual:SCNNode,offset:Float,magic:Bool)->Bool {
+        guard visual.action(forKey:"cake-transition")==nil,
+              let sign=visual.childNode(withName:"matryoshka-sign",recursively:false) else {return false}
+        let state=visual.childNode(withName:"cake-open-state",recursively:false)
+        if let state=state {
+            sign.runAction(.group([eased(.move(to:SCNVector3(0,0.10,0.05),duration:0.38)),.scale(to:0.08,duration:0.38),.fadeOut(duration:0.32)]))
+            visual.runAction(.sequence([.wait(duration:0.40),.run{_ in sign.isHidden=true;state.removeFromParentNode()}]),forKey:"cake-transition")
+        } else {
+            let state=SCNNode();state.name="cake-open-state";visual.addChildNode(state)
+            sign.isHidden=false;sign.opacity=0;sign.position=SCNVector3(0,0.10,0.02);sign.scale=SCNVector3(0.08,0.08,0.08)
+            if magic {burst(visual,origin:0.15)}
+            sign.runAction(.sequence([
+                .group([eased(.move(to:SCNVector3(0,0.48+offset,0.14),duration:0.27)),.scale(to:0.48,duration:0.27),.fadeIn(duration:0.17)]),
+                .group([eased(.move(to:SCNVector3(0,0.74+offset,0.20),duration:0.26)),.scale(to:0.96,duration:0.26)]),
+                .group([eased(.move(to:SCNVector3(0,0.66+offset,0.16),duration:0.23)),eased(.scale(to:0.86,duration:0.23))])]))
+            visual.runAction(.wait(duration:0.78),forKey:"cake-transition")
+        }
+        return true
     }
     static func make()->SCNNode? {
         guard let geo=meshes(),geo.count==2 else {return nil}

@@ -53,7 +53,7 @@ struct CommercialZone: Hashable {
     }
 }
 
-final class TestController: UIViewController, CLLocationManagerDelegate, ARSessionDelegate, UIDocumentPickerDelegate {
+final class TestController: UIViewController, CLLocationManagerDelegate, ARSessionDelegate, UIDocumentPickerDelegate, UIColorPickerViewControllerDelegate {
     struct PhotoPack: Codable {
         struct Reference: Codable {
             let name: String
@@ -470,7 +470,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build v11.16-matryoshka legacy=v11.8-rurik")
+        logEvent("build v11.17-matryoshka legacy=v11.8-rurik")
         scene.addGestureRecognizer(UITapGestureRecognizer(target:self,action:#selector(commercialTap(_:))))
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
@@ -792,15 +792,15 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             ("Вращение 3D",commercialSpinSwitch,#selector(commercialSpinChanged),false),
             ("Свет на окружении",commercialSpillSwitch,#selector(commercialEnvironmentChanged),true),
             ("Тень на окружении (другие форматы)",commercialShadowSwitch,#selector(commercialEnvironmentChanged),true),
-            ("Тень матрёшки на вывеске",commercialMatryoshkaShadowSwitch,#selector(commercialEnvironmentChanged),false),
+            ("Тень объекта на вывеске",commercialMatryoshkaShadowSwitch,#selector(commercialEnvironmentChanged),false),
             ("Свечение надписи",commercialTitleGlowSwitch,#selector(commercialEnvironmentChanged),false),
             ("Свечение скидки",commercialOfferGlowSwitch,#selector(commercialEnvironmentChanged),false),
             ("Свечение золотого канта",commercialRimGlowSwitch,#selector(commercialEnvironmentChanged),false),
             ("Ореол вокруг 3D",commercialObjectGlowSwitch,#selector(commercialEnvironmentChanged),false),
             ("Усилить свечение ночью",commercialNightGlowSwitch,#selector(commercialEnvironmentChanged),true),
             ("Магия при раскрытии",commercialMagicSwitch,#selector(commercialEnvironmentChanged),true),
-            ("Матрёшка: оживление",commercialIdleSwitch,#selector(commercialAnimationChanged),true),
-            ("Матрёшка: раскрытие по тапу",commercialRevealSwitch,#selector(commercialAnimationChanged),true),
+            ("Оживление объекта",commercialIdleSwitch,#selector(commercialAnimationChanged),true),
+            ("Раскрытие по тапу",commercialRevealSwitch,#selector(commercialAnimationChanged),true),
             ("Показать плоскости",commercialPlaneDebugSwitch,#selector(commercialEnvironmentChanged),false)
         ] {
             let label=UILabel();label.text=title;label.textColor = .white;label.font = .systemFont(ofSize:12)
@@ -825,7 +825,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         commercialPulseControl.addTarget(self,action:#selector(commercialEnvironmentChanged),for:.valueChanged)
         commercialPulseControl.heightAnchor.constraint(greaterThanOrEqualToConstant:40).isActive=true
         commercialEnvironmentControls.addArrangedSubview(commercialPulseControl)
-        commercialEnvironmentControls.addArrangedSubview(button("Текст / скидка матрёшки",#selector(commercialEditMatryoshkaText)))
+        commercialEnvironmentControls.addArrangedSubview(button("Цвета ореолов",#selector(commercialChooseGlowColor)))
+        commercialEnvironmentControls.addArrangedSubview(button("Текст / скидка",#selector(commercialEditMatryoshkaText)))
         commercialEnvironmentControls.isHidden=true
         commercialPreviewControls.addArrangedSubview(commercialEnvironmentControls)
         commercialPreviewScroll.isHidden = !commercialMode
@@ -1557,7 +1558,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         if commercialMode {
             updateCommercial(frame)
             commercialEnvironment.attach(to:scene.scene)
-            commercialEnvironment.update(frame:frame,ad:markers.first(where:{$0.name=="commercial-demo"}),size:commercialVisualScale,neon:commercialFormat == .neon,occlusion:false,spill:commercialFormat != .matryoshka && commercialSpillSwitch.isOn,shadow:commercialFormat != .matryoshka && commercialShadowSwitch.isOn,debug:commercialPlaneDebugSwitch.isOn)
+            commercialEnvironment.update(frame:frame,ad:markers.first(where:{$0.name=="commercial-demo"}),size:commercialVisualScale,neon:commercialFormat == .neon,occlusion:false,spill:!commercialHasSign && commercialSpillSwitch.isOn,shadow:!commercialHasSign && commercialShadowSwitch.isOn,debug:commercialPlaneDebugSwitch.isOn)
         }
         if rurikMode { rurik.update(frame:frame,scene:scene,log:{ [weak self] in self?.logEvent($0) }) }
         if photoMode { updatePhotoSign(frame) }
@@ -2744,7 +2745,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.16-commercial-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.17-commercial-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -3320,6 +3321,42 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     private let commercialRimGlowSwitch=UISwitch()
     private let commercialObjectGlowSwitch=UISwitch()
     private let commercialNightGlowSwitch=UISwitch()
+    private var commercialGlowTarget="object"
+    private var commercialHasSign:Bool {commercialFormat == .matryoshka || commercialFormat == .cake}
+    private var cakeTitleText=UserDefaults.standard.string(forKey:"cakeTitle") ?? "Клубничный торт"
+    private var cakeOfferText=UserDefaults.standard.string(forKey:"cakeOffer") ?? "Десерт со скидкой −20%"
+    private func glowColor(_ key:String)->UIColor {
+        if let values=UserDefaults.standard.array(forKey:"pullupGlow-"+key) as? [Double],values.count==3 {
+            return UIColor(red:CGFloat(values[0]),green:CGFloat(values[1]),blue:CGFloat(values[2]),alpha:1)
+        }
+        if key=="rim" {return UIColor(red:1,green:0.64,blue:0.12,alpha:1)}
+        if key=="object" {return UIColor(red:1,green:0.55,blue:0.10,alpha:1)}
+        return UIColor(red:1,green:0.72,blue:0.20,alpha:1)
+    }
+    @objc private func commercialChooseGlowColor() {
+        let dialog=UIAlertController(title:"Цвета ореолов",message:"Независимо для каждого элемента",preferredStyle:.alert)
+        for (key,label) in [("title","Заголовок"),("offer","Скидка / оффер"),("rim","Рамка"),("object","3D-объект")] {
+            dialog.addAction(UIAlertAction(title:label,style:.default){[weak self] _ in
+                guard let self=self else {return}
+                self.commercialGlowTarget=key
+                let picker=UIColorPickerViewController()
+                picker.title=label;picker.supportsAlpha=false;picker.selectedColor=self.glowColor(key);picker.delegate=self
+                self.present(picker,animated:true)
+            })
+        }
+        dialog.addAction(UIAlertAction(title:"Сбросить цвета",style:.destructive){[weak self] _ in
+            for key in ["title","offer","rim","object"] {UserDefaults.standard.removeObject(forKey:"pullupGlow-"+key)}
+            self?.commercialEnvironmentChanged()
+        })
+        dialog.addAction(UIAlertAction(title:"Отмена",style:.cancel))
+        present(dialog,animated:true)
+    }
+    func colorPickerViewController(_ viewController:UIColorPickerViewController,didSelect color:UIColor,continuously:Bool) {
+        var r:CGFloat=0,g:CGFloat=0,b:CGFloat=0,alpha:CGFloat=0
+        guard color.getRed(&r,green:&g,blue:&b,alpha:&alpha) else {return}
+        UserDefaults.standard.set([Double(r),Double(g),Double(b)],forKey:"pullupGlow-"+commercialGlowTarget)
+        commercialEnvironmentChanged()
+    }
     private let commercialPulseControl=UISegmentedControl(items:["Без пульса","Вместе","Волна →"])
     private let commercialMagicSwitch=UISwitch()
     private let commercialIdleSwitch=UISwitch()
@@ -3466,13 +3503,16 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             return false
         }
         visual.simdScale=SIMD3<Float>(repeating:commercialVisualScale)
-        if commercialFormat == .spatial || commercialFormat == .matryoshka {visual.eulerAngles.y=commercialInitialFacing}
+        if commercialFormat == .spatial || commercialHasSign {visual.eulerAngles.y=commercialInitialFacing}
         root.addChildNode(visual)
         commercialEnvironment.markVisual(visual)
         updateCommercialObjectGlow(visual)
         if commercialFormat == .matryoshka {
             configureMatryoshka(visual,rebuild:true)
             MatryoshkaVisual.updateIdle(visual,enabled:commercialIdleSwitch.isOn,interactive:commercialRevealSwitch.isOn,signOffset:commercialSignHeightSlider.value)
+        } else if commercialFormat == .cake {
+            configureMatryoshka(visual,rebuild:true)
+            MatryoshkaVisual.updateCakeIdle(visual,enabled:commercialIdleSwitch.isOn,interactive:commercialRevealSwitch.isOn,offset:commercialSignHeightSlider.value)
         }
         updateCommercialSpin(visual)
         let ad:CommercialAd
@@ -3485,6 +3525,8 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             ad=CommercialAd(title:"Товар · 3D",icon:"",offer:"Текстурированная модель. Можно обойти со всех сторон.",color:.systemRed,style:2)
         case .matryoshka:
             ad=CommercialAd(title:commercialTitleText,icon:"",offer:commercialOfferText,color:.systemRed,style:2)
+        case .cake:
+            ad=CommercialAd(title:cakeTitleText,icon:"",offer:cakeOfferText,color:.systemPink,style:2)
         }
         if let id=root.name {commercialNodes[id]=ad}
         logEvent("COMMERCIAL visual format=\(commercialFormat.title) asset=\(commercialFormat == .neon ? "native" : (commercialFormat == .matryoshka ? (MatryoshkaVisual.usingMatteAtlas ? "native-matryoshka-matte-uv" : "native-matryoshka-legacy-uv") : CommercialVisuals.modelSource)) fixedPosition=\(root.simdPosition) size=\(commercialVisualScale) generation=\(arStartGeneration)")
@@ -3520,7 +3562,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             node=SCNNode();node.name="commercial-demo"
             scene.scene.rootNode.addChildNode(node);markers.append(node)
         }
-        setCommercialHeightReference(camera.y,offset:commercialFormat == .matryoshka ? 0.45 : -0.25)
+        setCommercialHeightReference(camera.y,offset:commercialHasSign ? 0.45 : -0.25)
         node.simdPosition=camera+forward*2+SIMD3<Float>(0,commercialHeightSlider.value,0)
         node.isHidden=false
         commercialMotion.stopDeviceMotionUpdates()
@@ -3551,12 +3593,16 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     @objc private func commercialSignHeightChanged() {
         commercialSignHeightLabel.text=String(format:"Вывеска: %+.0f%%",commercialSignHeightSlider.value*100)
-        guard commercialFormat == .matryoshka,let visual=markers.first(where:{$0.name=="commercial-demo"})?.childNodes.first else {return}
+        guard commercialHasSign,let visual=markers.first(where:{$0.name=="commercial-demo"})?.childNodes.first else {return}
         configureMatryoshka(visual,rebuild:false)
     }
     @objc private func commercialAnimationChanged() {
-        guard commercialFormat == .matryoshka,let visual=markers.first(where:{$0.name=="commercial-demo"})?.childNodes.first else {return}
-        MatryoshkaVisual.updateIdle(visual,enabled:commercialIdleSwitch.isOn,interactive:commercialRevealSwitch.isOn,signOffset:commercialSignHeightSlider.value)
+        guard commercialHasSign,let visual=markers.first(where:{$0.name=="commercial-demo"})?.childNodes.first else {return}
+        if commercialFormat == .cake {
+            MatryoshkaVisual.updateCakeIdle(visual,enabled:commercialIdleSwitch.isOn,interactive:commercialRevealSwitch.isOn,offset:commercialSignHeightSlider.value)
+        } else {
+            MatryoshkaVisual.updateIdle(visual,enabled:commercialIdleSwitch.isOn,interactive:commercialRevealSwitch.isOn,signOffset:commercialSignHeightSlider.value)
+        }
         updateCommercialSpin(visual)
     }
     @objc private func commercialSizeChanged() {
@@ -3609,38 +3655,42 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         commercialEnvironment.setNight(commercialLightingControl.selectedSegmentIndex==1)
         if let visual=markers.first(where:{$0.name=="commercial-demo"})?.childNodes.first {
             updateCommercialObjectGlow(visual)
-            if commercialFormat == .matryoshka {configureMatryoshka(visual,rebuild:false)}
+            if commercialHasSign {configureMatryoshka(visual,rebuild:false)}
         }
         logEvent("COMMERCIAL lighting mode=\(commercialLightingControl.selectedSegmentIndex==1 ? "night" : "day")")
     }
     private func configureMatryoshka(_ visual:SCNNode,rebuild:Bool) {
-        MatryoshkaVisual.configure(visual,title:commercialTitleText,offer:commercialOfferText,titleGlow:commercialTitleGlowSwitch.isOn,offerGlow:commercialOfferGlowSwitch.isOn,shadow:commercialMatryoshkaShadowSwitch.isOn,rimGlow:commercialRimGlowSwitch.isOn,signOffset:commercialSignHeightSlider.value,rebuildText:rebuild,night:commercialLightingControl.selectedSegmentIndex==1 && commercialNightGlowSwitch.isOn,pulseMode:commercialPulseControl.selectedSegmentIndex)
+        MatryoshkaVisual.configure(visual,title:commercialFormat == .cake ? cakeTitleText : commercialTitleText,offer:commercialFormat == .cake ? cakeOfferText : commercialOfferText,titleGlow:commercialTitleGlowSwitch.isOn,offerGlow:commercialOfferGlowSwitch.isOn,shadow:commercialMatryoshkaShadowSwitch.isOn,rimGlow:commercialRimGlowSwitch.isOn,signOffset:commercialSignHeightSlider.value,rebuildText:rebuild,night:commercialLightingControl.selectedSegmentIndex==1 && commercialNightGlowSwitch.isOn,pulseMode:commercialPulseControl.selectedSegmentIndex,titleColor:glowColor("title"),offerColor:glowColor("offer"),rimColor:glowColor("rim"),cake:commercialFormat == .cake)
     }
     @objc private func commercialEditMatryoshkaText() {
         let dialog=UIAlertController(title:"Рекламная вывеска",message:"Надпись и предложение изменяются независимо",preferredStyle:.alert)
-        dialog.addTextField { [weak self] field in field.placeholder="Основная надпись";field.text=self?.commercialTitleText }
-        dialog.addTextField { [weak self] field in field.placeholder="Скидка / оффер";field.text=self?.commercialOfferText }
+        dialog.addTextField { [weak self] field in field.placeholder="Основная надпись";field.text=self.map{$0.commercialFormat == .cake ? $0.cakeTitleText : $0.commercialTitleText} }
+        dialog.addTextField { [weak self] field in field.placeholder="Скидка / оффер";field.text=self.map{$0.commercialFormat == .cake ? $0.cakeOfferText : $0.commercialOfferText} }
         dialog.addAction(UIAlertAction(title:"Отмена",style:.cancel))
         dialog.addAction(UIAlertAction(title:"Применить",style:.default) { [weak self,weak dialog] _ in
             guard let self=self,let fields=dialog?.textFields,fields.count==2 else {return}
-            self.commercialTitleText=String((fields[0].text ?? "").prefix(35))
-            self.commercialOfferText=String((fields[1].text ?? "").prefix(45))
-            UserDefaults.standard.set(self.commercialTitleText,forKey:"matryoshkaTitle")
-            UserDefaults.standard.set(self.commercialOfferText,forKey:"matryoshkaOffer")
-            if self.commercialFormat == .matryoshka,let root=self.markers.first(where:{$0.name=="commercial-demo"}),let visual=root.childNodes.first {
+            let title=String((fields[0].text ?? "").prefix(35)),offer=String((fields[1].text ?? "").prefix(45))
+            if self.commercialFormat == .cake {
+                self.cakeTitleText=title;self.cakeOfferText=offer
+                UserDefaults.standard.set(title,forKey:"cakeTitle");UserDefaults.standard.set(offer,forKey:"cakeOffer")
+            } else {
+                self.commercialTitleText=title;self.commercialOfferText=offer
+                UserDefaults.standard.set(title,forKey:"matryoshkaTitle");UserDefaults.standard.set(offer,forKey:"matryoshkaOffer")
+            }
+            if self.commercialHasSign,let root=self.markers.first(where:{$0.name=="commercial-demo"}),let visual=root.childNodes.first {
                 self.configureMatryoshka(visual,rebuild:true)
-                if let id=root.name {self.commercialNodes[id]=CommercialAd(title:self.commercialTitleText,icon:"",offer:self.commercialOfferText,color:.systemRed,style:2)}
+                if let id=root.name {self.commercialNodes[id]=CommercialAd(title:title,icon:"",offer:offer,color:.systemRed,style:2)}
             }
         })
         present(dialog,animated:true)
     }
     private func updateCommercialObjectGlow(_ visual:SCNNode) {
-        let eligible = commercialFormat == .matryoshka || commercialFormat == .spatial || commercialFormat == .billboard
-        CommercialVisuals.setObjectGlow(visual,enabled:eligible && commercialObjectGlowSwitch.isOn,night:commercialLightingControl.selectedSegmentIndex==1 && commercialNightGlowSwitch.isOn,matryoshka:commercialFormat == .matryoshka)
+        let eligible = commercialHasSign || commercialFormat == .spatial || commercialFormat == .billboard
+        CommercialVisuals.setObjectGlow(visual,enabled:eligible && commercialObjectGlowSwitch.isOn,night:commercialLightingControl.selectedSegmentIndex==1 && commercialNightGlowSwitch.isOn,matryoshka:commercialFormat == .matryoshka,color:glowColor("object"),cake:commercialFormat == .cake)
     }
     @objc private func commercialEnvironmentChanged() {
         if let visual=markers.first(where:{$0.name=="commercial-demo"})?.childNodes.first {updateCommercialObjectGlow(visual)}
-        if commercialFormat == .matryoshka,let root=markers.first(where:{$0.name=="commercial-demo"}),let visual=root.childNodes.first {configureMatryoshka(visual,rebuild:false)}
+        if commercialHasSign,let root=markers.first(where:{$0.name=="commercial-demo"}),let visual=root.childNodes.first {configureMatryoshka(visual,rebuild:false)}
         logEvent("COMMERCIAL environment occlusion=false spill=\(commercialSpillSwitch.isOn) shadow=\(commercialShadowSwitch.isOn) debug=\(commercialPlaneDebugSwitch.isOn)")
     }
     @objc private func commercialSpinChanged() {
@@ -3651,13 +3701,13 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             MatryoshkaVisual.updateSpin(visual,enabled:commercialSpinSwitch.isOn)
             return
         }
-        let target=visual
+        let target=visual.childNode(withName:"cake-body",recursively:false) ?? visual
         let angle=target.presentation.eulerAngles.y
         if target.action(forKey:"commercial-spin") != nil {
             target.removeAction(forKey:"commercial-spin")
             target.eulerAngles.y=angle
         }
-        guard (commercialFormat == .spatial || commercialFormat == .matryoshka),commercialSpinSwitch.isOn else {return}
+        guard (commercialFormat == .spatial || commercialHasSign),commercialSpinSwitch.isOn else {return}
         let action=SCNAction.rotateBy(x:0,y:2*CGFloat.pi,z:0,duration:12)
         action.timingMode = .linear
         target.runAction(.repeatForever(action),forKey:"commercial-spin")
@@ -3689,7 +3739,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             let folder=try fm.url(for:.documentDirectory,in:.userDomainMask,appropriateFor:nil,create:true)
             let dest=folder.appendingPathComponent("PullUpModel-\(UUID().uuidString).usdz")
             try fm.copyItem(at:url,to:dest)
-            guard CommercialVisuals.importUSDZ(dest) else {
+            guard (commercialFormat == .cake ? CommercialVisuals.importCake(dest) : CommercialVisuals.importUSDZ(dest)) else {
                 try? fm.removeItem(at:dest)
                 commercialState="Не удалось прочитать геометрию USDZ";refresh();return
             }
@@ -3713,6 +3763,10 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             var n:SCNNode?=hit.node
             while let current=n {
                 if let id=current.name,let ad=commercialNodes[id] {
+                    if commercialFormat == .cake,commercialRevealSwitch.isOn,let visual=current.childNodes.first {
+                        _ = MatryoshkaVisual.toggleCake(visual,offset:commercialSignHeightSlider.value,magic:commercialMagicSwitch.isOn)
+                        return
+                    }
                     if commercialFormat == .matryoshka,commercialRevealSwitch.isOn,let visual=current.childNodes.first {
                         if MatryoshkaVisual.toggleOpen(visual,idle:commercialIdleSwitch.isOn,spin:commercialSpinSwitch.isOn,signOffset:commercialSignHeightSlider.value,magic:commercialMagicSwitch.isOn) {
                             logEvent("COMMERCIAL matryoshka interactive tap")
@@ -6456,11 +6510,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     func refresh() {
         if rurikMode {
-            status.text = "PULLUP! v11.16 · РЮРИК\n"+rurik.status+"\nAR: "+tracking
+            status.text = "PULLUP! v11.17 · РЮРИК\n"+rurik.status+"\nAR: "+tracking
             return
         }
         if commercialMode {
-            status.text="PULLUP! v11.16 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
+            status.text="PULLUP! v11.17 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
             return
         }
         if fusionTest {
