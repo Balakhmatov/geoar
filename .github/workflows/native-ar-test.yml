@@ -6,7 +6,8 @@ on:
   workflow_dispatch:
 jobs:
   build:
-    runs-on: macos-15
+    # Use the other standard macOS pool on retry if hosted capacity is exhausted.
+    runs-on: ${{ github.run_attempt == 1 && 'macos-15-intel' || 'macos-15' }}
     steps:
       - uses: actions/checkout@v6
       - run: cc -Wall -Wextra -Werror native-ar/Tests/walk.c -lm -o /tmp/walk && /tmp/walk
