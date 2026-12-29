@@ -236,7 +236,7 @@ enum CommercialVisuals {
         return true
     }
     private static var cakeModel:SCNNode?
-    private static let cakeKey="pullupCakeUSDZ"
+    private static let cakeKey="pullupCakeUSDZv3"
     static func importCake(_ url:URL)->Bool {
         guard let node=normalizedModel(url) else {return false}
         cakeModel=node
@@ -315,7 +315,21 @@ enum CommercialVisuals {
             guard let source=cakeSource() else {return nil}
             let body=SCNNode();body.name="cake-body"
             let wobble=SCNNode();wobble.name="cake-wobble"
-            wobble.addChildNode(source.clone());body.addChildNode(wobble);visual.addChildNode(body)
+            let cake=source.clone()
+            cake.enumerateChildNodes { node,_ in
+                guard let original=node.geometry,let geo=original.copy() as? SCNGeometry else {return}
+                geo.materials=original.materials.map { originalMaterial in
+                    guard let m=originalMaterial.copy() as? SCNMaterial else {return originalMaterial}
+                    m.lightingModel = .physicallyBased
+                    // Preserve authored textures and roughness; highlights come from lights.
+                    m.emission.contents=UIColor.black
+                    return m
+                }
+                node.geometry=geo
+                node.categoryBitMask=(1<<6)|(1<<7)
+                node.castsShadow=true
+            }
+            wobble.addChildNode(cake);body.addChildNode(wobble);visual.addChildNode(body)
             MatryoshkaVisual.attachCakeSign(visual)
             return visual
         }
