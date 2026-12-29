@@ -488,6 +488,26 @@ app.get('/api/profile-avatar/:id',auth,route(async(req,res)=>{
  if(!user)return res.status(404).json({error:'Профиль недоступен'});
  res.set('Cache-Control','private, no-store').json({photo:user.avatarFull||user.avatarPhoto||''});
 }));
+// Social identity is separate from sharing a map position. Limit access to existing social contexts.
+app.get('/api/profiles/:id',auth,route(async(req,res)=>{
+ const id=String(req.params.id).toLowerCase(),owner=String(req.userId);
+ if(!/^[a-f0-9]{24}$/.test(id))return res.status(404).json({error:'Профиль не найден'});
+ const user=await User.findById(id).select('name login guest avatarPhoto +avatarFull bio status showActivity lastSeenAt visibility location.updatedAt').lean();
+ if(!user)return res.status(404).json({error:'Профиль не найден'});
+ const relation=id===owner?null:await Friendship.findOne({_id:friendshipKey(owner,id),members:owner}).lean();
+ const state=friendshipState(relation,owner),now=Date.now(),cutoff=now-7*86400000;
+ const mapVisible=(user.visibility==='public'||(state==='accepted'&&user.visibility==='friends'))&&+new Date(user.location?.updatedAt||0)>=cutoff&&+new Date(user.lastSeenAt||0)>=cutoff;
+ let allowed=id===owner||!!relation||mapVisible;
+ if(!allowed&&typeof req.query.place==='string'){
+  const place=await findCommunity(req.query.place);
+  if(place){const date=new Date(now),[member,clip]=await Promise.all([
+   CommunityMember.exists({placeId:place._id,userId:id,$or:[{following:true},{intent:'here',intentUntil:{$gt:date}},{status:{$ne:''},statusUntil:{$gt:date}}]}),
+   CommunityCircle.exists({placeId:place._id,userId:id,expiresAt:{$gt:date}})
+  ]);allowed=!!(member||clip)&&!user.guest;}
+ }
+ if(!allowed)return res.status(404).json({error:'Профиль недоступен'});
+ res.set('Cache-Control','private, no-store').json({id,name:user.name,login:user.guest?'':user.login,guest:user.guest===true,avatarPhoto:user.avatarPhoto||'',photo:user.avatarFull||user.avatarPhoto||'',bio:user.bio||'',status:user.status||'',friendState:state,showActivity:user.showActivity!==false,lastSeenAt:user.showActivity!==false?user.lastSeenAt:null,online:user.showActivity!==false&&now-+new Date(user.lastSeenAt)<60000});
+}));
 app.patch('/api/me',auth,route(async(req,res)=>{
  const body=req.body||{},update={};
  const current=await User.findById(req.userId).select('guest').lean();if(!current)return res.status(401).json({error:'Требуется вход'});
@@ -584,12 +604,12 @@ app.get('/api/messages',auth,registeredOnly,route(async(req,res)=>{
  const ids=rows.map(r=>r.members.find(id=>String(id)!==owner)).filter(Boolean);
  const keys=ids.map(id=>friendshipKey(owner,id));
  const [users,latest,unread]=await Promise.all([
- User.find({_id:{$in:ids},guest:{$ne:true}}).select('name avatarPhoto').lean(),
- DirectMessage.aggregate([{$match:{conversation:{$in:keys}}},{$sort:{_id:-1}},{$group:{_id:'$conversation',last:{$first:'$ROOT'}}}]),
+ User.find({_id:{$in:ids},guest:{$ne:true}}).select('name login avatarPhoto').lean(),
+ DirectMessage.aggregate([{$match:{conversation:{$in:keys}}},{$sort:{_id:-1}},{$group:{_id:'$conversation',last:{$first:{_id:'$_id',sender:'$sender',recipient:'$recipient',text:'$text',createdAt:'$createdAt',readAt:'$readAt'}}}}]),
  DirectMessage.aggregate([{$match:{conversation:{$in:keys},recipient:new mongoose.Types.ObjectId(owner),readAt:null}},{$group:{_id:'$conversation',count:{$sum:1}}}])
  ]);
  const lastBy=new Map(latest.map(x=>[x._id,x.last])),unreadBy=new Map(unread.map(x=>[x._id,x.count]));
- res.set('Cache-Control','no-store').json(users.map(u=>{const key=friendshipKey(owner,u._id),m=lastBy.get(key);return {id:String(u._id),name:u.name,avatarPhoto:u.avatarPhoto||'',last:m?directPayload(m):null,unread:unreadBy.get(key)||0};}).sort((a,b)=>+new Date(b.last?.createdAt||0)-+new Date(a.last?.createdAt||0)||a.name.localeCompare(b.name)));
+ res.set('Cache-Control','no-store').json(users.map(u=>{const key=friendshipKey(owner,u._id),m=lastBy.get(key);return {id:String(u._id),name:u.name,login:u.login,avatarPhoto:u.avatarPhoto||'',last:m?directPayload(m):null,unread:unreadBy.get(key)||0};}).sort((a,b)=>+new Date(b.last?.createdAt||0)-+new Date(a.last?.createdAt||0)||a.name.localeCompare(b.name)));
 }));
 app.get('/api/messages/:id',auth,registeredOnly,route(async(req,res)=>{
  const f=await directFriend(req,res);if(!f)return;
@@ -1007,9 +1027,9 @@ const circleUploadLimit=rateLimit({windowMs:60000,limit:10,standardHeaders:true,
 app.get('/api/communities/:id/circles',auth,route(async(req,res)=>{
  const place=await findCommunity(req.params.id);if(!place)return res.status(404).json({error:'Сообщество недоступно'});
  const rows=await CommunityCircle.find({placeId:place._id,expiresAt:{$gt:new Date()}}).sort({updatedAt:-1}).limit(30).select('userId updatedAt expiresAt viewers likes').lean();
- const users=await User.find({_id:{$in:rows.map(r=>r.userId)}}).select('name').lean();
- const names=new Map(users.map(u=>[String(u._id),u.name]));
- res.set('Cache-Control','no-store').json(rows.filter(r=>names.has(String(r.userId))).map(r=>({id:String(r._id),name:names.get(String(r.userId)),mine:String(r.userId)===req.userId,updatedAt:r.updatedAt,views:(r.viewers||[]).length,likes:(r.likes||[]).length,liked:(r.likes||[]).some(id=>String(id)===String(req.userId))})));
+ const users=await User.find({_id:{$in:rows.map(r=>r.userId)}}).select('name login avatarPhoto').lean();
+ const names=new Map(users.map(u=>[String(u._id),u]));
+ res.set('Cache-Control','no-store').json(rows.filter(r=>names.has(String(r.userId))).map(r=>{const u=names.get(String(r.userId));return {id:String(r._id),userId:String(r.userId),name:u.name,login:u.login,avatarPhoto:u.avatarPhoto||'',mine:String(r.userId)===String(req.userId),updatedAt:r.updatedAt,views:(r.viewers||[]).length,likes:(r.likes||[]).length,liked:(r.likes||[]).some(id=>String(id)===String(req.userId))};}));
 }));
 app.post('/api/communities/:id/circles',auth,registeredOnly,circleUploadLimit,express.raw({type:'application/octet-stream',limit:'750kb'}),route(async(req,res)=>{
  const place=await findCommunity(req.params.id);if(!place)return res.status(404).json({error:'Сообщество недоступно'});
