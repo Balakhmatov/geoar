@@ -737,6 +737,23 @@ body.publicAR #tourVisitToast{position:fixed;z-index:8;top:calc(78px + env(safe-
 #directPanel .dmRow{cursor:pointer}
 #directPanel .dmRow .dmFace{padding:0;margin:0;background:#ebe7fb}
 #directPanel .dmRow .dmDetails{display:block;text-align:left;padding:0;background:transparent}
+#mapHome .circleMetric{display:inline-flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap;line-height:1.2}
+#mapHome .circleMetric svg{width:14px;height:14px;flex:none}
+#mapHome .circleTile .circleCounts{display:flex;align-items:center;gap:7px;color:#625970;font-size:12px}
+#mapHome #communityPage #circlePreview.circleFullscreen{position:fixed;inset:0;z-index:30;box-sizing:border-box;margin:0;padding:calc(env(safe-area-inset-top) + 72px) 16px calc(env(safe-area-inset-bottom) + 22px);border-radius:0;background:#111014;color:#fff;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px;overscroll-behavior:contain}
+#mapHome #communityPage #circlePreview.circleFullscreen .circleCameraWrap{width:min(calc(100vw - 32px),calc(100dvh - 220px),640px);margin:0;flex:none}
+#mapHome #communityPage #circlePreview.circleFullscreen .circleVideo{width:100%;height:auto;max-height:calc(100dvh - 220px);aspect-ratio:1;object-fit:cover;margin:0;background:#211e26}
+#mapHome #communityPage #circlePreview.circleFullscreen #circleAuthor{position:absolute;top:calc(env(safe-area-inset-top) + 14px);left:16px;max-width:calc(100% - 88px);color:white;background:transparent}
+#mapHome #communityPage #circlePreview.circleFullscreen #circleAuthor small{color:#c3becb}
+#mapHome #communityPage #circlePreview.circleFullscreen #circleHint{color:#c3becb;margin:0}
+#mapHome #communityPage #circlePreview.circleFullscreen #circleReactions{color:#fff;font-size:16px;margin:0;gap:22px}
+#mapHome #communityPage #circlePreview.circleFullscreen #circleReactions svg{width:22px;height:22px}
+#mapHome #communityPage #circlePreview.circleFullscreen #circleLike{background:#28252f;color:#fff;padding:10px 16px}
+#mapHome #communityPage #circlePreview.circleFullscreen #circleLike[aria-pressed=true]{background:#f83d42}
+#mapHome #communityPage #circlePreview.circleFullscreen #circleClose{position:absolute;top:calc(env(safe-area-inset-top) + 14px);right:16px;width:44px;height:44px;margin:0;padding:0;display:grid;place-items:center;border-radius:50%;background:#28252f;color:#fff;font-size:28px;line-height:1}
+#mapHome #communityPage #circlePreview.circleFullscreen #circleDelete{background:transparent;color:#d4cdd9;padding:8px 14px}
+#mapHome #communityPage #circlePreview.circleFullscreen .communityButtons{margin:0}
+#mapHome #communityPage.circlePlaying{overflow:hidden}
 #startupRecovery.startupLoading{background:#f5faff;color:#211f38}
 #startupRecovery.startupLoading .recoveryCard,#startupRecovery:not(.startupLoading) .launchArtwork{display:none}
 #startupRecovery .launchArtwork{display:flex;flex-direction:column;align-items:center;gap:12px;animation:pullupLaunchIn .35s ease-out both}
@@ -3753,11 +3770,12 @@ function releaseCircleMedia(){
  $('circleVideo').classList.remove('circleMirror');
 }
 let activeCircleReaction=null,circleReactionBusy=false;
-function showCircleReaction(p){$('circleReactions').hidden=false;$('circleViews').textContent='◉ '+(p.views||0);const btn=$('circleLike');btn.textContent=(p.liked?'♥ ':'♡ ')+(p.likes||0);btn.setAttribute('aria-pressed',String(!!p.liked));btn.disabled=!!p.mine||!!myUser?.guest||circleReactionBusy;}
+function circleMetric(kind,count,filled=false){const span=document.createElement('span');span.className='circleMetric';span.setAttribute('aria-label',(kind==='eye'?'Просмотры: ':'Лайки: ')+(count||0));span.innerHTML=kind==='eye'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.8"/></svg>':'<svg viewBox="0 0 24 24" fill="'+(filled?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 8.6c0 3.4-4.1 6.7-8.8 10.4-4.7-3.7-8.8-7-8.8-10.4a4.8 4.8 0 0 1 8.8-2.7 4.8 4.8 0 0 1 8.8 2.7Z"/></svg>';span.append(document.createTextNode(String(count||0)));return span;}
+function showCircleReaction(p){$('circleReactions').hidden=false;$('circleViews').replaceChildren(circleMetric('eye',p.views));const btn=$('circleLike');btn.replaceChildren(circleMetric('heart',p.likes,!!p.liked));btn.setAttribute('aria-pressed',String(!!p.liked));btn.disabled=!!p.mine||!!myUser?.guest||circleReactionBusy;}
 async function reactCircle(kind){const p=activeCircleReaction;if(!p||circleReactionBusy||!myUser||!communityObject)return;const epoch=communityEpoch;circleReactionBusy=true;showCircleReaction(p);try{const result=await profileRequest('/api/communities/'+encodeURIComponent(communityObject.id)+'/circles/'+encodeURIComponent(p.id)+'/'+kind,'POST',{version:p.updatedAt,...(kind==='like'?{liked:!p.liked}:{})});if(activeCircleReaction===p&&epoch===communityEpoch){Object.assign(p,result);showCircleReaction(p);loadCircles();}}catch(e){if(activeCircleReaction===p)circleMsg(e.message);}finally{circleReactionBusy=false;if(activeCircleReaction)showCircleReaction(activeCircleReaction);}}
 $('circleLike').onclick=()=>reactCircle('like');
 function closeCircle(){
- activeCircleReaction=null;circleReactionBusy=false;$('circleReactions').hidden=true;$('circleAuthor').hidden=true;$('circleVideo').onplaying=null;
+ activeCircleReaction=null;circleReactionBusy=false;$('circlePreview').classList.remove('circleFullscreen');$('communityPage').classList.remove('circlePlaying');$('circleClose').textContent='Закрыть';$('circleClose').removeAttribute('aria-label');$('circleReactions').hidden=true;$('circleAuthor').hidden=true;$('circleVideo').onplaying=null;
  circleGeneration++;clearTimeout(circleTimer);circleTimer=null;
  if(circleRecorder&&circleRecorder.state!=='inactive'){try{circleRecorder.stop();}catch{}}
  circleRecorder=null;releaseCircleMedia();
@@ -3772,12 +3790,12 @@ async function loadCircles(){
   const rows=await profileRequest('/api/communities/'+encodeURIComponent(communityObject.id)+'/circles');
   if(epoch!==communityEpoch||!communityObject)return;
   const list=$('circleList');list.replaceChildren();
-  for(const p of rows){const btn=document.createElement('button');btn.className='circleTile';const bubble=document.createElement('span');bubble.className='circleBubble';bubble.textContent='▶';const name=document.createElement('span');name.textContent=p.mine?'Мой кружок':p.name;const counts=document.createElement('span');counts.style.cssText='font-size:10px;color:#625970;white-space:nowrap';counts.textContent='◉ '+(p.views||0)+'  ♥ '+(p.likes||0);btn.append(bubble,name,counts);btn.onclick=()=>playCircle(p);list.append(btn);}
+  for(const p of rows){const btn=document.createElement('button');btn.className='circleTile';const bubble=document.createElement('span');bubble.className='circleBubble';bubble.textContent='▶';const name=document.createElement('span');name.textContent=p.name||p.login||'Пользователь';const counts=document.createElement('span');counts.className='circleCounts';counts.append(circleMetric('eye',p.views),circleMetric('heart',p.likes,true));btn.append(bubble,name,counts);btn.onclick=()=>playCircle(p);list.append(btn);}
  }catch(e){if(epoch===communityEpoch)circleMsg('Кружки недоступны: '+e.message);}
  finally{circleLoading=false;}
 }
 function playCircle(p){
- if(!communityObject||!myUser)return;geoarTrack('circle_view',communityObject.id);fxMarkCircleSeen(communityObject.id,p.updatedAt);closeCircle();const v=$('circleVideo');$('circlePreview').hidden=false;
+ if(!communityObject||!myUser)return;geoarTrack('circle_view',communityObject.id);fxMarkCircleSeen(communityObject.id,p.updatedAt);closeCircle();const v=$('circleVideo');$('circlePreview').classList.add('circleFullscreen');$('communityPage').classList.add('circlePlaying');$('circleClose').textContent='×';$('circleClose').setAttribute('aria-label','Закрыть кружок');$('circlePreview').hidden=false;
  $('circleAuthor').hidden=false;putAvatar($('circleAuthorFace'),p.avatarPhoto,p.name);$('circleAuthorName').textContent=p.name;$('circleAuthorNick').textContent=p.login?'@'+p.login:'';$('circleAuthor').onclick=()=>openProfileFrom({id:p.userId,name:p.name,avatarPhoto:p.avatarPhoto},{source:'community',place:communityObject?.id});$('circleHint').textContent=elapsedLabel(Date.parse(p.updatedAt));$('circleDelete').hidden=!p.mine;activeCircleReaction=p;showCircleReaction(p);v.onplaying=()=>{v.onplaying=null;if(activeCircleReaction===p&&!p.mine)reactCircle('view');};v.controls=true;v.src='/api/communities/'+encodeURIComponent(communityObject.id)+'/circles/'+encodeURIComponent(p.id)+'?t='+encodeURIComponent(p.updatedAt);v.play().catch(()=>{});
 }
 function circleVideoConstraints(facing,exact=false){
