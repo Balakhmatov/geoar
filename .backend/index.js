@@ -1034,12 +1034,14 @@ app.get('/api/communities/:id/circles',auth,route(async(req,res)=>{
 app.post('/api/communities/:id/circles',auth,registeredOnly,circleUploadLimit,express.raw({type:'application/octet-stream',limit:'750kb'}),route(async(req,res)=>{
  const place=await findCommunity(req.params.id);if(!place)return res.status(404).json({error:'Сообщество недоступно'});
  let fix;try{fix=JSON.parse(req.get('X-Geoar-Fix')||'null');}catch{}
- if(!communityVisitAllowed(fix,place))return res.status(400).json({error:'Записать кружок можно рядом с местом при точной GPS'});
+ const account=await User.findById(req.userId).select('guest adminGoogleEmailHash').lean();
+ const owner=isOwnerAccount(account);
+ if(!owner&&!communityVisitAllowed(fix,place))return res.status(400).json({error:'Записать кружок можно рядом с местом при точной GPS'});
  const mime=circleMime(req.body);if(!mime)return res.status(400).json({error:'Нужен короткий MP4 или WebM до 750 КБ'});
  const filter={placeId:place._id,userId:req.userId};
  // One active clip per person and place. Daily cap keeps the pilot storage bounded.
  const existing=await CommunityCircle.exists(filter);
- if(!existing&&await CommunityCircle.countDocuments({userId:req.userId,expiresAt:{$gt:new Date()}})>=5)return res.status(429).json({error:'До пяти активных кружков на пользователя'});
+ if(!owner&&!existing&&await CommunityCircle.countDocuments({userId:req.userId,expiresAt:{$gt:new Date()}})>=5)return res.status(429).json({error:'До пяти активных кружков на пользователя'});
  await CommunityCircle.findOneAndUpdate(filter,{$set:{mime,media:req.body,viewers:[],likes:[],expiresAt:new Date(Date.now()+24*3600000)}},{upsert:true,new:true,runValidators:true}).select('_id');
  res.set('Cache-Control','no-store').json({ok:true});
 }));
