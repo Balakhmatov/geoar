@@ -78,7 +78,7 @@ final class RurikExperience {
     private var localCount = 0
     private let speaker = AVSpeechSynthesizer()
     private var player:AVAudioPlayer?
-    private let threshold:Float = 8.0 // Revision 1, provisional; tune on night footage.
+    private var threshold:Float { isMill ? 8.0 : 12.0 } // Revision 1, monument night field calibration.
     private(set) var status = "Наведите на памятник"
     private var folder:URL {
         FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent(isMill ? "MelnitsaReferences" : "RurikNightReferences",isDirectory:true)
