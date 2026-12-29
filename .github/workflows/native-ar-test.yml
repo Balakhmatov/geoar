@@ -23,15 +23,14 @@ jobs:
           fi
       - run: |
           cd native-ar
-          # Generate the same deterministic, textured model used for the standalone preview.
-          python3 Tools/generate_cake.py "$RUNNER_TEMP/PullUp_Cake.usdz"
-          unzip -tq "$RUNNER_TEMP/PullUp_Cake.usdz"
-          test "$(wc -c < "$RUNNER_TEMP/PullUp_Cake.usdz")" -lt 30000000
+          # Validate the approved Quick Look asset and verify the app contains it unchanged.
+          unzip -tq Resources/PullUp_Cake.usdz
+          test "$(wc -c < Resources/PullUp_Cake.usdz)" -lt 30000000
           xcodegen generate
           xcodebuild -project PullUpAR.xcodeproj -scheme PullUpAR -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/PullUpAR.app Payload/
-          cp "$RUNNER_TEMP/PullUp_Cake.usdz" Payload/PullUpAR.app/PullUp_Cake.usdz
+          cmp Resources/PullUp_Cake.usdz Payload/PullUpAR.app/PullUp_Cake.usdz
           shasum -a 256 Payload/PullUpAR.app/PullUp_Cake.usdz
           # Real photogrammetry scan by Nodef Open Pipeline; public domain.
           # Pin the upstream revision; retain the mesh and texture archive.

@@ -14,6 +14,8 @@ targets:
         buildPhase: resources
       - path: Resources/RurikHologram.png
         buildPhase: resources
+      - path: Resources/PullUp_Cake.usdz
+        buildPhase: resources
       - path: Resources/LaunchCat.png
         buildPhase: resources
       - path: Resources/pullup-ar-transition-v15.html
@@ -28,5 +30,5 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         TARGETED_DEVICE_FAMILY: 1
         SWIFT_OBJC_BRIDGING_HEADER: Sources/WalkingNorth.h
-        MARKETING_VERSION: "11.18"
+        MARKETING_VERSION: "11.19"
         SWIFT_VERSION: 5.0

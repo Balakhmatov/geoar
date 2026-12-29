@@ -470,7 +470,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build v11.18-matryoshka legacy=v11.8-rurik")
+        logEvent("build v11.19-strawberry legacy=v11.8-rurik")
         scene.addGestureRecognizer(UITapGestureRecognizer(target:self,action:#selector(commercialTap(_:))))
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
@@ -796,6 +796,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             ("Свечение надписи",commercialTitleGlowSwitch,#selector(commercialEnvironmentChanged),false),
             ("Свечение скидки",commercialOfferGlowSwitch,#selector(commercialEnvironmentChanged),false),
             ("Свечение золотого канта",commercialRimGlowSwitch,#selector(commercialEnvironmentChanged),false),
+            ("Мягкий свет торта",cakeSoftLightSwitch,#selector(cakeSoftLightChanged),true),
             ("Ореол вокруг 3D",commercialObjectGlowSwitch,#selector(commercialEnvironmentChanged),false),
             ("Усилить свечение ночью",commercialNightGlowSwitch,#selector(commercialEnvironmentChanged),true),
             ("Магия при раскрытии",commercialMagicSwitch,#selector(commercialEnvironmentChanged),true),
@@ -807,6 +808,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
             toggle.isOn=on;toggle.addTarget(self,action:action,for:.valueChanged)
             let row=UIStackView(arrangedSubviews:[label,toggle]);row.axis = .horizontal;row.alignment = .center
             row.heightAnchor.constraint(greaterThanOrEqualToConstant:48).isActive=true
+            if toggle === cakeSoftLightSwitch {row.isHidden = commercialFormat != .cake}
             commercialEnvironmentControls.addArrangedSubview(row)
         }
         commercialSignHeightLabel.font = .monospacedDigitSystemFont(ofSize:12,weight:.medium)
@@ -2745,7 +2747,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.18-commercial-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.19-commercial-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -3320,6 +3322,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     private let commercialSignHeightLabel=UILabel()
     private let commercialRimGlowSwitch=UISwitch()
     private let commercialObjectGlowSwitch=UISwitch()
+    private let cakeSoftLightSwitch=UISwitch()
     private let commercialNightGlowSwitch=UISwitch()
     private var commercialGlowTarget="object"
     private var commercialHasSign:Bool {commercialFormat == .matryoshka || commercialFormat == .cake}
@@ -3506,6 +3509,9 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         if commercialFormat == .spatial || commercialHasSign {visual.eulerAngles.y=commercialInitialFacing}
         root.addChildNode(visual)
         commercialEnvironment.markVisual(visual)
+        if commercialFormat == .cake {
+            CommercialVisuals.setCakeSoftLight(visual,enabled:cakeSoftLightSwitch.isOn)
+        }
         updateCommercialObjectGlow(visual)
         if commercialFormat == .matryoshka {
             configureMatryoshka(visual,rebuild:true)
@@ -3536,6 +3542,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     @objc private func commercialFormatChanged() {
         guard commercialMode,let format=CommercialFormat(rawValue:commercialFormatControl.selectedSegmentIndex) else {return}
         commercialFormat=format
+        cakeSoftLightSwitch.superview?.isHidden = format != .cake
         if let root=markers.first(where:{$0.name=="commercial-demo"}) {
             if applyCommercialVisual(to:root),commercialResumeAt==nil && !arInterrupted {
                 commercialState="\(commercialNear ? "Ближний тест" : "Демо") · \(format.title) · закреплено"
@@ -3687,6 +3694,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     private func updateCommercialObjectGlow(_ visual:SCNNode) {
         let eligible = commercialHasSign || commercialFormat == .spatial || commercialFormat == .billboard
         CommercialVisuals.setObjectGlow(visual,enabled:eligible && commercialObjectGlowSwitch.isOn,night:commercialLightingControl.selectedSegmentIndex==1 && commercialNightGlowSwitch.isOn,matryoshka:commercialFormat == .matryoshka,color:glowColor("object"),cake:commercialFormat == .cake)
+    }
+    @objc private func cakeSoftLightChanged() {
+        guard commercialFormat == .cake,
+              let visual=markers.first(where:{$0.name=="commercial-demo"})?.childNodes.first else {return}
+        CommercialVisuals.setCakeSoftLight(visual,enabled:cakeSoftLightSwitch.isOn)
     }
     @objc private func commercialEnvironmentChanged() {
         if let visual=markers.first(where:{$0.name=="commercial-demo"})?.childNodes.first {updateCommercialObjectGlow(visual)}
@@ -6510,11 +6522,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     func refresh() {
         if rurikMode {
-            status.text = "PULLUP! v11.18 · РЮРИК\n"+rurik.status+"\nAR: "+tracking
+            status.text = "PULLUP! v11.19 · РЮРИК\n"+rurik.status+"\nAR: "+tracking
             return
         }
         if commercialMode {
-            status.text="PULLUP! v11.18 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
+            status.text="PULLUP! v11.19 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
             return
         }
         if fusionTest {

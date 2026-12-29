@@ -236,7 +236,7 @@ enum CommercialVisuals {
         return true
     }
     private static var cakeModel:SCNNode?
-    private static let cakeKey="pullupCakeUSDZv3"
+    private static let cakeKey="pullupCakeUSDZv4"
     static func importCake(_ url:URL)->Bool {
         guard let node=normalizedModel(url) else {return false}
         cakeModel=node
@@ -307,6 +307,39 @@ enum CommercialVisuals {
         n.categoryBitMask=1<<6
         n.castsShadow=false
         n.geometry?.firstMaterial?.readsFromDepthBuffer=true
+    }
+    // Keep the sign, AR feed and optional outer halo outside the filtered subtree.
+    static func setCakeSoftLight(_ visual:SCNNode,enabled:Bool) {
+        guard let body=visual.childNode(withName:"cake-body",recursively:false) else {return}
+        let fillMask=1<<8
+        visual.childNode(withName:"cake-soft-fill",recursively:false)?.removeFromParentNode()
+        body.enumerateChildNodes { node,_ in
+            guard let geometry=node.geometry else {return}
+            node.categoryBitMask = enabled ? node.categoryBitMask | fillMask : node.categoryBitMask & ~fillMask
+            for material in geometry.materials where material.normal.contents != nil {
+                let sponge = node.name == "Chiffon" || geometry.name == "Chiffon"
+                material.normal.intensity = enabled ? (sponge ? 0.62 : 0.86) : 1
+            }
+        }
+        guard enabled else {body.filters=nil;return}
+
+        let fill=SCNLight()
+        fill.type = .ambient
+        fill.categoryBitMask=fillMask
+        fill.color=UIColor(red:1,green:0.87,blue:0.72,alpha:1)
+        fill.intensity=105
+        let lamp=SCNNode()
+        lamp.name="cake-soft-fill"
+        lamp.light=fill
+        visual.addChildNode(lamp)
+
+        let color=CIFilter(name:"CIColorControls",parameters:[
+            kCIInputSaturationKey:1.10,kCIInputContrastKey:0.985
+        ])
+        let glow=CIFilter(name:"CIBloom",parameters:[
+            kCIInputRadiusKey:5.0,kCIInputIntensityKey:0.14
+        ])
+        body.filters=[color,glow].compactMap{$0}
     }
     static func make(_ format:CommercialFormat)->SCNNode? {
         if format == .matryoshka {return MatryoshkaVisual.make()}
