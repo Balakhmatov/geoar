@@ -75,9 +75,14 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     var photoMode: Bool { selectedModeIndex == 3 }
     var commercialMode: Bool { selectedModeIndex == 9 }
-    var rurikMode: Bool { selectedModeIndex == 10 }
-    private let rurik = RurikExperience()
+    var millMode: Bool { selectedModeIndex == 11 }
+    var rurikMode: Bool { selectedModeIndex == 10 || millMode }
+    private let monumentExperience = RurikExperience()
+    private let millExperience = RurikExperience(isMill:true)
+    private var rurik:RurikExperience { millMode ? millExperience : monumentExperience }
     private let rurikControls = UIStackView()
+    private let millControls = UIStackView()
+    private var millPickerOpen=false
     var fieldTest: Bool { (4...8).contains(selectedModeIndex) }
     var hybridTest: Bool { selectedModeIndex == 5 }
     var fusionTest: Bool { selectedModeIndex == 6 || stableTest }
@@ -442,7 +447,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     var lastMotionError: String?
     var motionNeedsMovement = false
     let northMode = UIButton(type:.system)
-    let modeNames = ["Север","Gravity","Game","Фото","Гео","Микс","Fusion","Stable","Gravity Fusion","Рекламные зоны","Тысячелетие России · Рюрик"]
+    let modeNames = ["Север","Gravity","Game","Фото","Гео","Микс","Fusion","Stable","Gravity Fusion","Рекламные зоны","Тысячелетие России · Рюрик","Мельница · Vision"]
     var selectedModeIndex = 9
     var gameWorldMode: Bool { selectedModeIndex == 2 }
     var gameWorldLocked = false
@@ -470,7 +475,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         view.addSubview(scene)
         scene.session.delegate = self
         scene.session.delegateQueue = .main
-        logEvent("build v11.19-strawberry legacy=v11.8-rurik")
+        logEvent("build v11.20-strawberry legacy=v11.8-rurik")
         scene.addGestureRecognizer(UITapGestureRecognizer(target:self,action:#selector(commercialTap(_:))))
         logEvent("MATRIX orientation self-test passed=\(gravityOrientationHealthy)")
         auditHealthy = NorthAudit.selfTest()
@@ -855,6 +860,16 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         rurikControls.isHidden = true
         panel.addArrangedSubview(rurikControls)
+        millControls.axis = .horizontal
+        millControls.distribution = .fillEqually
+        millControls.spacing = 4
+        for b in [button("Дневные фото",#selector(millImport)),button("День / все",#selector(millToggleDay)),button("Лог",#selector(exportLog))] {
+            b.titleLabel?.font = .systemFont(ofSize:13,weight:.semibold)
+            b.titleLabel?.adjustsFontSizeToFitWidth = true
+            millControls.addArrangedSubview(b)
+        }
+        millControls.isHidden = true
+        panel.addArrangedSubview(millControls)
         auditBanner.textColor = .white
         auditBanner.backgroundColor = UIColor.black.withAlphaComponent(0.65)
         auditBanner.font = .systemFont(ofSize: 15, weight: .semibold)
@@ -1053,7 +1068,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     @objc func togglePanel() { setSettingsVisible(controls.isHidden) }
     @objc func clear() {
-        rurik.reset()
+        monumentExperience.reset();millExperience.reset()
         commercialNodes.removeAll();commercialZone=nil;commercialStarted=false;commercialState="Ожидание GPS и камеры"
         commercialResumeAt=nil;commercialNormalSince=nil;commercialVisualScale=1
         commercialInitialFacing=0;commercialNear=false;commercialHeightReference=nil
@@ -1112,6 +1127,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         commercialFormatControl.isHidden = !commercialMode
         commercialPreviewScroll.isHidden = !commercialMode
         rurikControls.isHidden = !rurikMode
+        millControls.isHidden = !millMode
         if rurikMode { rurik.loadReferences() }
         scene.antialiasingMode = commercialMode ? .multisampling4X : .none
         scene.autoenablesDefaultLighting = false
@@ -2747,7 +2763,7 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         }
         logEvent("AUDIT export count=\(auditNumber) archiveLines=\(auditArchive.count)")
         logSnapshot()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.19-commercial-\(Int(Date().timeIntervalSince1970)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PullUpAR-v11.20-commercial-\(Int(Date().timeIntervalSince1970)).txt")
         do {
             try (logLines+["--- RAW calibration samples ---"]+rawArchive+["--- North audit synchronized samples ---"]+auditArchive).joined(separator:"\n").write(to:url,atomically:true,encoding:.utf8)
             let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
@@ -3048,7 +3064,21 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         picker.allowsMultipleSelection = false
         present(picker,animated:true)
     }
+    func documentPickerWasCancelled(_ controller:UIDocumentPickerViewController) { millPickerOpen=false }
     func documentPicker(_ controller: UIDocumentPickerViewController,didPickDocumentsAt urls: [URL]) {
+        if millPickerOpen {
+            millPickerOpen=false
+            guard millMode,let url=urls.first else{return}
+            let access=url.startAccessingSecurityScopedResource()
+            defer {if access {url.stopAccessingSecurityScopedResource()}}
+            guard let size=try? url.resourceValues(forKeys:[.fileSizeKey]).fileSize,size<=20_000_000,
+                  let data=try? Data(contentsOf:url) else {logEvent("MELNITSA import read error");return}
+            millExperience.importDayPack(data) { [weak self] success in
+                self?.logEvent("MELNITSA day import success=\(success)")
+                self?.refresh()
+            }
+            refresh();return
+        }
         if commercialMode,let url=urls.first {
             if commercialFormat == .matryoshka {commercialImportMatryoshkaAtlas(url)}
             else {commercialImportUSDZ(url)}
@@ -6508,6 +6538,17 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
         refresh()
     }
 
+    @objc private func millImport() {
+        guard millMode else{return}
+        let picker=UIDocumentPickerViewController(forOpeningContentTypes:[.json],asCopy:true)
+        picker.delegate=self;picker.allowsMultipleSelection=false
+        millPickerOpen=true
+        present(picker,animated:true)
+    }
+    @objc private func millToggleDay() {
+        guard millMode else{return}
+        millExperience.toggleDayOnly();refresh()
+    }
     @objc private func rurikCapture() {
         guard rurikMode,let frame=validARFrame() else { return }
         rurik.capture(frame:frame);refresh()
@@ -6522,11 +6563,11 @@ final class TestController: UIViewController, CLLocationManagerDelegate, ARSessi
     }
     func refresh() {
         if rurikMode {
-            status.text = "PULLUP! v11.19 · РЮРИК\n"+rurik.status+"\nAR: "+tracking
+            status.text = "PULLUP! v11.20 · "+(millMode ? "МЕЛЬНИЦА" : "РЮРИК")+"\n"+rurik.status+"\nAR: "+tracking
             return
         }
         if commercialMode {
-            status.text="PULLUP! v11.19 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
+            status.text="PULLUP! v11.20 · ЗОНЫ (ДЕМО)\n\(commercialZone?.id ?? "Ожидаем GPS") · баблы \(commercialNodes.count)\n\(commercialState)\nAR: \(tracking) · без геокоррекции"
             return
         }
         if fusionTest {

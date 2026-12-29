@@ -10,7 +10,63 @@ import simd
 // Experimental scene recognition, deliberately independent of commercial placement.
 // A feature-print match is evidence of appearance, not a 3D monument pose.
 final class RurikExperience {
+    private let isMill:Bool
     private let queue = DispatchQueue(label:"pullup.rurik.vision",qos:.userInitiated)
+    private var dayReferences = [VNFeaturePrintObservation]()
+    private var dayOnly = true
+    private var loadingDay = false
+    private var importingDay = false
+    private struct DayPack:Decodable {
+        struct Reference:Decodable { let name:String; let jpeg:Data }
+        let version:Int
+        let target:String
+        let references:[Reference]
+    }
+    init(isMill:Bool=false) {
+        self.isMill=isMill
+        status=isMill ? "Мельница · импортируйте дневные опоры" : "Наведите на памятник"
+    }
+    private var dayURL:URL { folder.appendingPathComponent("day.json") }
+    private var activeReferences:[VNFeaturePrintObservation] {
+        isMill ? dayReferences + (dayOnly ? [] : references) : references
+    }
+    private var targetName:String { isMill ? "Мельницу" : "памятник" }
+    private static func dayFeatures(_ data:Data)->[VNFeaturePrintObservation]? {
+        guard data.count<=20_000_000,let pack=try? JSONDecoder().decode(DayPack.self,from:data),
+              pack.version==1,pack.target=="melnitsa",(1...20).contains(pack.references.count) else{return nil}
+        var result=[VNFeaturePrintObservation]()
+        for ref in pack.references {
+            guard ref.jpeg.count<=2_000_000,let image=Self.image(ref.jpeg),let fp=Self.feature(image) else{return nil}
+            result.append(fp)
+        }
+        return result
+    }
+    func importDayPack(_ data:Data,completion:@escaping(Bool)->Void) {
+        guard isMill,!importingDay,!loadingDay else {completion(false);return}
+        reset();importingDay=true;status="Импорт дневных опор…"
+        queue.async { [weak self] in
+            guard let self=self else{return}
+            let prints=Self.dayFeatures(data)
+            var saved=false
+            if prints != nil {
+                do {
+                    try FileManager.default.createDirectory(at:self.folder,withIntermediateDirectories:true)
+                    try data.write(to:self.dayURL,options:.atomic);saved=true
+                } catch {}
+            }
+            DispatchQueue.main.async {
+                self.importingDay=false
+                if saved,let prints=prints {
+                    self.reset();self.dayReferences=prints;self.dayOnly=true
+                    self.setReadyStatus();completion(true)
+                } else {self.status="Ошибка импорта дневных опор";completion(false)}
+            }
+        }
+    }
+    func toggleDayOnly() {
+        guard isMill,!importingDay,!loadingDay else{return}
+        reset();dayOnly.toggle();setReadyStatus()
+    }
     private let ci = CIContext()
     private var references = [VNFeaturePrintObservation]()
     private var loaded = false
@@ -25,7 +81,7 @@ final class RurikExperience {
     private let threshold:Float = 8.0 // Revision 1, provisional; tune on night footage.
     private(set) var status = "Наведите на памятник"
     private var folder:URL {
-        FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent("RurikReferences",isDirectory:true)
+        FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent(isMill ? "MelnitsaReferences" : "RurikReferences",isDirectory:true)
     }
 
     private static func request() -> VNGenerateImageFeaturePrintRequest {
@@ -71,6 +127,20 @@ final class RurikExperience {
                 self.setReadyStatus()
             }
         }
+        if isMill {
+            loadingDay=true
+            let url=dayURL
+            queue.async { [weak self] in
+                let result=(try? Data(contentsOf:url)).flatMap{Self.dayFeatures($0)} ?? []
+                DispatchQueue.main.async {
+                    guard let self=self else{return}
+                    self.loadingDay=false
+                    self.dayReferences=result
+                    self.setReadyStatus()
+                }
+            }
+            return
+        }
         // Licensed Commons starter photos. Network failure never blocks the field test.
         let names = [
             "Veliky Novgorod. Monument Millennium of Russia P7211122 2645.jpg",
@@ -93,11 +163,17 @@ final class RurikExperience {
     }
     private func setReadyStatus() {
         guard root == nil else{return}
+        if isMill {
+            if importingDay || loadingDay {status="Загрузка дневных опор…";return}
+            let mode=dayOnly ? "только день" : "день + ночь"
+            status=dayReferences.isEmpty ? "Мельница · импортируйте дневной JSON" : "Мельница · день: \(dayReferences.count), ночь: \(references.count) · \(mode)"
+            return
+        }
         status=references.isEmpty ? "Нет опор · наведите на памятник и нажмите Фотоопора +" : "Опор: \(references.count) · наведите на памятник"
     }
     func capture(frame:ARFrame) {
         guard localCount<20 else {status="Лимит: 20 ночных опор";return}
-        guard !busy else {status="Обработка кадра · попробуйте ещё раз";return}
+        guard !busy,!loadingDay,!importingDay else {status="Обработка кадра · попробуйте ещё раз";return}
         let input=CIImage(cvPixelBuffer:frame.capturedImage).oriented(.right)
         guard let cg=ci.createCGImage(input,from:input.extent) else{return}
         let size=CGSize(width:512,height:512*CGFloat(cg.height)/CGFloat(cg.width))
@@ -135,9 +211,10 @@ final class RurikExperience {
             root?.isHidden=true;hits=0;return
         }
         root?.isHidden=false
-        guard root==nil,!references.isEmpty,!busy,frame.timestamp-last>=0.35 else{return}
+        guard root==nil,!activeReferences.isEmpty,!busy,!loadingDay,!importingDay,frame.timestamp-last>=0.35 else{return}
         last=frame.timestamp;busy=true
-        let refs=references,token=generation,buffer=frame.capturedImage,pose=frame.camera.transform
+        let refs=activeReferences,token=generation,buffer=frame.capturedImage,pose=frame.camera.transform
+        let mode=isMill ? (dayOnly ? "day" : "day+night") : "monument"
         queue.async { [weak self,weak scene] in
             var best=Float.infinity
             if let fp=Self.feature(buffer) {
@@ -153,8 +230,8 @@ final class RurikExperience {
                 let delta=simd_distance(pose.columns.2,current.camera.transform.columns.2)
                 guard delta<0.25,current.timestamp-frame.timestamp<1.5 else{self.hits=0;return}
                 self.hits=best<=self.threshold ? self.hits+1:0
-                self.status=String(format:"Опор: %d · сходство %.2f / %.1f",self.references.count,best,self.threshold)
-                log("RURIK score=\(best) hits=\(self.hits)")
+                self.status=String(format:"%@ · опор: %d · дистанция %.2f / %.1f · %d/2",mode,refs.count,best,self.threshold,self.hits)
+                log("\(self.isMill ? "MELNITSA" : "RURIK") mode=\(mode) refs=\(refs.count) score=\(best) hits=\(self.hits) arLight=\(current.lightEstimate?.ambientIntensity ?? -1)")
                 if self.hits>=2 {self.show(frame:current,scene:scene,source:"vision")}
             }
         }
@@ -194,17 +271,17 @@ final class RurikExperience {
         let grow=SCNAction.scale(to:1,duration:0.8)
         grow.timingMode = .easeOut
         anchor.runAction(fade);visual.runAction(grow)
-        status=source=="vision" ? "Рюрик · распознан памятник" : "Рюрик · ручной показ"
+        status=isMill ? (source=="vision" ? "Мельница · распознано Vision" : "Мельница · ручной показ") : (source=="vision" ? "Рюрик · распознан памятник" : "Рюрик · ручной показ")
         narrate()
     }
     private func narrate() {
         try? AVAudioSession.sharedInstance().setCategory(.playback,mode:.spokenAudio,options:[.duckOthers])
         try? AVAudioSession.sharedInstance().setActive(true)
-        if let url=Bundle.main.url(forResource:"RurikNarration",withExtension:"mp3"),
+        if !isMill,let url=Bundle.main.url(forResource:"RurikNarration",withExtension:"mp3"),
            let audio=try? AVAudioPlayer(contentsOf:url) {
             player=audio;audio.play();return
         }
-        let speech=AVSpeechUtterance(string:"Перед вами Рюрик. Согласно летописному преданию, в восемьсот шестьдесят втором году варяжского князя призвали на Русь. Спустя тысячу лет, в тысяча восемьсот шестьдесят втором году, в Великом Новгороде открыли этот памятник. Фигура Рюрика символизирует начало российской государственности.")
+        let speech=AVSpeechUtterance(string:isMill ? "Вы нашли Мельницу! Здесь продают свежие пирожки, хлеб и выпечку. Добро пожаловать в PullUp!" : "Перед вами Рюрик. Согласно летописному преданию, в восемьсот шестьдесят втором году варяжского князя призвали на Русь. Спустя тысячу лет, в тысяча восемьсот шестьдесят втором году, в Великом Новгороде открыли этот памятник. Фигура Рюрика символизирует начало российской государственности.")
         speech.voice=AVSpeechSynthesisVoice(language:"ru-RU")
         speech.rate=AVSpeechUtteranceDefaultSpeechRate*0.9
         speaker.speak(speech)
