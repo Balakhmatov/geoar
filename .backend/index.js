@@ -27,6 +27,7 @@ app.use('/api',rateLimit({windowMs:60000,limit:240,standardHeaders:true,legacyHe
 
 const userSchema = new mongoose.Schema({
  login:{type:String,unique:true,required:true},
+ username:{type:String,unique:true,sparse:true,default:undefined,match:/^[a-z0-9][a-z0-9_.]{2,19}$/},
  passwordHash:{type:String,required:true,select:false},
  guest:{type:Boolean,default:false},
  guestExpiresAt:Date,
@@ -239,10 +240,13 @@ function ownerEmailHash(email){return crypto.createHmac('sha256',SECRET).update(
 function verifiedOwnerEmail(claims){return !!adminOwnerEmail&&claims.email_verified===true&&typeof claims.email==='string'&&claims.email.trim().toLowerCase()===adminOwnerEmail;}
 function isOwnerAccount(user){return !!adminOwnerEmail&&!!user&&!user.guest&&user.adminGoogleEmailHash===ownerEmailHash(adminOwnerEmail);}
 function profile(user){
- return {id:String(user._id),login:user.guest?'':user.login,guest:user.guest===true,admin:isOwnerAccount(user),name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,status:user.status||'',visibility:user.visibility,showActivity:user.showActivity,exactFriends:user.exactFriends===true,exactPublic:user.exactPublic===true,lastSeenAt:user.lastSeenAt,location:user.location};
+ return {id:String(user._id),login:user.guest?'':user.login,username:publicUsername(user),guest:user.guest===true,admin:isOwnerAccount(user),name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,status:user.status||'',visibility:user.visibility,showActivity:user.showActivity,exactFriends:user.exactFriends===true,exactPublic:user.exactPublic===true,lastSeenAt:user.lastSeenAt,location:user.location};
 }
 function normalizeLogin(value){return typeof value==='string'?value.trim().normalize('NFC').toLowerCase():'';}
 function validLogin(value){return /^(?:[a-z0-9_]{3,30}|[а-яё0-9_]{3,30})$/.test(value);}
+function normalizeUsername(value){return typeof value==='string'?value.trim().toLowerCase().replace(/^@/,''):'';}
+function validUsername(value){return /^[a-z0-9][a-z0-9_.]{2,19}$/.test(value)&&! /^(?:id_|guest_|oauth_)/.test(value);}
+function publicUsername(user){return user&&!user.guest&&validUsername(user.username||'')?user.username:'';}
 function validPassword(password){return typeof password==='string'&&password.length>=8&&Buffer.byteLength(password)<=72;}
 
 
@@ -410,18 +414,20 @@ app.post('/api/auth/guest',authLimit,route(async(req,res)=>{
 app.post('/api/auth/register',authLimit,route(async(req,res)=>{
  if(!isTrustedWrite(req))return res.status(403).json({error:'Недопустимый источник запроса'});
  const body=req.body||{};
- const login=normalizeLogin(body.login),name=typeof body.name==='string'?body.name.trim():'';
+ const login=normalizeLogin(body.login),name=typeof body.name==='string'?body.name.trim():'',username=normalizeUsername(body.username||body.login);
+ if(!validUsername(username))return res.status(400).json({error:'Имя пользователя: 3–20 символов, латиница, цифры, точка или подчёркивание; начало — буква или цифра.'});
  if(!validLogin(login))return res.status(400).json({error:'Логин: от 3 до 30 символов, русские или латинские буквы (не смешивать), цифры и подчёркивание.'});
  if(!validPassword(body.password))return res.status(400).json({error:'Пароль: минимум 8 символов, не более 72 байт.'});
  if(!name||name.length>50)return res.status(400).json({error:'Укажи имя (до 50 символов).'});
  const passwordHash=await bcrypt.hash(body.password,12);
  try{
  const guest=await currentGuest(req);
- const user=guest?await User.findOneAndUpdate({_id:guest._id,guest:true},guestUpgrade(login,name,passwordHash),{new:true,runValidators:true}):await User.create({login,name,passwordHash});
+ const upgrade=guestUpgrade(login,name,passwordHash);upgrade.$set.username=username;
+ const user=guest?await User.findOneAndUpdate({_id:guest._id,guest:true},upgrade,{new:true,runValidators:true}):await User.create({login,name,passwordHash,username});
  if(!user)return res.status(409).json({error:'Гостевой профиль уже изменён. Обнови приложение.'});
  await issueSession(req,res,user);notifyMap();
  res.status(201).json({token:tokenFor(user),user:profile(user)});
- }catch(e){if(e.code===11000)return res.status(409).json({error:'Этот логин уже занят'});throw e;}
+ }catch(e){if(e.code===11000)return res.status(409).json({error:e.keyPattern?.username?'Это имя пользователя уже занято':'Этот логин уже занят'});throw e;}
 }));
 app.post('/api/auth/login',authLimit,route(async(req,res)=>{
  if(!isTrustedWrite(req))return res.status(403).json({error:'Недопустимый источник запроса'});
@@ -493,7 +499,7 @@ app.get('/api/profile-avatar/:id',auth,route(async(req,res)=>{
 app.get('/api/profiles/:id',auth,route(async(req,res)=>{
  const id=String(req.params.id).toLowerCase(),owner=String(req.userId);
  if(!/^[a-f0-9]{24}$/.test(id))return res.status(404).json({error:'Профиль не найден'});
- const user=await User.findById(id).select('name login guest avatarPhoto +avatarFull bio status showActivity lastSeenAt visibility location.updatedAt').lean();
+ const user=await User.findById(id).select('name username guest avatarPhoto +avatarFull bio status showActivity lastSeenAt visibility location.updatedAt').lean();
  if(!user)return res.status(404).json({error:'Профиль не найден'});
  const relation=id===owner?null:await Friendship.findOne({_id:friendshipKey(owner,id),members:owner}).lean();
  const state=friendshipState(relation,owner),now=Date.now(),cutoff=now-7*86400000;
@@ -507,11 +513,12 @@ app.get('/api/profiles/:id',auth,route(async(req,res)=>{
   ]);allowed=!!(member||clip)&&!user.guest;}
  }
  if(!allowed)return res.status(404).json({error:'Профиль недоступен'});
- res.set('Cache-Control','private, no-store').json({id,name:user.name,login:user.guest?'':user.login,guest:user.guest===true,avatarPhoto:user.avatarPhoto||'',photo:user.avatarFull||user.avatarPhoto||'',bio:user.bio||'',status:user.status||'',friendState:state,showActivity:user.showActivity!==false,lastSeenAt:user.showActivity!==false?user.lastSeenAt:null,online:user.showActivity!==false&&now-+new Date(user.lastSeenAt)<60000});
+ res.set('Cache-Control','private, no-store').json({id,name:user.name,login:publicUsername(user),username:publicUsername(user),guest:user.guest===true,avatarPhoto:user.avatarPhoto||'',photo:user.avatarFull||user.avatarPhoto||'',bio:user.bio||'',status:user.status||'',friendState:state,showActivity:user.showActivity!==false,lastSeenAt:user.showActivity!==false?user.lastSeenAt:null,online:user.showActivity!==false&&now-+new Date(user.lastSeenAt)<60000});
 }));
 app.patch('/api/me',auth,route(async(req,res)=>{
  const body=req.body||{},update={};
  const current=await User.findById(req.userId).select('guest').lean();if(!current)return res.status(401).json({error:'Требуется вход'});
+ if(body.username!==undefined){const username=normalizeUsername(body.username);if(current.guest)return res.status(403).json({error:'Сначала зарегистрируйся'});if(!validUsername(username))return res.status(400).json({error:'Имя пользователя: 3–20 символов, латиница, цифры, точка или подчёркивание; начало — буква или цифра.'});update.username=username;}
  if(current.guest&&(body.visibility==='friends'||body.exactFriends===true||typeof body.status==='string'&&body.status.trim()))return res.status(403).json({error:'Для этого действия зарегистрируйся'});
  for(const [field,max] of [['name',50],['avatar',32],['bio',200]]){
  if(typeof body[field]==='string'){
@@ -539,7 +546,7 @@ app.patch('/api/me',auth,route(async(req,res)=>{
  if(update.visibility&&update.visibility!=='public')update.exactPublic=false;
  const operation={$set:update};
  if(update.visibility==='private')operation.$unset={location:1};
- const user=await User.findByIdAndUpdate(req.userId,operation,{new:true,runValidators:true});
+ let user;try{user=await User.findByIdAndUpdate(req.userId,operation,{new:true,runValidators:true});}catch(e){if(e.code===11000)return res.status(409).json({error:'Это имя пользователя уже занято'});throw e;}
  if(!user)return res.status(404).json({error:'User not found'});
  notifyMap();res.json(profile(user));
 }));
@@ -561,16 +568,17 @@ app.put('/api/location',auth,route(async(req,res)=>{
 app.get('/api/friends',auth,registeredOnly,route(async(req,res)=>{
  const rows=await Friendship.find({members:req.userId}).limit(300).lean();
  const ids=rows.map(row=>row.members.find(id=>String(id)!==req.userId)).filter(Boolean);
- const users=await User.find({_id:{$in:ids}}).select('name login avatarPhoto').lean();
+ const users=await User.find({_id:{$in:ids}}).select('name username avatarPhoto').lean();
  const byId=new Map(users.map(u=>[String(u._id),u]));
  res.set('Cache-Control','no-store').json(rows.map(row=>{
   const id=String(row.members.find(id=>String(id)!==req.userId)),u=byId.get(id);
-  return u?{id,name:u.name,login:u.login,avatarPhoto:u.avatarPhoto||'',state:friendshipState(row,req.userId)}:null;
+  return u?{id,name:u.name,login:publicUsername(u),username:publicUsername(u),avatarPhoto:u.avatarPhoto||'',state:friendshipState(row,req.userId)}:null;
  }).filter(Boolean));
 }));
 app.post('/api/friends/request',auth,registeredOnly,route(async(req,res)=>{
  const body=req.body||{};
- const query=typeof body.id==='string'&&mongoose.isValidObjectId(body.id)?{_id:body.id}:validLogin(normalizeLogin(body.login))?{login:normalizeLogin(body.login)}:null;
+ const handle=normalizeUsername(body.login);
+ const query=typeof body.id==='string'&&mongoose.isValidObjectId(body.id)?{_id:body.id}:validUsername(handle)?{username:handle}:null;
  if(!query)return res.status(400).json({error:'Укажи логин пользователя'});
  const other=await User.findOne({...query,guest:{$ne:true}}).select('_id').lean();
  if(!other)return res.status(404).json({error:'Пользователь не найден'});
@@ -605,12 +613,12 @@ app.get('/api/messages',auth,registeredOnly,route(async(req,res)=>{
  const ids=rows.map(r=>r.members.find(id=>String(id)!==owner)).filter(Boolean);
  const keys=ids.map(id=>friendshipKey(owner,id));
  const [users,latest,unread]=await Promise.all([
- User.find({_id:{$in:ids},guest:{$ne:true}}).select('name login avatarPhoto').lean(),
+ User.find({_id:{$in:ids},guest:{$ne:true}}).select('name username avatarPhoto').lean(),
  DirectMessage.aggregate([{$match:{conversation:{$in:keys}}},{$sort:{_id:-1}},{$group:{_id:'$conversation',last:{$first:{_id:'$_id',sender:'$sender',recipient:'$recipient',text:'$text',createdAt:'$createdAt',readAt:'$readAt'}}}}]),
  DirectMessage.aggregate([{$match:{conversation:{$in:keys},recipient:new mongoose.Types.ObjectId(owner),readAt:null}},{$group:{_id:'$conversation',count:{$sum:1}}}])
  ]);
  const lastBy=new Map(latest.map(x=>[x._id,x.last])),unreadBy=new Map(unread.map(x=>[x._id,x.count]));
- res.set('Cache-Control','no-store').json(users.map(u=>{const key=friendshipKey(owner,u._id),m=lastBy.get(key);return {id:String(u._id),name:u.name,login:u.login,avatarPhoto:u.avatarPhoto||'',last:m?directPayload(m):null,unread:unreadBy.get(key)||0};}).sort((a,b)=>+new Date(b.last?.createdAt||0)-+new Date(a.last?.createdAt||0)||a.name.localeCompare(b.name)));
+ res.set('Cache-Control','no-store').json(users.map(u=>{const key=friendshipKey(owner,u._id),m=lastBy.get(key);return {id:String(u._id),name:u.name,login:publicUsername(u),username:publicUsername(u),avatarPhoto:u.avatarPhoto||'',last:m?directPayload(m):null,unread:unreadBy.get(key)||0};}).sort((a,b)=>+new Date(b.last?.createdAt||0)-+new Date(a.last?.createdAt||0)||a.name.localeCompare(b.name)));
 }));
 app.get('/api/messages/:id',auth,registeredOnly,route(async(req,res)=>{
  const f=await directFriend(req,res);if(!f)return;
@@ -991,7 +999,7 @@ app.get('/api/communities/mine',auth,registeredOnly,route(async(req,res)=>{
 app.get('/api/me/profile-content',auth,registeredOnly,route(async(req,res)=>{
  const owner=req.userId,now=new Date();
  const [user,friendCount,memberships,clips]=await Promise.all([
-  User.findById(owner).select('name login avatarPhoto +favoritePlaces tourProgress tourVisits').lean(),
+  User.findById(owner).select('name username avatarPhoto +favoritePlaces tourProgress tourVisits').lean(),
   Friendship.countDocuments({members:owner,status:'accepted'}),
   CommunityMember.find({userId:owner,following:true}).sort({updatedAt:-1}).limit(300).select('placeId').lean(),
   CommunityCircle.find({userId:owner,expiresAt:{$gt:now}}).sort({updatedAt:-1}).limit(60).select('placeId updatedAt viewers likes').lean()
@@ -1007,7 +1015,7 @@ app.get('/api/me/profile-content',auth,registeredOnly,route(async(req,res)=>{
  res.set('Cache-Control','private, no-store').json({
   friends:friendCount,following:activeSubscriptions.length,visited:Object.keys(progress._visits||{}).length,
   subscriptions:activeSubscriptions,favorites:activeFavorites,places,
-  circles:clips.filter(p=>byId.has(String(p.placeId))).map(p=>({id:String(p._id),placeId:String(p.placeId),placeTitle:byId.get(String(p.placeId)).title,userId:owner,name:user.name,login:user.login,avatarPhoto:user.avatarPhoto||'',mine:true,updatedAt:p.updatedAt,views:(p.viewers||[]).length,likes:(p.likes||[]).length,liked:false}))
+  circles:clips.filter(p=>byId.has(String(p.placeId))).map(p=>({id:String(p._id),placeId:String(p.placeId),placeTitle:byId.get(String(p.placeId)).title,userId:owner,name:user.name,login:publicUsername(user),username:publicUsername(user),avatarPhoto:user.avatarPhoto||'',mine:true,updatedAt:p.updatedAt,views:(p.viewers||[]).length,likes:(p.likes||[]).length,liked:false}))
  });
 }));
 app.put('/api/me/favorites/:id',auth,registeredOnly,route(async(req,res)=>{
@@ -1066,20 +1074,20 @@ app.get('/api/notifications/circles',auth,registeredOnly,route(async(req,res)=>{
  const places=await WorldObject.find({_id:{$in:memberships.map(r=>r.placeId)},...communityFilter(now)}).select('title').lean();
  const byPlace=new Map(places.map(p=>[String(p._id),p]));
  const rows=await CommunityCircle.find({placeId:{$in:places.map(p=>p._id)},userId:{$ne:owner},viewers:{$ne:owner},expiresAt:{$gt:now}}).sort({updatedAt:-1}).limit(100).select('placeId userId updatedAt viewers likes').lean();
- const users=await User.find({_id:{$in:rows.map(r=>r.userId)}}).select('name login avatarPhoto').lean();
+ const users=await User.find({_id:{$in:rows.map(r=>r.userId)}}).select('name username avatarPhoto').lean();
  const names=new Map(users.map(u=>[String(u._id),u]));
  res.set('Cache-Control','private, no-store').json(rows.filter(r=>names.has(String(r.userId))).map(r=>{
   const u=names.get(String(r.userId)),placeId=String(r.placeId);
-  return {id:String(r._id),placeId,placeTitle:byPlace.get(placeId).title,userId:String(r.userId),name:u.name,login:u.login,avatarPhoto:u.avatarPhoto||'',mine:false,updatedAt:r.updatedAt,views:(r.viewers||[]).length,likes:(r.likes||[]).length,liked:(r.likes||[]).some(id=>String(id)===String(owner))};
+  return {id:String(r._id),placeId,placeTitle:byPlace.get(placeId).title,userId:String(r.userId),name:u.name,login:publicUsername(u),username:publicUsername(u),avatarPhoto:u.avatarPhoto||'',mine:false,updatedAt:r.updatedAt,views:(r.viewers||[]).length,likes:(r.likes||[]).length,liked:(r.likes||[]).some(id=>String(id)===String(owner))};
  }));
 }));
 const circleUploadLimit=rateLimit({windowMs:60000,limit:10,standardHeaders:true,legacyHeaders:false,keyGenerator:req=>String(req.userId)});
 app.get('/api/communities/:id/circles',auth,route(async(req,res)=>{
  const place=await findCommunity(req.params.id);if(!place)return res.status(404).json({error:'Сообщество недоступно'});
  const rows=await CommunityCircle.find({placeId:place._id,expiresAt:{$gt:new Date()}}).sort({updatedAt:-1}).limit(30).select('userId updatedAt expiresAt viewers likes').lean();
- const users=await User.find({_id:{$in:rows.map(r=>r.userId)}}).select('name login avatarPhoto').lean();
+ const users=await User.find({_id:{$in:rows.map(r=>r.userId)}}).select('name username avatarPhoto').lean();
  const names=new Map(users.map(u=>[String(u._id),u]));
- res.set('Cache-Control','no-store').json(rows.filter(r=>names.has(String(r.userId))).map(r=>{const u=names.get(String(r.userId));return {id:String(r._id),userId:String(r.userId),name:u.name,login:u.login,avatarPhoto:u.avatarPhoto||'',mine:String(r.userId)===String(req.userId),viewed:(r.viewers||[]).some(id=>String(id)===String(req.userId)),updatedAt:r.updatedAt,views:(r.viewers||[]).length,likes:(r.likes||[]).length,liked:(r.likes||[]).some(id=>String(id)===String(req.userId))};}));
+ res.set('Cache-Control','no-store').json(rows.filter(r=>names.has(String(r.userId))).map(r=>{const u=names.get(String(r.userId));return {id:String(r._id),userId:String(r.userId),name:u.name,login:publicUsername(u),username:publicUsername(u),avatarPhoto:u.avatarPhoto||'',mine:String(r.userId)===String(req.userId),viewed:(r.viewers||[]).some(id=>String(id)===String(req.userId)),updatedAt:r.updatedAt,views:(r.viewers||[]).length,likes:(r.likes||[]).length,liked:(r.likes||[]).some(id=>String(id)===String(req.userId))};}));
 }));
 app.post('/api/communities/:id/circles',auth,registeredOnly,circleUploadLimit,express.raw({type:'application/octet-stream',limit:'750kb'}),route(async(req,res)=>{
  const place=await findCommunity(req.params.id);if(!place)return res.status(404).json({error:'Сообщество недоступно'});
