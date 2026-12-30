@@ -22,7 +22,7 @@ if (!SECRET || SECRET.length < 48) throw new Error('Invalid JWT_SECRET');
 app.set('trust proxy', 'loopback');
 app.use(helmet());
 const smallJson=express.json({limit:'32kb'}),avatarJson=express.json({limit:'400kb'});
-app.use((req,res,next)=>(req.method==='PATCH'&&req.path==='/api/me'?avatarJson:smallJson)(req,res,next));
+app.use((req,res,next)=>(((req.method==='PATCH'&&req.path==='/api/me')||(req.method==='POST'&&req.path==='/api/feed/posts'))?avatarJson:smallJson)(req,res,next));
 app.use('/api',rateLimit({windowMs:60000,limit:240,standardHeaders:true,legacyHeaders:false}));
 
 const userSchema = new mongoose.Schema({
@@ -48,6 +48,7 @@ const userSchema = new mongoose.Schema({
  hiddenCircleUsers:{type:[mongoose.Schema.Types.ObjectId],default:undefined,select:false},
  discoverable:{type:Boolean,default:true},
  recommendByPlaces:{type:Boolean,default:false},
+ shareAchievements:{type:Boolean,default:false},
  dismissedPeople:{type:[mongoose.Schema.Types.ObjectId],default:undefined,select:false},
  tourVisits:{type:Map,of:Date,default:undefined},
  tourProgress:{type:Map,of:new mongoose.Schema({visited:{type:[String],default:[]},startedAt:Date,completedAt:Date,mode:{type:String,enum:['walk','car'],default:'walk'}},{_id:false}),default:undefined},
@@ -133,6 +134,8 @@ const objectSchema=new mongoose.Schema({
  nativePhotoReferences:{type:[new mongoose.Schema({name:String,url:String,physicalWidth:Number,offsetX:Number,offsetY:Number},{_id:false})],default:undefined},
  reward:{type:{type:String,enum:['none','points','coupon','collectible'],default:'none'},amount:{type:Number,default:0}},
  communityDiscountPercent:{type:Number,min:0,max:100,default:0},
+ studentDiscountPercent:{type:Number,min:0,max:100,default:0},
+ activityEnabled:{type:Boolean,default:false},
  socialPeakFollowers:{type:Number,default:0,min:0},socialEventUntil:Date,activeFrom:Date,activeTo:Date,enabled:{type:Boolean,default:true}
 },{timestamps:true});
 objectSchema.index({enabled:1,lat:1,lon:1});
@@ -230,12 +233,33 @@ async function migratePermanentPools(){
  }
  await CommunityCircle.updateMany({expiresAt:{$lt:POOL_PERMANENT_UNTIL}},{$set:{expiresAt:POOL_PERMANENT_UNTIL}},{timestamps:false});
 }
-const couponTicketSchema=new mongoose.Schema({_id:String,placeId:{type:mongoose.Schema.Types.ObjectId,required:true},userId:{type:mongoose.Schema.Types.ObjectId,required:true},percent:Number,expiresAt:Date},{versionKey:false});
+const couponTicketSchema=new mongoose.Schema({_id:String,placeId:{type:mongoose.Schema.Types.ObjectId,required:true},userId:{type:mongoose.Schema.Types.ObjectId,required:true},percent:Number,kind:{type:String,enum:['regular','student'],default:'regular'},expiresAt:Date},{versionKey:false});
 couponTicketSchema.index({expiresAt:1},{expireAfterSeconds:0});
 const CouponTicket=mongoose.model('CouponTicket',couponTicketSchema,'coupon_tickets');
 const circleReportSchema=new mongoose.Schema({reporter:{type:mongoose.Schema.Types.ObjectId,required:true},circleId:{type:mongoose.Schema.Types.ObjectId,required:true},placeId:{type:mongoose.Schema.Types.ObjectId,required:true},authorId:{type:mongoose.Schema.Types.ObjectId,required:true},version:{type:Date,required:true},reason:{type:String,enum:['spam','abuse','inappropriate','other'],required:true},state:{type:String,default:'pending'}},{timestamps:true});
 circleReportSchema.index({reporter:1,circleId:1,version:1},{unique:true});
 const CircleReport=mongoose.model('CircleReport',circleReportSchema,'circle_reports');
+
+const studentPrivilegeSchema=new mongoose.Schema({_id:mongoose.Schema.Types.ObjectId,institution:{type:String,required:true,maxlength:150},state:{type:String,enum:['pending','approved','rejected'],default:'pending'},validUntil:Date},{timestamps:true});
+studentPrivilegeSchema.index({state:1,updatedAt:-1});
+const StudentPrivilege=mongoose.model('StudentPrivilege',studentPrivilegeSchema,'student_privileges');
+function studentActive(p,now=new Date()){return p?.state==='approved'&&p.validUntil&&+new Date(p.validUntil)>+now;}
+const feedPostSchema=new mongoose.Schema({
+ author:{type:mongoose.Schema.Types.ObjectId,required:true},kind:{type:String,enum:['post','poll','achievement'],required:true},audience:{type:String,enum:['public','friends'],default:'public'},text:{type:String,default:'',maxlength:2000},
+ photo:{type:String,default:'',select:false},hasPhoto:{type:Boolean,default:false},options:{type:[String],default:undefined},activityId:{type:mongoose.Schema.Types.ObjectId,default:undefined}
+},{timestamps:true});
+feedPostSchema.index({createdAt:-1,_id:-1});feedPostSchema.index({author:1,createdAt:-1});feedPostSchema.index({author:1,activityId:1},{unique:true,partialFilterExpression:{kind:'achievement'}});
+const FeedPost=mongoose.model('FeedPost',feedPostSchema,'feed_posts');
+const feedReactionSchema=new mongoose.Schema({_id:String,postId:{type:mongoose.Schema.Types.ObjectId,required:true},userId:{type:mongoose.Schema.Types.ObjectId,required:true},kind:{type:String,enum:['like','vote'],required:true},choice:Number},{timestamps:true});
+feedReactionSchema.index({postId:1,kind:1,choice:1});
+const FeedReaction=mongoose.model('FeedReaction',feedReactionSchema,'feed_reactions');
+const feedCommentSchema=new mongoose.Schema({postId:{type:mongoose.Schema.Types.ObjectId,required:true},author:{type:mongoose.Schema.Types.ObjectId,required:true},text:{type:String,required:true,maxlength:1000}},{timestamps:true});
+feedCommentSchema.index({postId:1,createdAt:-1});
+const FeedComment=mongoose.model('FeedComment',feedCommentSchema,'feed_comments');
+const activityClaimSchema=new mongoose.Schema({_id:String,userId:{type:mongoose.Schema.Types.ObjectId,required:true},objectId:{type:mongoose.Schema.Types.ObjectId,required:true},title:String},{timestamps:true});
+activityClaimSchema.index({userId:1,createdAt:-1});
+const ActivityClaim=mongoose.model('ActivityClaim',activityClaimSchema,'activity_claims');
+
 async function resolveCircleReference(body){
  if(!body||typeof body.id!=='string'||typeof body.placeId!=='string'||!mongoose.isValidObjectId(body.id)||!mongoose.isValidObjectId(body.placeId)||typeof body.version!=='string'||!Number.isFinite(Date.parse(body.version)))return null;
  const place=await findCommunity(body.placeId);if(!place)return null;
@@ -327,7 +351,7 @@ function ownerEmailHash(email){return crypto.createHmac('sha256',SECRET).update(
 function verifiedOwnerEmail(claims){return !!adminOwnerEmail&&claims.email_verified===true&&typeof claims.email==='string'&&claims.email.trim().toLowerCase()===adminOwnerEmail;}
 function isOwnerAccount(user){return !!adminOwnerEmail&&!!user&&!user.guest&&user.adminGoogleEmailHash===ownerEmailHash(adminOwnerEmail);}
 function profile(user){
- return {id:String(user._id),login:user.guest?'':user.login,username:publicUsername(user),guest:user.guest===true,admin:isOwnerAccount(user),name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,status:user.status||'',visibility:user.visibility,showActivity:user.showActivity,discoverable:user.discoverable!==false,recommendByPlaces:user.recommendByPlaces===true,exactFriends:user.exactFriends===true,exactPublic:user.exactPublic===true,lastSeenAt:user.lastSeenAt,location:user.location};
+ return {id:String(user._id),login:user.guest?'':user.login,username:publicUsername(user),guest:user.guest===true,admin:isOwnerAccount(user),name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,status:user.status||'',visibility:user.visibility,showActivity:user.showActivity,shareAchievements:user.shareAchievements===true,discoverable:user.discoverable!==false,recommendByPlaces:user.recommendByPlaces===true,exactFriends:user.exactFriends===true,exactPublic:user.exactPublic===true,lastSeenAt:user.lastSeenAt,location:user.location};
 }
 function normalizeLogin(value){return typeof value==='string'?value.trim().normalize('NFC').toLowerCase():'';}
 function validLogin(value){return /^(?:[a-z0-9_]{3,30}|[а-яё0-9_]{3,30})$/.test(value);}
@@ -629,6 +653,7 @@ app.patch('/api/me',auth,route(async(req,res)=>{
  update.visibility=body.visibility;
  }
  if(typeof body.showActivity==='boolean')update.showActivity=body.showActivity;
+ if(typeof body.shareAchievements==='boolean'&&!current.guest)update.shareAchievements=body.shareAchievements;
  if(typeof body.discoverable==='boolean'&&!current.guest)update.discoverable=body.discoverable;
  if(typeof body.recommendByPlaces==='boolean'&&!current.guest)update.recommendByPlaces=body.recommendByPlaces;
  if((update.discoverable??current.discoverable)===false||(update.visibility??current.visibility)==='private'){if(current.recommendByPlaces===true||update.recommendByPlaces===true)update.recommendByPlaces=false;}
@@ -1122,8 +1147,142 @@ app.get('/api/place-activity/friends',auth,route(async(req,res)=>{
 // Place communities: only activated non-demo city places, with deliberate public check-ins.
 async function findCommunity(id){
  if(!mongoose.isValidObjectId(id))return null;
- return WorldObject.findOne({_id:id,...communityFilter()}).select('title type mapIcon photo lat lon interactionRadius communityDiscountPercent').lean();
+ return WorldObject.findOne({_id:id,...communityFilter()}).select('title type mapIcon photo lat lon interactionRadius communityDiscountPercent studentDiscountPercent').lean();
 }
+
+const feedWriteLimit=rateLimit({windowMs:60000,limit:30,standardHeaders:true,legacyHeaders:false,keyGenerator:req=>String(req.userId)});
+const feedReadLimit=rateLimit({windowMs:60000,limit:60,standardHeaders:true,legacyHeaders:false,keyGenerator:req=>String(req.userId)});
+const activityFilter=()=>({...communityFilter(),type:{$in:['bonus','business','history','tourism','event','ai_character']},activityEnabled:true});
+function feedText(v,max){return typeof v==='string'&&v.trim().length<=max?v.trim():null;}
+function feedAuthor(u){return {id:String(u._id),name:u.name,username:publicUsername(u),avatarPhoto:u.avatarPhoto||''};}
+async function feedContext(owner){
+ const [user,relations]=await Promise.all([User.findById(owner).select('guest +hiddenCircleUsers').lean(),Friendship.find({members:owner,status:'accepted'}).select('members').lean()]);
+ return {user,owner:String(owner),friends:[...new Set(relations.flatMap(r=>r.members.map(String)).filter(id=>id!==String(owner)))],hidden:(user?.hiddenCircleUsers||[]).map(String)};
+}
+function feedAudience(ctx){return {$or:[{audience:'public'},{author:{$in:[ctx.owner,...ctx.friends]}}],author:{$nin:ctx.hidden}};}
+async function readableFeedPost(owner,id){
+ if(!mongoose.isValidObjectId(id))return null;
+ const ctx=await feedContext(owner);if(!ctx.user)return null;
+ return FeedPost.findOne({_id:id,...feedAudience(ctx)}).lean();
+}
+function feedNoStore(res){res.set('Cache-Control','private, no-store');}
+async function feedPostViews(rows,owner){
+ if(!rows.length)return [];
+ const ids=rows.map(p=>p._id),[users,counts,mine,commentCounts,objects]=await Promise.all([
+ User.find({_id:{$in:rows.map(p=>p.author)},guest:{$ne:true}}).select('name username avatarPhoto').lean(),
+ FeedReaction.aggregate([{$match:{postId:{$in:ids}}},{$group:{_id:{post:'$postId',kind:'$kind',choice:'$choice'},count:{$sum:1}}}]),
+ FeedReaction.find({postId:{$in:ids},userId:owner}).select('postId kind choice').lean(),
+ FeedComment.aggregate([{$match:{postId:{$in:ids}}},{$group:{_id:'$postId',count:{$sum:1}}}]),
+ WorldObject.find({_id:{$in:rows.filter(p=>p.activityId).map(p=>p.activityId)}}).select('title').lean()
+ ]);
+ const byId=new Map(users.map(u=>[String(u._id),u])),objectBy=new Map(objects.map(o=>[String(o._id),o.title]));
+ return rows.filter(p=>byId.has(String(p.author))).map(p=>{
+ const id=String(p._id),stats=counts.filter(x=>String(x._id.post)===id),my=mine.filter(x=>String(x.postId)===id),votes=(p.options||[]).map((_,i)=>stats.filter(x=>x._id.kind==='vote'&&x._id.choice===i).reduce((a,x)=>a+x.count,0));
+ return {id,kind:p.kind,author:feedAuthor(byId.get(String(p.author))),mine:String(p.author)===owner,audience:p.audience,text:p.text,hasPhoto:!!p.hasPhoto,createdAt:p.createdAt,likes:stats.filter(x=>x._id.kind==='like').reduce((a,x)=>a+x.count,0),liked:my.some(x=>x.kind==='like'),comments:commentCounts.find(x=>String(x._id)===id)?.count||0,options:p.options||[],votes,choice:my.find(x=>x.kind==='vote')?.choice??null,activityId:p.activityId?String(p.activityId):null,activityTitle:objectBy.get(String(p.activityId))||''};
+ });
+}
+app.get('/api/feed',auth,feedReadLimit,route(async(req,res)=>{
+ const ctx=await feedContext(req.userId);if(!ctx.user)return res.sendStatus(401);
+ const mode=['all','friends','events'].includes(req.query.mode)?req.query.mode:'all',offset=Math.max(0,Math.min(300,Math.floor(Number(req.query.offset)||0))),limit=20,now=new Date(),friends=[ctx.owner,...ctx.friends];
+ const q=feedAudience(ctx);if(mode==='friends')q.author={$in:friends,$nin:ctx.hidden};
+ const worldFilter=communityFilter(now),placeRows=await WorldObject.find(worldFilter).select('title type photo communityDiscountPercent studentDiscountPercent activityEnabled createdAt updatedAt socialEventUntil').limit(500).lean();
+ const placeBy=new Map(placeRows.map(p=>[String(p._id),p]));
+ const [posts,pools,activities]=await Promise.all([
+ mode==='events'?[]:FeedPost.find(q).sort({createdAt:-1,_id:-1}).limit(offset+limit+1).lean(),
+ mode==='events'?[]:CommunityCircle.find({placeId:{$in:placeRows.map(p=>p._id)},userId:{...(mode==='friends'?{$in:friends}:{}),$nin:ctx.hidden},expiresAt:{$gt:now}}).sort({updatedAt:-1,_id:-1}).limit(offset+limit+1).select('placeId userId updatedAt viewers likes').lean(),
+ mode==='friends'||mode==='events'?[]:WorldObject.find(activityFilter()).select('title type photo createdAt updatedAt').limit(100).lean()
+ ]);
+ const authors=await User.find({_id:{$in:pools.map(p=>p.userId)},guest:{$ne:true}}).select('name username avatarPhoto').lean(),authorBy=new Map(authors.map(u=>[String(u._id),u]));
+ const combined=[...posts.map(p=>({kind:'stored',key:String(p._id),date:p.createdAt,p})),...pools.filter(p=>authorBy.has(String(p.userId))).map(p=>({kind:'pool',key:String(p._id),date:p.updatedAt,p})),
+ ...(mode==='friends'?[]:placeRows.filter(p=>p.type==='event'&&(!p.socialEventUntil||+new Date(p.socialEventUntil)>+now)).map(p=>({kind:'event',key:String(p._id),date:p.updatedAt||p.createdAt,p}))),
+ ...(mode==='all'?placeRows.filter(p=>p.type==='business'&&(p.communityDiscountPercent>0||p.studentDiscountPercent>0)).map(p=>({kind:'offer',key:String(p._id),date:p.updatedAt||p.createdAt,p})):[]),
+ ...activities.map(p=>({kind:'activity',key:String(p._id),date:p.updatedAt||p.createdAt,p}))];
+ combined.sort((a,b)=>(+new Date(b.date||0)-+new Date(a.date||0))||a.kind.localeCompare(b.kind)||b.key.localeCompare(a.key));
+ const page=combined.slice(offset,offset+limit),stored=await feedPostViews(page.filter(x=>x.kind==='stored').map(x=>x.p),ctx.owner),postBy=new Map(stored.map(p=>[p.id,p]));
+ const claims=await ActivityClaim.find({userId:ctx.owner,objectId:{$in:page.filter(x=>x.kind==='activity').map(x=>x.p._id)}}).select('objectId').lean(),claimed=new Set(claims.map(x=>String(x.objectId)));
+ const items=page.map(x=>{const p=x.p;if(x.kind==='stored')return postBy.get(x.key);if(x.kind==='pool'){const u=authorBy.get(String(p.userId));return {kind:'pool',id:x.key,author:feedAuthor(u),placeId:String(p.placeId),placeTitle:placeBy.get(String(p.placeId))?.title||'',createdAt:p.updatedAt,likes:(p.likes||[]).length,views:(p.viewers||[]).length,viewed:(p.viewers||[]).some(id=>String(id)===ctx.owner)};}
+ return {kind:x.kind,id:x.key,placeId:x.key,title:p.title,createdAt:x.date,regular:p.communityDiscountPercent||0,student:p.studentDiscountPercent||0,until:p.socialEventUntil||null,claimed:claimed.has(x.key)};
+ }).filter(Boolean);
+ feedNoStore(res);res.json({items,more:combined.length>offset+limit});
+}));
+app.post('/api/feed/posts',auth,registeredOnly,feedWriteLimit,route(async(req,res)=>{
+ const b=req.body||{},text=feedText(b.text,2000),kind=b.kind,audience=b.audience,photo=b.photo??'';
+ if(!['post','poll'].includes(kind)||!['public','friends'].includes(audience)||text===null||!validAvatarJpeg(photo,350000))return res.status(400).json({error:'Проверь публикацию'});
+ let options;
+ if(kind==='poll'){options=Array.isArray(b.options)?b.options.map(x=>feedText(x,100)):[];if(!text||photo||options.length<2||options.length>5||options.some(x=>!x)||new Set(options.map(x=>x.toLowerCase())).size!==options.length)return res.status(400).json({error:'Вопрос и 2–5 разных вариантов ответа'});}
+ else if(!text&&!photo)return res.status(400).json({error:'Добавь текст или фото'});
+ const p=await FeedPost.create({author:req.userId,kind,audience,text,photo,hasPhoto:!!photo,options});feedNoStore(res);res.status(201).json({id:String(p._id)});
+}));
+app.get('/api/feed/posts/:id/photo',auth,route(async(req,res)=>{
+ const p=await readableFeedPost(req.userId,req.params.id);if(!p?.hasPhoto)return res.sendStatus(404);
+ const row=await FeedPost.findById(p._id).select('+photo').lean();if(!row?.photo)return res.sendStatus(404);
+ feedNoStore(res);res.type('image/jpeg').send(Buffer.from(row.photo.split(',')[1],'base64'));
+}));
+app.put('/api/feed/posts/:id/like',auth,registeredOnly,feedWriteLimit,route(async(req,res)=>{
+ const p=await readableFeedPost(req.userId,req.params.id);if(!p)return res.sendStatus(404);
+ if(typeof req.body?.liked!=='boolean')return res.status(400).json({error:'Неверная реакция'});
+ const key=String(p._id)+':'+req.userId+':like';
+ if(req.body.liked)await FeedReaction.updateOne({_id:key},{$setOnInsert:{postId:p._id,userId:req.userId,kind:'like'}},{upsert:true});else await FeedReaction.deleteOne({_id:key});
+ res.json({liked:req.body.liked,likes:await FeedReaction.countDocuments({postId:p._id,kind:'like'})});
+}));
+app.put('/api/feed/posts/:id/vote',auth,registeredOnly,feedWriteLimit,route(async(req,res)=>{
+ const p=await readableFeedPost(req.userId,req.params.id),choice=req.body?.choice;
+ if(!p||p.kind!=='poll')return res.sendStatus(404);
+ if(!Number.isInteger(choice)||choice<0||choice>=p.options.length)return res.status(400).json({error:'Выбери вариант'});
+ await FeedReaction.updateOne({_id:String(p._id)+':'+req.userId+':vote'},{$setOnInsert:{postId:p._id,userId:req.userId,kind:'vote'},$set:{choice}},{upsert:true});
+ const [view]=await feedPostViews([p],req.userId);res.json({choice:view.choice,votes:view.votes});
+}));
+app.get('/api/feed/posts/:id/comments',auth,feedReadLimit,route(async(req,res)=>{
+ const p=await readableFeedPost(req.userId,req.params.id);if(!p)return res.sendStatus(404);
+ const ctx=await feedContext(req.userId),rows=await FeedComment.find({postId:p._id,author:{$nin:ctx.hidden}}).sort({createdAt:-1}).limit(50).lean();
+ const users=await User.find({_id:{$in:rows.map(r=>r.author)}}).select('name username avatarPhoto').lean(),by=new Map(users.map(u=>[String(u._id),u]));
+ feedNoStore(res);res.json(rows.reverse().filter(r=>by.has(String(r.author))).map(r=>({id:String(r._id),author:feedAuthor(by.get(String(r.author))),text:r.text,createdAt:r.createdAt,mine:String(r.author)===req.userId})));
+}));
+app.post('/api/feed/posts/:id/comments',auth,registeredOnly,feedWriteLimit,route(async(req,res)=>{
+ const p=await readableFeedPost(req.userId,req.params.id),text=feedText(req.body?.text,1000);if(!p)return res.sendStatus(404);if(!text)return res.status(400).json({error:'Напиши комментарий'});
+ await FeedComment.create({postId:p._id,author:req.userId,text});res.status(201).json({comments:await FeedComment.countDocuments({postId:p._id})});
+}));
+app.delete('/api/feed/posts/:id',auth,registeredOnly,route(async(req,res)=>{
+ if(!mongoose.isValidObjectId(req.params.id))return res.sendStatus(404);
+ const u=await User.findById(req.userId).select('guest adminGoogleEmailHash').lean(),p=await FeedPost.findOneAndDelete({_id:req.params.id,...(isOwnerAccount(u)?{}:{author:req.userId})});if(!p)return res.sendStatus(404);
+ await Promise.all([FeedReaction.deleteMany({postId:p._id}),FeedComment.deleteMany({postId:p._id})]);res.json({ok:true});
+}));
+app.delete('/api/feed/posts/:id/comments/:comment',auth,registeredOnly,route(async(req,res)=>{
+ if(!mongoose.isValidObjectId(req.params.comment)||!mongoose.isValidObjectId(req.params.id))return res.sendStatus(404);
+ const p=await readableFeedPost(req.userId,req.params.id);if(!p)return res.sendStatus(404);
+ const u=await User.findById(req.userId).select('guest adminGoogleEmailHash').lean();
+ const r=await FeedComment.deleteOne({_id:req.params.comment,postId:p._id,...(String(p.author)===req.userId||isOwnerAccount(u)?{}:{author:req.userId})});if(!r.deletedCount)return res.sendStatus(404);res.json({ok:true});
+}));
+app.get('/api/me/privileges',auth,registeredOnly,route(async(req,res)=>{
+ const p=await StudentPrivilege.findById(req.userId).lean();feedNoStore(res);res.json({student:p?{institution:p.institution,state:studentActive(p)?'approved':p.state==='approved'?'expired':p.state,validUntil:p.validUntil||null}:null});
+}));
+app.post('/api/me/privileges/student',auth,registeredOnly,feedWriteLimit,route(async(req,res)=>{
+ const institution=feedText(req.body?.institution,150);if(!institution)return res.status(400).json({error:'Укажи учебное заведение'});
+ const p=await StudentPrivilege.findById(req.userId).lean();if(studentActive(p))return res.status(409).json({error:'Привилегия уже подтверждена'});
+ await StudentPrivilege.updateOne({_id:req.userId},{$set:{institution,state:'pending'},$unset:{validUntil:1}},{upsert:true});res.json({state:'pending'});
+}));
+async function publishActivity(owner,claim){
+ const filter={author:owner,activityId:claim.objectId,kind:'achievement'};
+ try{await FeedPost.updateOne(filter,{$setOnInsert:{...filter,audience:'public',text:'Завершил городскую активность: '+claim.title,hasPhoto:false}},{upsert:true});}catch(e){if(e.code!==11000)throw e;}
+}
+app.post('/api/activities/:id/claim',auth,registeredOnly,feedWriteLimit,route(async(req,res)=>{
+ if(!mongoose.isValidObjectId(req.params.id))return res.sendStatus(404);
+ const o=await WorldObject.findOne({_id:req.params.id,...activityFilter()}).select('lat lon interactionRadius title').lean();if(!o)return res.sendStatus(404);
+ const key=req.userId+':'+String(o._id);
+ let claim=await ActivityClaim.findById(key).lean(),fresh=false;
+ if(!claim){
+  const fix=req.body?.fix;if(!communityVisitAllowed(fix,o)||fix.accuracy>50||communityDistance(fix.lat,fix.lon,o.lat,o.lon)>Math.max(20,Math.min(100,o.interactionRadius||25))+Math.min(25,fix.accuracy))return res.status(400).json({error:'Подойди к объекту. Для участия нужна точная GPS-позиция.'});
+  try{claim=await ActivityClaim.create({_id:key,userId:req.userId,objectId:o._id,title:o.title});fresh=true;}catch(e){if(e.code!==11000)throw e;claim=await ActivityClaim.findById(key).lean();}
+ }
+ const user=await User.findById(req.userId).select('shareAchievements').lean();let published=false;
+ if(req.body?.publish===true||(fresh&&user?.shareAchievements===true)){await publishActivity(req.userId,claim);published=true;}
+ res.json({ok:true,claimed:true,published});
+}));
+app.get('/api/me/activities',auth,registeredOnly,route(async(req,res)=>{
+ const rows=await ActivityClaim.find({userId:req.userId}).sort({createdAt:-1}).limit(100).select('objectId title createdAt').lean();
+ feedNoStore(res);res.json(rows.map(x=>({id:String(x.objectId),title:x.title,createdAt:x.createdAt})));
+}));
+
 app.get('/api/communities/mine',auth,registeredOnly,route(async(req,res)=>{
  const rows=await CommunityMember.find({userId:req.userId,following:true}).sort({updatedAt:-1}).limit(300).select('placeId').lean();
  const places=await WorldObject.find({_id:{$in:rows.map(r=>r.placeId)},...communityFilter()}).select('title type mapIcon mapCategory photo lat lon').lean();
@@ -1186,12 +1345,12 @@ async function listCommunityMembers(placeId,now){
 
 const couponLimit=rateLimit({windowMs:60000,limit:10,standardHeaders:true,legacyHeaders:false,keyGenerator:req=>String(req.userId)});
 app.post('/api/communities/:id/coupon',auth,registeredOnly,couponLimit,route(async(req,res)=>{
- const place=await findCommunity(req.params.id),percent=Number(place?.communityDiscountPercent||0);
+ const kind=req.body?.kind==='student'?'student':'regular',place=await findCommunity(req.params.id),percent=Number((kind==='student'?place?.studentDiscountPercent:place?.communityDiscountPercent)||0);
  if(!place||place.type!=='business'||!Number.isInteger(percent)||percent<1||percent>100)return res.status(404).json({error:'У места нет действующей скидки'});
- if(!await CommunityMember.exists({placeId:place._id,userId:req.userId,following:true}))return res.status(403).json({error:'Подпишись на место, чтобы получить скидку'});
+ if(kind==='student'){if(!studentActive(await StudentPrivilege.findById(req.userId).lean()))return res.status(403).json({error:'Подтверди студенческую привилегию в профиле'});}else if(!await CommunityMember.exists({placeId:place._id,userId:req.userId,following:true}))return res.status(403).json({error:'Подпишись на место, чтобы получить скидку'});
  const token=crypto.randomBytes(24).toString('hex'),expiresAt=new Date(Date.now()+5*60000);
- await CouponTicket.create({_id:token,placeId:place._id,userId:req.userId,percent,expiresAt});
- res.set('Cache-Control','private, no-store').json({token,percent,expiresAt});
+ await CouponTicket.create({_id:token,placeId:place._id,userId:req.userId,percent,kind,expiresAt});
+ res.set('Cache-Control','private, no-store').json({token,percent,kind,expiresAt});
 }));
 app.get('/api/coupons/verify/:token',route(async(req,res)=>{
  res.set('Cache-Control','no-store').type('text/plain');
@@ -1199,8 +1358,9 @@ app.get('/api/coupons/verify/:token',route(async(req,res)=>{
  const ticket=await CouponTicket.findOne({_id:req.params.token,expiresAt:{$gt:new Date()}}).lean();
  if(!ticket)return res.status(404).send('Купон недействителен или истёк');
  const place=await findCommunity(String(ticket.placeId));
- if(!place||place.type!=='business'||place.communityDiscountPercent!==ticket.percent||!await CommunityMember.exists({placeId:ticket.placeId,userId:ticket.userId,following:true}))return res.status(404).send('Купон недействителен');
- res.send('PullUp!\n'+place.title+'\nСкидка '+ticket.percent+'%\nКупон действителен. Подписка подтверждена.');
+ const student=ticket.kind==='student';if(!place||place.type!=='business'||(student?place.studentDiscountPercent:place.communityDiscountPercent)!==ticket.percent)return res.status(404).send('Купон недействителен');
+ if(student?!studentActive(await StudentPrivilege.findById(ticket.userId).lean()):!await CommunityMember.exists({placeId:ticket.placeId,userId:ticket.userId,following:true}))return res.status(404).send('Купон недействителен');
+ res.send('PullUp!\n'+place.title+'\nСкидка '+ticket.percent+'%\nКупон действителен. '+(student?'Студенческая привилегия подтверждена.':'Подписка подтверждена.'));
 }));
 app.get('/api/communities/:id',auth,route(async(req,res)=>{
  const place=await findCommunity(req.params.id);if(!place)return res.status(404).json({error:'Сообщество недоступно'});
@@ -1344,6 +1504,18 @@ async function adminAuth(req,res,next){
  }catch(e){next(e);}
 }
 app.use('/api/admin',adminLimit,adminAuth);
+
+app.get('/api/admin/student-privileges',route(async(req,res)=>{
+ const rows=await StudentPrivilege.find({state:'pending'}).sort({updatedAt:1}).limit(100).lean(),users=await User.find({_id:{$in:rows.map(p=>p._id)}}).select('name username').lean(),by=new Map(users.map(u=>[String(u._id),u]));
+ res.json(rows.filter(p=>by.has(String(p._id))).map(p=>({id:String(p._id),name:by.get(String(p._id)).name,username:publicUsername(by.get(String(p._id))),institution:p.institution,requestedAt:p.updatedAt})));
+}));
+app.put('/api/admin/student-privileges/:id',route(async(req,res)=>{
+ if(!mongoose.isValidObjectId(req.params.id)||!['approved','rejected','revoked'].includes(req.body?.state))return res.status(400).json({error:'Неверное решение'});
+ const state=req.body.state,until=new Date(req.body.validUntil||0);
+ if(state==='approved'&&(!Number.isFinite(+until)||+until<=Date.now()||+until>Date.now()+366*86400000))return res.status(400).json({error:'Укажи срок подтверждения не более года'});
+ const p=await StudentPrivilege.findOneAndUpdate({_id:req.params.id},state==='approved'?{$set:{state,validUntil:until}}:{$set:{state:'rejected'},$unset:{validUntil:1}},{new:true});if(!p)return res.sendStatus(404);res.json({ok:true});
+}));
+
 
 /* PullUp! first-party product analytics. No coordinates, raw referrers, IPs, names or account IDs in telemetry. */
 const analyticsEvents=['open','foreground','map_ready','map_error','map_filter','map_impression','ar_impression','place_open','community_open','route_catalog','route_select','route_start','route_hide','tour_visit','route_complete','ar_open','ar_ready','ar_error','gps_ready','gps_error','register','login','follow','unfollow','checkin','going','circle_post','circle_view','friend_request','friend_accept','invite','onboard_open','onboard_complete','onboard_skip','install','website_click'];
@@ -1529,7 +1701,7 @@ function validateWorld(body){
  for(const [key,max] of [['venueAddress',200],['venueHours',300],['venueHoursSource',500],['venueVerifiedAt',10],['venueStatus',200],['venuePhone',80]])if(body[key]!==undefined)venue[key]=str(body[key],max,key);
  if(venue.venueHoursSource&&!/^https:\/\//.test(venue.venueHoursSource))fail('Источник графика должен начинаться с https://');
  const navigation=body.navigationPoint===undefined?{}:body.navigationPoint===null?{navigationPoint:null}:{navigationPoint:{lat:num(body.navigationPoint?.lat,-85,85,'широта подхода'),lon:num(body.navigationPoint?.lon,-180,180,'долгота подхода')}};
- return {...osmLink,...rank,...navigation,...venue,...(body.communityDiscountPercent===undefined?{}:{communityDiscountPercent:(()=>{const p=num(body.communityDiscountPercent,0,100,'скидка PullUp!');if(!Number.isInteger(p))fail('Скидка должна быть целым процентом');return type==='business'?p:0;})()}),...(photoUrl===undefined?{}:{photo:{url:photoUrl,thumbUrl:photoUrl,creditUrl:''}}),type,title:str(body.title,100,'название',true),description:str(body.description,3000,'описание'),sourceUrl,
+ return {...osmLink,...rank,...navigation,...venue,...(body.activityEnabled===undefined?{}:{activityEnabled:body.activityEnabled===true}),...(body.studentDiscountPercent===undefined?{}:{studentDiscountPercent:(()=>{const p=num(body.studentDiscountPercent,0,100,'студенческая скидка');if(!Number.isInteger(p))fail('Скидка должна быть целым процентом');return type==='business'?p:0;})()}),...(body.communityDiscountPercent===undefined?{}:{communityDiscountPercent:(()=>{const p=num(body.communityDiscountPercent,0,100,'скидка PullUp!');if(!Number.isInteger(p))fail('Скидка должна быть целым процентом');return type==='business'?p:0;})()}),...(photoUrl===undefined?{}:{photo:{url:photoUrl,thumbUrl:photoUrl,creditUrl:''}}),type,title:str(body.title,100,'название',true),description:str(body.description,3000,'описание'),sourceUrl,
  lat:num(body.lat,-85,85,'широта'),lon:num(body.lon,-180,180,'долгота'),height:num(body.height,-20,100,'высота'),arHeightStandardized:true,
  visibilityRadius:num(body.visibilityRadius,10,1000,'радиус видимости'),interactionRadius:num(body.interactionRadius,1,1000,'радиус действия'),
  ...(body.socialEventUntil===undefined?{}:{socialEventUntil:validateSocialEventUntil(body.socialEventUntil)}),mapIcon:str(body.mapIcon,16,'иконка'),...(body.mapCategory===undefined?{}:{mapCategory:en(body.mapCategory,["","restaurant","bar","coffee","bakery","confectionery","fastfood","shop","clothes","souvenir","beauty","hair","nails","spa","pharmacy","medical","fitness","event","culture","nightclub","hotel","bonus","park","transport","history","other"],'иконка на карте')}),ar:{mode,assetUrl,scale:num(body.ar?.scale,.1,10,'масштаб')},
@@ -2476,7 +2648,7 @@ async function seedCityCatalog(){
 async function start(){
  await mongoose.connect(process.env.MONGO_URI,{maxPoolSize:5,serverSelectionTimeoutMS:5000});
  await migratePermanentPools();
- await Promise.all([User.init(),WorldObject.init(),LoginSession.init(),OAuthFlow.init(),Friendship.init(),CommunityMember.init(),CommunityCircle.init(),CircleReport.init(),CouponTicket.init(),VenueOverlap.init()]);
+ await Promise.all([User.init(),WorldObject.init(),LoginSession.init(),OAuthFlow.init(),Friendship.init(),CommunityMember.init(),CommunityCircle.init(),CircleReport.init(),CouponTicket.init(),VenueOverlap.init(),StudentPrivilege.init(),FeedPost.init(),FeedReaction.init(),FeedComment.init(),ActivityClaim.init()]);
  await seedCityCatalog();
  console.log('MongoDB connected');
  server.listen(PORT,'127.0.0.1',()=>{
