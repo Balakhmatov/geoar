@@ -21,8 +21,8 @@ if (!SECRET || SECRET.length < 48) throw new Error('Invalid JWT_SECRET');
 
 app.set('trust proxy', 'loopback');
 app.use(helmet());
-const smallJson=express.json({limit:'32kb'}),avatarJson=express.json({limit:'400kb'});
-app.use((req,res,next)=>(((req.method==='PATCH'&&req.path==='/api/me')||(req.method==='POST'&&req.path==='/api/feed/posts'))?avatarJson:smallJson)(req,res,next));
+const smallJson=express.json({limit:'32kb'}),avatarJson=express.json({limit:'400kb'}),feedJson=express.json({limit:'900kb'});
+app.use((req,res,next)=>(req.method==='POST'&&req.path==='/api/feed/posts'?feedJson:req.method==='PATCH'&&req.path==='/api/me'?avatarJson:smallJson)(req,res,next));
 app.use('/api',rateLimit({windowMs:60000,limit:240,standardHeaders:true,legacyHeaders:false}));
 
 const userSchema = new mongoose.Schema({
@@ -246,7 +246,7 @@ const StudentPrivilege=mongoose.model('StudentPrivilege',studentPrivilegeSchema,
 function studentActive(p,now=new Date()){return p?.state==='approved'&&p.validUntil&&+new Date(p.validUntil)>+now;}
 const feedPostSchema=new mongoose.Schema({
  author:{type:mongoose.Schema.Types.ObjectId,required:true},kind:{type:String,enum:['post','poll','achievement'],required:true},audience:{type:String,enum:['public','friends'],default:'public'},text:{type:String,default:'',maxlength:2000},
- photo:{type:String,default:'',select:false},hasPhoto:{type:Boolean,default:false},options:{type:[String],default:undefined},activityId:{type:mongoose.Schema.Types.ObjectId,default:undefined}
+ photo:{type:String,default:'',select:false},photos:{type:[String],default:undefined,select:false},photoCount:{type:Number,min:0,max:5,default:undefined},hasPhoto:{type:Boolean,default:false},options:{type:[String],default:undefined},activityId:{type:mongoose.Schema.Types.ObjectId,default:undefined}
 },{timestamps:true});
 feedPostSchema.index({createdAt:-1,_id:-1});feedPostSchema.index({author:1,createdAt:-1});feedPostSchema.index({author:1,activityId:1},{unique:true,partialFilterExpression:{kind:'achievement'}});
 const FeedPost=mongoose.model('FeedPost',feedPostSchema,'feed_posts');
@@ -1178,7 +1178,7 @@ async function feedPostViews(rows,owner){
  const byId=new Map(users.map(u=>[String(u._id),u])),objectBy=new Map(objects.map(o=>[String(o._id),o.title]));
  return rows.filter(p=>byId.has(String(p.author))).map(p=>{
  const id=String(p._id),stats=counts.filter(x=>String(x._id.post)===id),my=mine.filter(x=>String(x.postId)===id),votes=(p.options||[]).map((_,i)=>stats.filter(x=>x._id.kind==='vote'&&x._id.choice===i).reduce((a,x)=>a+x.count,0));
- return {id,kind:p.kind,author:feedAuthor(byId.get(String(p.author))),mine:String(p.author)===owner,audience:p.audience,text:p.text,hasPhoto:!!p.hasPhoto,createdAt:p.createdAt,likes:stats.filter(x=>x._id.kind==='like').reduce((a,x)=>a+x.count,0),liked:my.some(x=>x.kind==='like'),comments:commentCounts.find(x=>String(x._id)===id)?.count||0,options:p.options||[],votes,choice:my.find(x=>x.kind==='vote')?.choice??null,activityId:p.activityId?String(p.activityId):null,activityTitle:objectBy.get(String(p.activityId))||''};
+ return {id,kind:p.kind,author:feedAuthor(byId.get(String(p.author))),mine:String(p.author)===owner,audience:p.audience,text:p.text,hasPhoto:!!p.hasPhoto,photoCount:p.photoCount??(p.hasPhoto?1:0),createdAt:p.createdAt,likes:stats.filter(x=>x._id.kind==='like').reduce((a,x)=>a+x.count,0),liked:my.some(x=>x.kind==='like'),comments:commentCounts.find(x=>String(x._id)===id)?.count||0,options:p.options||[],votes,choice:my.find(x=>x.kind==='vote')?.choice??null,activityId:p.activityId?String(p.activityId):null,activityTitle:objectBy.get(String(p.activityId))||''};
  });
 }
 app.get('/api/feed',auth,feedReadLimit,route(async(req,res)=>{
@@ -1200,23 +1200,25 @@ app.get('/api/feed',auth,feedReadLimit,route(async(req,res)=>{
  combined.sort((a,b)=>(+new Date(b.date||0)-+new Date(a.date||0))||a.kind.localeCompare(b.kind)||b.key.localeCompare(a.key));
  const page=combined.slice(offset,offset+limit),stored=await feedPostViews(page.filter(x=>x.kind==='stored').map(x=>x.p),ctx.owner),postBy=new Map(stored.map(p=>[p.id,p]));
  const claims=await ActivityClaim.find({userId:ctx.owner,objectId:{$in:page.filter(x=>x.kind==='activity').map(x=>x.p._id)}}).select('objectId').lean(),claimed=new Set(claims.map(x=>String(x.objectId)));
- const items=page.map(x=>{const p=x.p;if(x.kind==='stored')return postBy.get(x.key);if(x.kind==='pool'){const u=authorBy.get(String(p.userId));return {kind:'pool',id:x.key,author:feedAuthor(u),placeId:String(p.placeId),placeTitle:placeBy.get(String(p.placeId))?.title||'',createdAt:p.updatedAt,likes:(p.likes||[]).length,views:(p.viewers||[]).length,viewed:(p.viewers||[]).some(id=>String(id)===ctx.owner)};}
+ const items=page.map(x=>{const p=x.p;if(x.kind==='stored')return postBy.get(x.key);if(x.kind==='pool'){const u=authorBy.get(String(p.userId));return {kind:'pool',id:x.key,author:feedAuthor(u),placeId:String(p.placeId),placeTitle:placeBy.get(String(p.placeId))?.title||'',createdAt:p.updatedAt,likes:(p.likes||[]).length,liked:(p.likes||[]).some(id=>String(id)===ctx.owner),views:(p.viewers||[]).length,viewed:(p.viewers||[]).some(id=>String(id)===ctx.owner)};}
  return {kind:x.kind,id:x.key,placeId:x.key,title:p.title,createdAt:x.date,regular:p.communityDiscountPercent||0,student:p.studentDiscountPercent||0,until:p.socialEventUntil||null,claimed:claimed.has(x.key)};
  }).filter(Boolean);
  feedNoStore(res);res.json({items,more:combined.length>offset+limit});
 }));
 app.post('/api/feed/posts',auth,registeredOnly,feedWriteLimit,route(async(req,res)=>{
- const b=req.body||{},text=feedText(b.text,2000),kind=b.kind,audience=b.audience,photo=b.photo??'';
- if(!['post','poll'].includes(kind)||!['public','friends'].includes(audience)||text===null||!validAvatarJpeg(photo,350000))return res.status(400).json({error:'Проверь публикацию'});
+ const b=req.body||{},text=feedText(b.text,2000),kind=b.kind,audience=b.audience??'public';
+ const legacy=b.photos===undefined,photos=legacy?(b.photo?[b.photo]:[]):b.photos;
+ if(!['post','poll'].includes(kind)||!['public','friends'].includes(audience)||text===null||!Array.isArray(photos)||photos.length>5||photos.some(p=>!p||!validAvatarJpeg(p,legacy?350000:175000)))return res.status(400).json({error:'Проверь публикацию: до пяти фотографий'});
  let options;
- if(kind==='poll'){options=Array.isArray(b.options)?b.options.map(x=>feedText(x,100)):[];if(!text||photo||options.length<2||options.length>5||options.some(x=>!x)||new Set(options.map(x=>x.toLowerCase())).size!==options.length)return res.status(400).json({error:'Вопрос и 2–5 разных вариантов ответа'});}
- else if(!text&&!photo)return res.status(400).json({error:'Добавь текст или фото'});
- const p=await FeedPost.create({author:req.userId,kind,audience,text,photo,hasPhoto:!!photo,options});feedNoStore(res);res.status(201).json({id:String(p._id)});
+ if(kind==='poll'){options=Array.isArray(b.options)?b.options.map(x=>feedText(x,100)):[];if(!text||photos.length||options.length<2||options.length>5||options.some(x=>!x)||new Set(options.map(x=>x.toLowerCase())).size!==options.length)return res.status(400).json({error:'Вопрос и 2–5 разных вариантов ответа'});}
+ else if(!text&&!photos.length)return res.status(400).json({error:'Добавь текст или фото'});
+ const p=await FeedPost.create({author:req.userId,kind,audience,text,photos,photoCount:photos.length,hasPhoto:photos.length>0,options});feedNoStore(res);res.status(201).json({id:String(p._id)});
 }));
 app.get('/api/feed/posts/:id/photo',auth,route(async(req,res)=>{
  const p=await readableFeedPost(req.userId,req.params.id);if(!p?.hasPhoto)return res.sendStatus(404);
- const row=await FeedPost.findById(p._id).select('+photo').lean();if(!row?.photo)return res.sendStatus(404);
- feedNoStore(res);res.type('image/jpeg').send(Buffer.from(row.photo.split(',')[1],'base64'));
+ const index=req.query.index===undefined?0:Number(req.query.index);if(!Number.isInteger(index)||index<0||index>=5)return res.sendStatus(404);
+ const row=await FeedPost.findById(p._id).select('+photo +photos').lean();const photo=row?.photos?.length?row.photos[index]:index===0?row?.photo:null;if(!photo)return res.sendStatus(404);
+ feedNoStore(res);res.type('image/jpeg').send(Buffer.from(photo.split(',')[1],'base64'));
 }));
 app.put('/api/feed/posts/:id/like',auth,registeredOnly,feedWriteLimit,route(async(req,res)=>{
  const p=await readableFeedPost(req.userId,req.params.id);if(!p)return res.sendStatus(404);
