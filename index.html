@@ -7790,7 +7790,7 @@ $('urbanPlaceBonus').onclick=openPlaceCoupon;$('urbanPlaceCoupon').onclick=openP
  function sync(){
   syncOwner();const visible=ownVisible();
   if(!visible){section.hidden=true;wasOwn=false;return;}
-  if(!wasOwn){render();if(Date.now()-loadedAt>45000)load();}
+  if(!wasOwn){render();if(Date.now()-loadedAt>45000)load();}else if(Date.now()-loadedAt>5*60000)load();
   wasOwn=true;
  }
  $('urbanPeopleClose').onclick=()=>{closed=true;section.hidden=true;try{sessionStorage.setItem('pullup.suggestions.closed.'+owner,'1');}catch{}};
