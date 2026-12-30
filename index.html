@@ -1321,21 +1321,21 @@ body.publicAR #tourVisitToast{position:fixed;z-index:8;top:calc(78px + env(safe-
 .urbanSettingsInner{max-width:560px;margin:0 auto}
 .urbanSettingsHeader{display:flex;align-items:center;gap:12px;margin:0 0 22px}
 #urbanSettings .urbanSettingsHeader button{width:38px;height:38px;display:grid;place-items:center;flex:none;padding:0;background:transparent;color:var(--pu-ink)}
-.urbanSettingsHeader h1{font-size:clamp(22px,6vw,29px);font-weight:850;letter-spacing:-.7px;line-height:1.15;margin:0}
+.urbanSettingsHeader h1{font-size:clamp(22px,6vw,29px);font-weight:500;letter-spacing:-.7px;line-height:1.15;margin:0}
 #urbanSettings .urbanSettingsAccount{display:flex;align-items:center;gap:13px;width:100%;text-align:left;background:transparent;color:var(--pu-ink);padding:6px 0 18px;border-bottom:1px solid var(--pu-line);border-radius:0}
 .urbanSettingsAvatar{display:grid;place-items:center;width:53px;height:53px;border-radius:50%;overflow:hidden;flex:none;background:var(--pu-soft);color:var(--pu-indigo);font-weight:800;font-size:20px}
 .urbanSettingsAvatar img{width:100%;height:100%;object-fit:cover}
 .urbanSettingsAccount>span:nth-child(2){min-width:0;flex:1}
-.urbanSettingsAccount b,.urbanSettingsText b{display:block;font-size:15px;line-height:1.3;font-weight:750;overflow-wrap:anywhere}
+.urbanSettingsAccount b,.urbanSettingsText b{display:block;font-size:15px;line-height:1.3;font-weight:400;overflow-wrap:anywhere}
 .urbanSettingsAccount small,.urbanSettingsText small{display:block;font-size:12px;line-height:1.4;margin-top:3px;color:var(--pu-muted)}
 .urbanSettingsGroup{padding:17px 0 10px;border-bottom:1px solid var(--pu-line)}
-.urbanSettingsGroup h2{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:750;color:var(--pu-muted);margin:0 0 6px}
+.urbanSettingsGroup h2{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:500;color:var(--pu-muted);margin:0 0 6px}
 #urbanSettings .urbanSettingsRow{display:flex;align-items:center;width:100%;gap:13px;min-height:51px;text-align:left;background:transparent;border:0;border-radius:10px;color:var(--pu-ink);padding:9px 0}
 #urbanSettings .urbanSettingsRow:active{background:#535ccb0c}
 .urbanSettingsIcon{display:grid;place-items:center;flex:none;width:29px;height:29px;color:var(--pu-indigo)}
 .urbanSettingsText{min-width:0;flex:1}
 .urbanSettingsChevron{width:8px;height:8px;flex:none;border-top:1.8px solid var(--pu-muted);border-right:1.8px solid var(--pu-muted);transform:rotate(45deg);margin:0 7px}
-.urbanAdminTag{font-size:9px;font-weight:800;background:var(--pu-soft);color:var(--pu-indigo);padding:3px 6px;border-radius:6px}
+.urbanAdminTag{font-size:9px;font-weight:500;background:var(--pu-soft);color:var(--pu-indigo);padding:3px 6px;border-radius:6px}
 #urbanSettings .urbanSettingsRow.danger,#urbanSettings .urbanSettingsRow.danger .urbanSettingsIcon{color:#b8393d}
 .urbanSettingsBrand{text-align:center;color:var(--pu-indigo);font-size:18px;font-weight:850;letter-spacing:-.5px;margin:24px 0}
 .urbanSettingsNote,#urbanSettingsStatus,#urbanSettings .analyticsPrivacy p{font-size:14px;line-height:1.5;color:var(--pu-muted)}
@@ -1388,6 +1388,9 @@ body.publicAR #tourVisitToast{position:fixed;z-index:8;top:calc(78px + env(safe-
 
 /* Consistent two-tone PullUp! wordmark. */
 .puWordmark{color:#29283D;font-weight:inherit;white-space:nowrap}.puWordmark>span{color:#535CCB}
+
+/* Settings typography: regular labels, restrained section hierarchy. */
+#mapHome #urbanSettings .urbanSettingsRow,#mapHome #urbanSettings .urbanSettingsAccount,#mapHome #urbanSettings .urbanSettingsText small,#mapHome #urbanSettings .urbanSettingsAccount small,#mapHome #urbanSettings .urbanSettingsHiddenRow button,#mapHome #urbanSettings .analyticsPrivacy label{font-weight:400}
 </style></head><body><aside id="startupRecovery" class="startupLoading" role="status"><div class="launchArtwork"><img alt="" src="./LaunchCat.png?v=14"><strong><span class="puWordmark">Pull<span>Up!</span></span></strong></div><noscript><style>#startupRecovery.startupLoading .recoveryCard{display:block}#startupRecovery.startupLoading .launchArtwork{display:none}</style></noscript><div class="recoveryCard"><h2><span class="puWordmark">Pull<span>Up!</span></span></h2><p id="startupMessage">Открываем PullUp!…</p><a id="startupRetry" href="./">Попробовать снова</a><button type="button" class="recoverySecondary" id="startupCopy">Скопировать ссылку</button><noscript><p>Для PullUp! необходим JavaScript. Открой приложение в обычном браузере.</p></noscript></div></aside>
 <script>
 /*
