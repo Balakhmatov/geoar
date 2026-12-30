@@ -198,17 +198,6 @@ async function recommendPeople(owner){
  }
  return out.sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id)).slice(0,20).map(({score,...p})=>p);
 }
-const recommendationLimit=rateLimit({windowMs:60000,limit:12,standardHeaders:true,legacyHeaders:false,keyGenerator:req=>String(req.userId)});
-app.get('/api/me/recommendations',auth,registeredOnly,recommendationLimit,route(async(req,res)=>{
- res.set('Cache-Control','private, no-store').json(await recommendPeople(req.userId));
-}));
-app.put('/api/me/recommendations/:id/dismiss',auth,registeredOnly,recommendationLimit,route(async(req,res)=>{
- const id=req.params.id;if(!mongoose.isValidObjectId(id)||id===req.userId)return res.status(400).json({error:'Неверный пользователь'});
- const oid=new mongoose.Types.ObjectId(id);
- const r=await User.updateOne({_id:req.userId,$or:[{dismissedPeople:oid},{$expr:{$lt:[{$size:{$ifNull:['$dismissedPeople',[]]}},500]}}]},{$addToSet:{dismissedPeople:oid}});
- if(!r.matchedCount)return res.status(409).json({error:'Достигнут лимит скрытых рекомендаций'});
- res.json({ok:true});
-}));
 const circleSchema=new mongoose.Schema({
  placeId:{type:mongoose.Schema.Types.ObjectId,required:true},userId:{type:mongoose.Schema.Types.ObjectId,required:true},
  mime:{type:String,enum:['video/mp4','video/webm'],required:true},media:{type:Buffer,required:true,select:false},
@@ -680,6 +669,17 @@ app.put('/api/location',auth,route(async(req,res)=>{
  notifyMap();res.set('Cache-Control','no-store').json({ok:true,locationAt:user.location.updatedAt,accuracy:user.location.accuracy,exactPublic:user.visibility==='public'&&user.exactPublic===true});
 }));
 // Friendships are mutual, explicitly accepted and removable by either participant.
+const recommendationLimit=rateLimit({windowMs:60000,limit:12,standardHeaders:true,legacyHeaders:false,keyGenerator:req=>String(req.userId)});
+app.get('/api/me/recommendations',auth,registeredOnly,recommendationLimit,route(async(req,res)=>{
+ res.set('Cache-Control','private, no-store').json(await recommendPeople(req.userId));
+}));
+app.put('/api/me/recommendations/:id/dismiss',auth,registeredOnly,recommendationLimit,route(async(req,res)=>{
+ const id=req.params.id;if(!mongoose.isValidObjectId(id)||id===req.userId)return res.status(400).json({error:'Неверный пользователь'});
+ const oid=new mongoose.Types.ObjectId(id);
+ const r=await User.updateOne({_id:req.userId,$or:[{dismissedPeople:oid},{$expr:{$lt:[{$size:{$ifNull:['$dismissedPeople',[]]}},500]}}]},{$addToSet:{dismissedPeople:oid}});
+ if(!r.matchedCount)return res.status(409).json({error:'Достигнут лимит скрытых рекомендаций'});
+ res.json({ok:true});
+}));
 app.get('/api/friends',auth,registeredOnly,route(async(req,res)=>{
  const rows=await Friendship.find({members:req.userId}).limit(300).lean();
  const ids=rows.map(row=>row.members.find(id=>String(id)!==req.userId)).filter(Boolean);
