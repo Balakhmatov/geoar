@@ -43,6 +43,7 @@ const userSchema = new mongoose.Schema({
  exactFriends:{type:Boolean,default:false},
  exactPublic:{type:Boolean,default:false},
  lastSeenAt:{type:Date,default:Date.now},
+ favoritePlaces:{type:[mongoose.Schema.Types.ObjectId],default:undefined,select:false},
  tourVisits:{type:Map,of:Date,default:undefined},
  tourProgress:{type:Map,of:new mongoose.Schema({visited:{type:[String],default:[]},startedAt:Date,completedAt:Date,mode:{type:String,enum:['walk','car'],default:'walk'}},{_id:false}),default:undefined},
  location:{lat:Number,lon:Number,publicLat:Number,publicLon:Number,accuracy:Number,updatedAt:Date}
@@ -984,6 +985,41 @@ app.get('/api/communities/mine',auth,registeredOnly,route(async(req,res)=>{
  const rows=await CommunityMember.find({userId:req.userId,following:true}).sort({updatedAt:-1}).limit(300).select('placeId').lean();
  const places=await WorldObject.find({_id:{$in:rows.map(r=>r.placeId)},...communityFilter()}).select('title type mapIcon mapCategory photo lat lon').lean();
  res.set('Cache-Control','no-store').json(places);
+}));
+
+// Private profile content: account-owned favorites and currently active place circles.
+app.get('/api/me/profile-content',auth,registeredOnly,route(async(req,res)=>{
+ const owner=req.userId,now=new Date();
+ const [user,friendCount,memberships,clips]=await Promise.all([
+  User.findById(owner).select('name login avatarPhoto +favoritePlaces tourProgress tourVisits').lean(),
+  Friendship.countDocuments({members:owner,status:'accepted'}),
+  CommunityMember.find({userId:owner,following:true}).sort({updatedAt:-1}).limit(300).select('placeId').lean(),
+  CommunityCircle.find({userId:owner,expiresAt:{$gt:now}}).sort({updatedAt:-1}).limit(60).select('placeId updatedAt viewers likes').lean()
+ ]);
+ if(!user)return res.status(401).json({error:'Требуется вход'});
+ const favorites=(user.favoritePlaces||[]).map(String),subscriptions=memberships.map(p=>String(p.placeId));
+ const ids=[...new Set([...favorites,...subscriptions,...clips.map(p=>String(p.placeId))])];
+ const places=await WorldObject.find({_id:{$in:ids},...communityFilter(now)}).select('title type mapIcon mapCategory photo').lean();
+ const byId=new Map(places.map(p=>[String(p._id),p]));
+ const placeIds=values=>values.filter(id=>byId.has(id));
+ const activeSubscriptions=placeIds(subscriptions),activeFavorites=placeIds(favorites);
+ const progress=touristProgressView(user.tourProgress,user.tourVisits);
+ res.set('Cache-Control','private, no-store').json({
+  friends:friendCount,following:activeSubscriptions.length,visited:Object.keys(progress._visits||{}).length,
+  subscriptions:activeSubscriptions,favorites:activeFavorites,places,
+  circles:clips.filter(p=>byId.has(String(p.placeId))).map(p=>({id:String(p._id),placeId:String(p.placeId),placeTitle:byId.get(String(p.placeId)).title,userId:owner,name:user.name,login:user.login,avatarPhoto:user.avatarPhoto||'',mine:true,updatedAt:p.updatedAt,views:(p.viewers||[]).length,likes:(p.likes||[]).length,liked:false}))
+ });
+}));
+app.put('/api/me/favorites/:id',auth,registeredOnly,route(async(req,res)=>{
+ const id=String(req.params.id),favorite=req.body?.favorite;
+ if(!mongoose.isValidObjectId(id)||typeof favorite!=='boolean')return res.status(400).json({error:'Неверное место или действие'});
+ if(favorite&&!await findCommunity(id))return res.status(404).json({error:'Место недоступно'});
+ const oid=new mongoose.Types.ObjectId(id);
+ if(favorite){
+  const result=await User.updateOne({_id:req.userId,$or:[{favoritePlaces:oid},{$expr:{$lt:[{$size:{$ifNull:['$favoritePlaces',[]]}},300]}}]},{$addToSet:{favoritePlaces:oid}});
+  if(!result.matchedCount)return res.status(409).json({error:'До 300 избранных мест'});
+ }else await User.updateOne({_id:req.userId},{$pull:{favoritePlaces:oid}});
+ res.set('Cache-Control','private, no-store').json({favorite});
 }));
 
 function communityMemberPipeline(placeId,now){
