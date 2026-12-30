@@ -220,9 +220,10 @@ async function currentGuest(req){
  return User.findOne({_id:session.userId,guest:true,guestExpiresAt:{$gt:new Date()}}).select('+avatarFull');
 }
 async function registeredOnly(req,res,next){
- try{const u=await User.findById(req.userId).select('guest').lean();
+ try{const u=await User.findById(req.userId).select('guest username').lean();
  if(!u)return res.status(401).json({error:'Требуется вход'});
  if(u.guest)return res.status(403).json({error:'Для этого действия зарегистрируйся'});
+ if(!publicUsername(u))return res.status(403).json({error:'Заверши настройку аккаунта: укажи уникальное имя пользователя в профиле',code:'USERNAME_REQUIRED'});
  next();}catch(e){next(e);}
 }
 function guestUpgrade(login,name,passwordHash,now=new Date()){
