@@ -646,12 +646,22 @@ app.get('/api/messages',auth,registeredOnly,route(async(req,res)=>{
  const ids=rows.map(r=>r.members.find(id=>String(id)!==owner)).filter(Boolean);
  const keys=ids.map(id=>friendshipKey(owner,id));
  const [users,latest,unread]=await Promise.all([
- User.find({_id:{$in:ids},guest:{$ne:true}}).select('name username avatarPhoto').lean(),
+ User.find({_id:{$in:ids},guest:{$ne:true}}).select('name username avatarPhoto showActivity lastSeenAt').lean(),
  DirectMessage.aggregate([{$match:{conversation:{$in:keys}}},{$sort:{_id:-1}},{$group:{_id:'$conversation',last:{$first:{_id:'$_id',sender:'$sender',recipient:'$recipient',text:'$text',circle:'$circle',createdAt:'$createdAt',readAt:'$readAt'}}}}]),
  DirectMessage.aggregate([{$match:{conversation:{$in:keys},recipient:new mongoose.Types.ObjectId(owner),readAt:null}},{$group:{_id:'$conversation',count:{$sum:1}}}])
  ]);
+ const now=new Date(),hidden=new Set((await hiddenCircleUsers(owner)).map(String));
+ const visibleIds=ids.filter(id=>!hidden.has(String(id)));
+ const activePlaces=visibleIds.length?await WorldObject.find(communityFilter(now)).select('_id').lean():[];
+ const clips=activePlaces.length?await CommunityCircle.aggregate([
+  {$match:{userId:{$in:visibleIds.map(id=>new mongoose.Types.ObjectId(String(id)))},placeId:{$in:activePlaces.map(p=>p._id)},expiresAt:{$gt:now}}},
+  {$project:{userId:1,placeId:1,updatedAt:1,viewed:{$in:[new mongoose.Types.ObjectId(owner),{$ifNull:['$viewers',[]]}]}}},
+  {$sort:{viewed:1,updatedAt:-1}},
+  {$group:{_id:'$userId',clip:{$first:'$ROOT'}}}
+ ]):[];
+ const clipBy=new Map(clips.map(r=>[String(r._id),{id:String(r.clip._id),placeId:String(r.clip.placeId),updatedAt:r.clip.updatedAt,viewed:r.clip.viewed}]));
  const lastBy=new Map(latest.map(x=>[x._id,x.last])),unreadBy=new Map(unread.map(x=>[x._id,x.count]));
- res.set('Cache-Control','no-store').json(users.map(u=>{const key=friendshipKey(owner,u._id),m=lastBy.get(key);return {id:String(u._id),name:u.name,login:publicUsername(u),username:publicUsername(u),avatarPhoto:u.avatarPhoto||'',last:m?directPayload(m):null,unread:unreadBy.get(key)||0};}).sort((a,b)=>+new Date(b.last?.createdAt||0)-+new Date(a.last?.createdAt||0)||a.name.localeCompare(b.name)));
+ res.set('Cache-Control','no-store').json(users.map(u=>{const key=friendshipKey(owner,u._id),m=lastBy.get(key);return {id:String(u._id),name:u.name,login:publicUsername(u),username:publicUsername(u),avatarPhoto:u.avatarPhoto||'',online:u.showActivity!==false&&Date.now()-+new Date(u.lastSeenAt||0)<60000,circle:clipBy.get(String(u._id))||null,last:m?directPayload(m):null,unread:unreadBy.get(key)||0};}).sort((a,b)=>+new Date(b.last?.createdAt||0)-+new Date(a.last?.createdAt||0)||a.name.localeCompare(b.name)));
 }));
 app.get('/api/messages/:id',auth,registeredOnly,route(async(req,res)=>{
  const f=await directFriend(req,res);if(!f)return;
