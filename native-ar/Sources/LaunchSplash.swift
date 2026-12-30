@@ -7,15 +7,15 @@ final class LaunchSplash: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        backgroundColor = UIColor(red: 0.96, green: 0.98, blue: 1, alpha: 1)
+        backgroundColor = UIColor(red: 244.0/255, green: 240.0/255, blue: 231.0/255, alpha: 1)
         autoresizingMask = [.flexibleWidth, .flexibleHeight]
         accessibilityViewIsModal = true
         let cat = UIImageView(image: UIImage(named: "LaunchCat"))
         cat.contentMode = .scaleAspectFit
         let title = UILabel()
         title.text = "PullUp!"
-        title.font = .systemFont(ofSize: 33, weight: .black)
-        title.textColor = UIColor(red: 0.13, green: 0.12, blue: 0.22, alpha: 1)
+        title.font = .systemFont(ofSize: 33, weight: .heavy)
+        title.textColor = UIColor(red: 41.0/255, green: 40.0/255, blue: 61.0/255, alpha: 1)
         artwork.axis = .vertical
         artwork.alignment = .center
         artwork.spacing = 12
@@ -25,8 +25,8 @@ final class LaunchSplash: UIView {
         artwork.translatesAutoresizingMaskIntoConstraints = false
         addSubview(artwork)
         NSLayoutConstraint.activate([
-            cat.widthAnchor.constraint(equalToConstant: 115),
-            cat.heightAnchor.constraint(equalToConstant: 123),
+            cat.widthAnchor.constraint(equalToConstant: 190),
+            cat.heightAnchor.constraint(equalToConstant: 220),
             artwork.centerXAnchor.constraint(equalTo: centerXAnchor),
             artwork.centerYAnchor.constraint(equalTo: centerYAnchor)
         ])
