@@ -46,6 +46,9 @@ const userSchema = new mongoose.Schema({
  lastSeenAt:{type:Date,default:Date.now},
  favoritePlaces:{type:[mongoose.Schema.Types.ObjectId],default:undefined,select:false},
  hiddenCircleUsers:{type:[mongoose.Schema.Types.ObjectId],default:undefined,select:false},
+ discoverable:{type:Boolean,default:true},
+ recommendByPlaces:{type:Boolean,default:false},
+ dismissedPeople:{type:[mongoose.Schema.Types.ObjectId],default:undefined,select:false},
  tourVisits:{type:Map,of:Date,default:undefined},
  tourProgress:{type:Map,of:new mongoose.Schema({visited:{type:[String],default:[]},startedAt:Date,completedAt:Date,mode:{type:String,enum:['walk','car'],default:'walk'}},{_id:false}),default:undefined},
  location:{lat:Number,lon:Number,publicLat:Number,publicLon:Number,accuracy:Number,updatedAt:Date}
@@ -150,6 +153,62 @@ communitySchema.index({placeId:1,following:1});
 communitySchema.index({placeId:1,intent:1,intentUntil:1});
 communitySchema.index({userId:1,following:1});
 const CommunityMember=mongoose.model('CommunityMember',communitySchema,'community_members');
+// Opt-in, short-lived shared public-venue time buckets, not an additional GPS trail.
+const overlapSchema=new mongoose.Schema({userId:{type:mongoose.Schema.Types.ObjectId,required:true},slot:{type:String,required:true},day:{type:Number,required:true},firstAt:Date,lastAt:Date,expiresAt:Date},{versionKey:false});
+overlapSchema.index({userId:1,slot:1},{unique:true});overlapSchema.index({slot:1});overlapSchema.index({expiresAt:1},{expireAfterSeconds:0});
+const VenueOverlap=mongoose.model('VenueOverlap',overlapSchema,'venue_overlaps');
+async function recordVenueOverlap(user,fix){
+ if(user.guest||user.discoverable===false||user.recommendByPlaces!==true||user.visibility==='private'||fix.accuracy>35)return;
+ const now=Date.now(),dy=.0006,dx=dy/Math.max(.15,Math.cos(fix.lat*Math.PI/180));
+ const venues=await WorldObject.find({...communityFilter(new Date(now)),mapCategory:{$in:['restaurant','coffee','bakery','confectionery','fastfood','culture','park','history']},lat:{$gte:fix.lat-dy,$lte:fix.lat+dy},lon:{$gte:fix.lon-dx,$lte:fix.lon+dx}}).select('lat lon interactionRadius').limit(40).lean();
+ const nearest=venues.map(p=>({p,d:communityDistance(fix.lat,fix.lon,p.lat,p.lon)})).filter(x=>x.d<=Math.min(50,Math.max(20,x.p.interactionRadius||25))).sort((a,b)=>a.d-b.d)[0];if(!nearest)return;
+ const bucket=Math.floor(now/900000),slot=crypto.createHmac('sha256',SECRET).update('venue-overlap:'+nearest.p._id+':'+bucket).digest('hex');
+ const at=new Date(now),filter={userId:user._id,slot};
+ try{await VenueOverlap.updateOne(filter,{$setOnInsert:{...filter,day:Math.floor(now/86400000),firstAt:at,expiresAt:new Date((bucket+1)*900000+14*86400000)},$max:{lastAt:at}},{upsert:true});}catch(e){if(e.code!==11000)throw e;}
+}
+function recommendationTicket(owner,id,bucket=Math.floor(Date.now()/600000)){return bucket+'.'+crypto.createHmac('sha256',SECRET).update('recommend-person:'+owner+':'+id+':'+bucket).digest('hex');}
+function validRecommendationTicket(owner,id,value){if(typeof value!=='string'||!/^\d+\.[a-f0-9]{64}$/.test(value))return false;const bucket=Number(value.split('.')[0]),now=Math.floor(Date.now()/600000);if(bucket!==now&&bucket!==now-1)return false;const expected=recommendationTicket(owner,id,bucket);return value.length===expected.length&&crypto.timingSafeEqual(Buffer.from(value),Buffer.from(expected));}
+async function recommendPeople(owner){
+ const user=await User.findById(owner).select('discoverable recommendByPlaces visibility +dismissedPeople +hiddenCircleUsers').lean();if(!user)return [];
+ const oid=new mongoose.Types.ObjectId(owner),relations=await Friendship.find({members:oid}).select('members status').limit(1000).lean();
+ const friends=relations.filter(r=>r.status==='accepted').flatMap(r=>r.members.filter(m=>String(m)!==owner));
+ const excluded=new Set([owner,...relations.flatMap(r=>r.members.map(String)),...(user.dismissedPeople||[]).map(String),...(user.hiddenCircleUsers||[]).map(String)]);
+ const omit=[...excluded].map(id=>new mongoose.Types.ObjectId(id)),scores=new Map();
+ function add(rows,key){for(const r of rows){const id=String(r._id);if(excluded.has(id))continue;const score=scores.get(id)||{id,mutual:0,places:0,overlap:0};score[key]=r.count;scores.set(id,score);}}
+ const ownMemberships=await CommunityMember.find({userId:oid,following:true}).select('placeId').limit(300).lean();
+ const places=await WorldObject.find({_id:{$in:ownMemberships.map(r=>r.placeId)},...communityFilter()}).select('_id').lean();
+ const [mutual,common]=await Promise.all([
+  friends.length?Friendship.aggregate([{$match:{members:{$in:friends},status:'accepted'}},{$unwind:'$members'},{$match:{members:{$nin:omit}}},{$group:{_id:'$members',count:{$sum:1}}},{$sort:{count:-1,_id:1}},{$limit:300}]):[],
+  places.length?CommunityMember.aggregate([{$match:{placeId:{$in:places.map(p=>p._id)},following:true,userId:{$nin:omit}}},{$group:{_id:'$userId',count:{$sum:1}}},{$sort:{count:-1,_id:1}},{$limit:300}]):[]
+ ]);
+ add(mutual,'mutual');add(common,'places');
+ if(user.discoverable!==false&&user.recommendByPlaces===true&&user.visibility!=='private'){
+  const observed={$gte:[{$subtract:['$lastAt','$firstAt']},300000]};
+  const slots=await VenueOverlap.find({userId:oid,expiresAt:{$gt:new Date()},$expr:observed}).select('slot').limit(1400).lean();
+  if(slots.length){const geo=await VenueOverlap.aggregate([{$match:{slot:{$in:slots.map(x=>x.slot)},userId:{$nin:omit},expiresAt:{$gt:new Date()},$expr:observed}},{$group:{_id:'$userId',count:{$sum:1},days:{$addToSet:'$day'}}},{$match:{count:{$gte:3},'days.1':{$exists:true}}},{$sort:{count:-1,_id:1}},{$limit:300}]);add(geo,'overlap');}
+ }
+ if(!scores.size)return [];
+ const users=await User.find({_id:{$in:[...scores.keys()]},guest:{$ne:true},discoverable:{$ne:false},username:{$type:'string'},hiddenCircleUsers:{$ne:oid}}).select('name username avatarPhoto discoverable recommendByPlaces visibility').lean();
+ const out=[];
+ for(const u of users){const id=String(u._id),s=scores.get(id);if(!publicUsername(u))continue;const overlap=u.recommendByPlaces===true&&u.visibility!=='private'?s.overlap:0;
+  if(!s.mutual&&!s.places&&!overlap)continue;
+  const score=s.mutual*8+s.places*3+Math.min(12,overlap);
+  const reason=s.mutual?'Общие друзья: '+s.mutual:s.places?'Общие подписки: '+s.places:'Похожие городские интересы';
+  out.push({id,name:u.name,username:publicUsername(u),avatarPhoto:u.avatarPhoto||'',reason,score,ticket:recommendationTicket(owner,id)});
+ }
+ return out.sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id)).slice(0,20).map(({score,...p})=>p);
+}
+const recommendationLimit=rateLimit({windowMs:60000,limit:12,standardHeaders:true,legacyHeaders:false,keyGenerator:req=>String(req.userId)});
+app.get('/api/me/recommendations',auth,registeredOnly,recommendationLimit,route(async(req,res)=>{
+ res.set('Cache-Control','private, no-store').json(await recommendPeople(req.userId));
+}));
+app.put('/api/me/recommendations/:id/dismiss',auth,registeredOnly,recommendationLimit,route(async(req,res)=>{
+ const id=req.params.id;if(!mongoose.isValidObjectId(id)||id===req.userId)return res.status(400).json({error:'Неверный пользователь'});
+ const oid=new mongoose.Types.ObjectId(id);
+ const r=await User.updateOne({_id:req.userId,$or:[{dismissedPeople:oid},{$expr:{$lt:[{$size:{$ifNull:['$dismissedPeople',[]]}},500]}}]},{$addToSet:{dismissedPeople:oid}});
+ if(!r.matchedCount)return res.status(409).json({error:'Достигнут лимит скрытых рекомендаций'});
+ res.json({ok:true});
+}));
 const circleSchema=new mongoose.Schema({
  placeId:{type:mongoose.Schema.Types.ObjectId,required:true},userId:{type:mongoose.Schema.Types.ObjectId,required:true},
  mime:{type:String,enum:['video/mp4','video/webm'],required:true},media:{type:Buffer,required:true,select:false},
@@ -290,7 +349,7 @@ function ownerEmailHash(email){return crypto.createHmac('sha256',SECRET).update(
 function verifiedOwnerEmail(claims){return !!adminOwnerEmail&&claims.email_verified===true&&typeof claims.email==='string'&&claims.email.trim().toLowerCase()===adminOwnerEmail;}
 function isOwnerAccount(user){return !!adminOwnerEmail&&!!user&&!user.guest&&user.adminGoogleEmailHash===ownerEmailHash(adminOwnerEmail);}
 function profile(user){
- return {id:String(user._id),login:user.guest?'':user.login,username:publicUsername(user),guest:user.guest===true,admin:isOwnerAccount(user),name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,status:user.status||'',visibility:user.visibility,showActivity:user.showActivity,exactFriends:user.exactFriends===true,exactPublic:user.exactPublic===true,lastSeenAt:user.lastSeenAt,location:user.location};
+ return {id:String(user._id),login:user.guest?'':user.login,username:publicUsername(user),guest:user.guest===true,admin:isOwnerAccount(user),name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,status:user.status||'',visibility:user.visibility,showActivity:user.showActivity,discoverable:user.discoverable!==false,recommendByPlaces:user.recommendByPlaces===true,exactFriends:user.exactFriends===true,exactPublic:user.exactPublic===true,lastSeenAt:user.lastSeenAt,location:user.location};
 }
 function normalizeLogin(value){return typeof value==='string'?value.trim().normalize('NFC').toLowerCase():'';}
 function validLogin(value){return /^(?:[a-z0-9_]{3,30}|[а-яё0-9_]{3,30})$/.test(value);}
@@ -549,12 +608,13 @@ app.get('/api/profile-avatar/:id',auth,route(async(req,res)=>{
 app.get('/api/profiles/:id',auth,route(async(req,res)=>{
  const id=String(req.params.id).toLowerCase(),owner=String(req.userId);
  if(!/^[a-f0-9]{24}$/.test(id))return res.status(404).json({error:'Профиль не найден'});
- const user=await User.findById(id).select('name username guest avatarPhoto +avatarFull bio status showActivity lastSeenAt visibility location.updatedAt').lean();
+ const user=await User.findById(id).select('name username guest avatarPhoto +avatarFull bio status showActivity lastSeenAt visibility discoverable +hiddenCircleUsers location.updatedAt').lean();
  if(!user)return res.status(404).json({error:'Профиль не найден'});
  const relation=id===owner?null:await Friendship.findOne({_id:friendshipKey(owner,id),members:owner}).lean();
  const state=friendshipState(relation,owner),now=Date.now(),cutoff=now-7*86400000;
  const mapVisible=(user.visibility==='public'||(state==='accepted'&&user.visibility==='friends'))&&+new Date(user.location?.updatedAt||0)>=cutoff&&+new Date(user.lastSeenAt||0)>=cutoff;
  let allowed=id===owner||!!relation||mapVisible;
+ if(!allowed&&!user.guest&&user.discoverable!==false&&validRecommendationTicket(owner,id,req.query.recommendation)&&!(user.hiddenCircleUsers||[]).some(x=>String(x)===owner))allowed=true;
  if(!allowed&&typeof req.query.place==='string'){
   const place=await findCommunity(req.query.place);
   if(place){const date=new Date(now),[member,clip]=await Promise.all([
@@ -591,6 +651,9 @@ app.patch('/api/me',auth,route(async(req,res)=>{
  update.visibility=body.visibility;
  }
  if(typeof body.showActivity==='boolean')update.showActivity=body.showActivity;
+ if(typeof body.discoverable==='boolean'&&!current.guest)update.discoverable=body.discoverable;
+ if(typeof body.recommendByPlaces==='boolean'&&!current.guest)update.recommendByPlaces=body.recommendByPlaces;
+ if(update.discoverable===false||update.visibility==='private')update.recommendByPlaces=false;
  if(typeof body.exactFriends==='boolean')update.exactFriends=body.exactFriends;
  if(typeof body.exactPublic==='boolean')update.exactPublic=body.exactPublic;
  if(update.visibility&&update.visibility!=='public')update.exactPublic=false;
@@ -598,6 +661,7 @@ app.patch('/api/me',auth,route(async(req,res)=>{
  if(update.visibility==='private')operation.$unset={location:1};
  let user;try{user=await User.findByIdAndUpdate(req.userId,operation,{new:true,runValidators:true});}catch(e){if(e.code===11000)return res.status(409).json({error:'Это имя пользователя уже занято'});throw e;}
  if(!user)return res.status(404).json({error:'User not found'});
+ if(update.recommendByPlaces===false)await VenueOverlap.deleteMany({userId:user._id});
  notifyMap();res.json(profile(user));
 }));
 app.post('/api/presence',auth,route(async(req,res)=>{
@@ -612,6 +676,7 @@ app.put('/api/location',auth,route(async(req,res)=>{
  const location={lat,lon,accuracy,publicLat:Math.round(lat/grid)*grid,publicLon:Math.round(lon/grid)*grid,updatedAt:new Date()};
  const user=await User.findOneAndUpdate({_id:req.userId,visibility:{$in:['public','friends']}},{$set:{location}},{new:true});
  if(!user)return res.status(403).json({error:'Location sharing disabled'});
+ try{await recordVenueOverlap(user,location);}catch(e){console.error('Venue overlap:',e.message);}
  notifyMap();res.set('Cache-Control','no-store').json({ok:true,locationAt:user.location.updatedAt,accuracy:user.location.accuracy,exactPublic:user.visibility==='public'&&user.exactPublic===true});
 }));
 // Friendships are mutual, explicitly accepted and removable by either participant.
@@ -2402,7 +2467,7 @@ async function seedCityCatalog(){
 async function start(){
  await mongoose.connect(process.env.MONGO_URI,{maxPoolSize:5,serverSelectionTimeoutMS:5000});
  await migratePermanentPools();
- await Promise.all([User.init(),WorldObject.init(),LoginSession.init(),OAuthFlow.init(),Friendship.init(),CommunityMember.init(),CommunityCircle.init(),CircleReport.init(),CouponTicket.init()]);
+ await Promise.all([User.init(),WorldObject.init(),LoginSession.init(),OAuthFlow.init(),Friendship.init(),CommunityMember.init(),CommunityCircle.init(),CircleReport.init(),CouponTicket.init(),VenueOverlap.init()]);
  await seedCityCatalog();
  console.log('MongoDB connected');
  server.listen(PORT,'127.0.0.1',()=>{
