@@ -781,6 +781,17 @@ body.publicAR #tourVisitToast{position:fixed;z-index:8;top:calc(78px + env(safe-
 #mapHome #friendsPanel button.friendAccept,#mapHome #authPopupForm button.primary{background:#f83d42;color:white}
 #mapHome #friendRows .friendProfileLink{min-width:0}
 #mapHome #friendRows .friendProfileFace{width:36px;height:36px}
+#mapHome #circleNotificationsBlock{margin-top:24px;padding-top:12px;border-top:1px solid #e8e8ed}
+#mapHome #circleNotificationsBlock h3{margin:0 0 10px;font-size:15px}
+#mapHome #circleNotificationsRows{font-size:13px;color:#62636e}
+#mapHome #circleNotificationsRows .circleNotice{width:100%;display:flex;align-items:center;text-align:left;gap:10px;padding:12px 0;background:transparent;border-radius:0;border-bottom:1px solid #e8e8ed}
+#mapHome .circleNoticeAvatar{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:50%;overflow:hidden;background:#e6d9fc;color:#61449b;font-weight:800}
+#mapHome .circleNoticeAvatar img{width:100%;height:100%;object-fit:cover}
+#mapHome .circleNoticeText{flex:1;min-width:0;display:grid;gap:3px;overflow-wrap:anywhere}
+#mapHome .circleNoticeText b{font-size:14px}
+#mapHome .circleNoticeText small,#circleNotificationsStatus{font-size:12px;color:#62636e}
+#mapHome .circleNoticePlay{background:#f83d42;color:white;border-radius:50%;width:30px;height:30px;display:grid;place-items:center;flex:none}
+
 #mapHome #friendToast{position:fixed;z-index:86;top:calc(env(safe-area-inset-top) + 110px);left:14px;right:14px;max-width:460px;margin:auto;display:flex;align-items:center;gap:4px;padding:5px;background:#252633;color:white;border-radius:16px;box-shadow:0 5px 25px #0003}
 #mapHome #friendToast button{background:transparent;color:white;padding:10px;font-size:13px}
 #mapHome #friendToastOpen{flex:1;text-align:left}
@@ -869,7 +880,7 @@ body.publicAR #tourVisitToast{position:fixed;z-index:8;top:calc(78px + env(safe-
 <div id="oauthChoices" hidden style="display:none;margin:14px 0;text-align:center"><div style="font-size:12px;color:#52675a;margin-bottom:9px">Войти через</div><div style="display:flex;gap:12px;justify-content:center;align-items:center;flex-wrap:wrap"><button id="oauthYandex" type="button" hidden aria-label="Войти через Яндекс ID" title="Войти через Яндекс ID" style="box-sizing:border-box;width:48px;height:48px;min-width:48px;padding:0;border:1px solid #dfe5e0;background:#fff;color:#202720;border-radius:14px;align-items:center;justify-content:center;display:none;box-shadow:none"><svg viewBox="0 0 32 32" width="27" height="27" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#FC3F1D"/><path fill="#fff" d="M18 7h-3c-4 0-6 2-6 5.5 0 2.8 1.4 4.5 3.8 6L8.7 25h4l4.6-7.5-2-1.3c-2-1.3-2.8-2.2-2.8-4 0-1.6 1-2.5 3.1-2.5H18V25h3.5V7z"/></svg></button><button id="oauthVk" type="button" hidden aria-label="Войти через VK ID" title="Войти через VK ID" style="box-sizing:border-box;width:48px;height:48px;min-width:48px;padding:0;border:1px solid #dfe5e0;background:#fff;color:#202720;border-radius:14px;align-items:center;justify-content:center;display:none;box-shadow:none"><svg viewBox="0 0 32 32" width="27" height="27" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0077FF"/><path fill="#fff" d="M17.3 23C9.2 23 5.5 17.5 5.3 9h4.1c.2 6.1 2.9 8.7 5 9.2V9h3.9v5.3c2.1-.2 4.4-2.6 5.2-5.3h3.9c-.6 3.3-3.1 5.7-4.9 6.7 1.8.8 4.6 2.9 5.7 7.3h-4.3c-.9-2.6-3-4.6-5.6-4.9V23z"/></svg></button><button id="oauthTelegram" type="button" hidden aria-label="Войти через Telegram" title="Войти через Telegram" style="box-sizing:border-box;width:48px;height:48px;min-width:48px;padding:0;border:1px solid #dfe5e0;background:#fff;color:#202720;border-radius:14px;align-items:center;justify-content:center;display:none;box-shadow:none"><svg viewBox="0 0 32 32" width="27" height="27" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#229ED9"/><path fill="#fff" d="m6.6 15.4 18-7c.8-.3 1.3.2 1 1.3l-3 14.2c-.2 1-1 1.2-1.8.6l-4.6-3.4-2.2 2.1c-.3.3-.5.5-1 .5l.4-4.8 8.8-8c.4-.4-.1-.5-.6-.2l-10.9 6.9-4.5-1.4c-1-.3-1-.9.4-1.5z"/></svg></button><button id="oauthGoogle" type="button" hidden aria-label="Войти через Google" title="Войти через Google" style="box-sizing:border-box;width:48px;height:48px;min-width:48px;padding:0;border:1px solid #dfe5e0;background:#fff;color:#202720;border-radius:14px;align-items:center;justify-content:center;display:none;box-shadow:none"><svg viewBox="0 0 48 48" width="25" height="25" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.8 6.1-15z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.5l-6.6-5.1c-1.8 1.2-4.1 2-6.9 2-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20 20 0 0 0 24 44z"/><path fill="#FBBC05" d="M12.6 28a12 12 0 0 1 0-8v-5.3H5.8a20 20 0 0 0 0 18.6z"/><path fill="#EA4335" d="M24 11.6c3 0 5.7 1 7.8 3.1l5.8-5.8A19.2 19.2 0 0 0 24 4 20 20 0 0 0 5.8 14.7l6.8 5.3c1.6-4.8 6.1-8.4 11.4-8.4z"/></svg></button></div></div><details id="profilePasswordDetails" open style="margin-top:10px"><summary style="cursor:pointer;font-size:13px;font-weight:600">Вход по логину и паролю</summary><label for="profileLogin">Логин</label><input id="profileLogin" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="30" placeholder="Илья или ilya"><div style="font-size:11px;color:#52675a;margin-top:4px">3–30 символов: кириллица или латиница, цифры и _</div><label for="profileName">Имя (для регистрации)</label><input id="profileName" autocomplete="name" maxlength="50">
 <label for="profilePassword">Пароль</label><input id="profilePassword" type="password" autocomplete="current-password" placeholder="Минимум 8 символов"><div class="adminActions"><button id="profileSignIn" class="primary">Войти</button><button id="profileRegister">Регистрация</button></div></details></div>
 <div id="profileMessage" role="status"></div></div>
-<div id="friendsScreen" role="dialog" aria-modal="true" aria-labelledby="friendsScreenTitle" hidden><div class="socialSheetHeader"><h2 id="friendsScreenTitle">Друзья</h2><button id="friendsClose" type="button" aria-label="Закрыть">×</button></div><div class="friendsTabs" role="group" aria-label="Друзья и уведомления"><button id="friendsTab" type="button" aria-pressed="true">Друзья <span id="friendsCount">0</span></button><button id="requestsTab" type="button" aria-pressed="false">Уведомления <span id="requestsCount">0</span></button></div><section id="friendsPanel" style="border-top:1px solid #e0e8df;margin-top:16px;padding-top:12px"><div id="friendsAddBlock"><div style="font-size:12px;color:#52675a;margin-bottom:8px">Мой логин: <b id="myFriendLogin"></b></div><label for="friendLogin">Добавить по логину</label><div style="display:flex;gap:6px;align-items:center"><input id="friendLogin" autocapitalize="off" autocomplete="off" maxlength="30" placeholder="Логин друга"><button id="friendAdd" type="button" style="flex:none">Добавить</button></div></div><div id="friendRows" style="margin-top:8px"></div><div id="friendMessage" role="status" style="font-size:12px;color:#52675a;margin-top:6px"></div></section></div>
+<div id="friendsScreen" role="dialog" aria-modal="true" aria-labelledby="friendsScreenTitle" hidden><div class="socialSheetHeader"><h2 id="friendsScreenTitle">Друзья</h2><button id="friendsClose" type="button" aria-label="Закрыть">×</button></div><div class="friendsTabs" role="group" aria-label="Друзья и уведомления"><button id="friendsTab" type="button" aria-pressed="true">Друзья <span id="friendsCount">0</span></button><button id="requestsTab" type="button" aria-pressed="false">Уведомления <span id="requestsCount">0</span></button></div><section id="friendsPanel" style="border-top:1px solid #e0e8df;margin-top:16px;padding-top:12px"><div id="friendsAddBlock"><div style="font-size:12px;color:#52675a;margin-bottom:8px">Мой логин: <b id="myFriendLogin"></b></div><label for="friendLogin">Добавить по логину</label><div style="display:flex;gap:6px;align-items:center"><input id="friendLogin" autocapitalize="off" autocomplete="off" maxlength="30" placeholder="Логин друга"><button id="friendAdd" type="button" style="flex:none">Добавить</button></div></div><h3 id="friendRequestsHeading" hidden style="font-size:15px;margin:14px 0 4px">Заявки в друзья</h3><div id="friendRows" style="margin-top:8px"></div><section id="circleNotificationsBlock" hidden><h3>Новые кружки</h3><div id="circleNotificationsRows"></div><div id="circleNotificationsStatus" role="status"></div></section><div id="friendMessage" role="status" style="font-size:12px;color:#52675a;margin-top:6px"></div></section></div>
 <div id="friendToast" hidden role="status"><button id="friendToastOpen" type="button"></button><button id="friendToastClose" type="button" aria-label="Закрыть уведомление">×</button></div>
 <div id="authPopup" role="dialog" aria-modal="true" aria-labelledby="authPopupTitle" hidden><div class="authPopupCard"><div class="socialSheetHeader"><h2 id="authPopupTitle">Войди в PullUp!</h2><button id="authPopupClose" type="button" aria-label="Закрыть">×</button></div><p class="authPopupLead">Добавляй друзей, общайся и открывай город вместе.</p><div id="authPopupForm"></div><div id="authPopupStatus" role="status"></div><button id="authPopupGuest" type="button">Продолжить как гость</button></div></div>
 <div id="adminTools" hidden><button id="adminOpen">Редактор объектов</button><button id="adminNew" hidden>＋ Объект</button><button id="adminFxQuick" hidden>✦ Эффекты</button><button id="adminExit" hidden>Выйти из админки</button><div id="adminPickHint" hidden>Нажми на нужную точку карты <button id="adminCancelPick">Отмена</button></div></div>
@@ -3772,7 +3783,7 @@ async function changeCommunity(body){
  try{
   const data=await profileRequest('/api/communities/'+encodeURIComponent(communityObject.id),'PATCH',body);
   if(epoch!==communityEpoch||myUser?.id!==owner)return;
-  if(body.following!==undefined)geoarTrack(body.following?'follow':'unfollow',communityObject.id);if(body.intent==='here'||body.intent==='going')geoarTrack(body.intent==='here'?'checkin':'going',communityObject.id);communityData.mine=data;if(body.status!==undefined)communityDirty=false;
+  if(body.following!==undefined){geoarTrack(body.following?'follow':'unfollow',communityObject.id);circleNoticeCache.clear();refreshCircleNotifications(true);}if(body.intent==='here'||body.intent==='going')geoarTrack(body.intent==='here'?'checkin':'going',communityObject.id);communityData.mine=data;if(body.status!==undefined)communityDirty=false;
   await refreshCommunity();
  }catch(e){if(epoch===communityEpoch)communityMsg(e.message);}
  finally{if(epoch===communityEpoch){communityBusy=false;renderCommunity();}}
@@ -3830,7 +3841,7 @@ async function loadCircles(){
 }
 function playCircle(p){
  if(!communityObject||!myUser)return;geoarTrack('circle_view',communityObject.id);fxMarkCircleSeen(communityObject.id,p.updatedAt);closeCircle();const v=$('circleVideo');$('circlePreview').classList.add('circleFullscreen');$('communityPage').classList.add('circlePlaying');$('circleClose').textContent='×';$('circleClose').setAttribute('aria-label','Закрыть кружок');$('circlePreview').hidden=false;
- $('circleAuthor').hidden=false;putAvatar($('circleAuthorFace'),p.avatarPhoto,p.name);$('circleAuthorName').textContent=p.name;$('circleAuthorNick').textContent=p.login?'@'+p.login:'';$('circleAuthor').onclick=()=>openProfileFrom({id:p.userId,name:p.name,avatarPhoto:p.avatarPhoto},{source:'community',place:communityObject?.id});$('circleHint').textContent=elapsedLabel(Date.parse(p.updatedAt));$('circleDelete').hidden=!p.mine;activeCircleReaction=p;showCircleReaction(p);v.onplaying=()=>{v.onplaying=null;if(activeCircleReaction===p&&!p.mine)reactCircle('view');};v.controls=true;v.src='/api/communities/'+encodeURIComponent(communityObject.id)+'/circles/'+encodeURIComponent(p.id)+'?t='+encodeURIComponent(p.updatedAt);v.play().catch(()=>{});
+ $('circleAuthor').hidden=false;putAvatar($('circleAuthorFace'),p.avatarPhoto,p.name);$('circleAuthorName').textContent=p.name;$('circleAuthorNick').textContent=p.login?'@'+p.login:'';$('circleAuthor').onclick=()=>openProfileFrom({id:p.userId,name:p.name,avatarPhoto:p.avatarPhoto},{source:'community',place:communityObject?.id});$('circleHint').textContent=elapsedLabel(Date.parse(p.updatedAt));$('circleDelete').hidden=!p.mine;activeCircleReaction=p;showCircleReaction(p);v.onplaying=()=>{v.onplaying=null;if(activeCircleReaction===p&&!p.mine){markCircleNotificationViewed(p);reactCircle('view');}};v.controls=true;v.src='/api/communities/'+encodeURIComponent(communityObject.id)+'/circles/'+encodeURIComponent(p.id)+'?t='+encodeURIComponent(p.updatedAt);v.play().catch(()=>{});
 }
 function circleVideoConstraints(facing,exact=false){
  return {facingMode:exact?{exact:facing}:{ideal:facing},width:{ideal:360},height:{ideal:360},frameRate:{ideal:20,max:24}};
@@ -4046,15 +4057,94 @@ $('profileShare').onchange=syncProfileVisibility;
 function renderProfile(){syncDirectAccount();syncFriendsAccount();if(myUser&&!myUser.guest)closeAuthPrompt();refreshMyAvatar();const guest=myUser?.guest===true;$('profileGuest').hidden=!!myUser&&!guest;$('profileAccount').hidden=!myUser;$('guestIntro').hidden=!guest;$('registeredStatus').hidden=guest;$('profileExactFriendsLabel').hidden=guest;$('friendsPanel').hidden=guest;const registered=!!myUser&&!guest;$('profileAccountActions').hidden=!registered;$('profileAccountActions').style.display=registered?'flex':'none';$('profileAdminOpen').hidden=!registered||myUser.admin!==true;$('profileResetGuest').hidden=!guest;$('profileShare').querySelector('option[value="friends"]').disabled=guest;if(myUser){$('profileEditName').value=myUser.name;if(guest&&!$('profileName').value&&myUser.name!=='Гость')$('profileName').value=myUser.name;$('profileEditStatus').value=myUser.status||'';$('profileStatusCount').textContent=$('profileEditStatus').value.length+'/50';$('profileShare').value=myUser.visibility;$('profileExactPublic').checked=myUser.exactPublic===true;syncProfileVisibility();$('profileExactFriends').checked=myUser.exactFriends===true;$('myFriendLogin').textContent=myUser.login||'';$('profileActivity').checked=myUser.showActivity!==false;publishStatus(mapGps.publishError);}}
 function openProfile(){closeAuthPrompt();loadOAuthChoices();$('profilePanel').hidden=false;profileMsg(restorePending||restoreBusy?'Восстанавливаем сохранённую сессию…':'');renderProfile();if(myUser)refreshFriends();if(restorePending&&!restoreBusy)restoreProfile();}
 let friendBusy=false,friendsOwner='',friendsMode='friends',friendsRows=null,friendsLoading=false,friendsSeq=0,friendsSignature='',friendToastTimer=null;
+let circleNotices=null,circleNoticeBusy=false,circleNoticeSeq=0,circleNoticeAt=0,circleNoticeSeen=new Set(),circleNoticeCache=new Map(),circleNoticeSignature='';
+function circleNoticeKey(p){return String(p.id)+':'+String(Date.parse(p.updatedAt));}
+function resetCircleNotifications(owner){
+ circleNoticeSeq++;circleNoticeBusy=false;circleNoticeAt=0;circleNotices=null;circleNoticeCache.clear();circleNoticeSignature='';circleNoticeSeen=new Set();
+ if(owner){try{const rows=JSON.parse(localStorage.getItem('geoar.circleNotices.'+owner)||'[]');if(Array.isArray(rows))circleNoticeSeen=new Set(rows.filter(x=>typeof x==='string').slice(-400));}catch{}}
+ $('circleNotificationsRows').replaceChildren();$('circleNotificationsStatus').textContent='';
+}
+function updateNotificationBadge(){
+ const requests=(friendsRows||[]).filter(p=>p.state==='incoming').length,circles=(circleNotices||[]).length,n=requests+circles;
+ $('requestsCount').textContent=String(n);$('requestsBadge').textContent=n>99?'99+':String(n);$('requestsBadge').hidden=!n;
+ $('requestsOpen').setAttribute('aria-label','Уведомления'+(n?': '+n:''));
+}
+function renderCircleNotifications(){
+ const block=$('circleNotificationsBlock');block.hidden=friendsMode!=='requests';if(block.hidden||$('friendsScreen').hidden)return;
+ const signature=JSON.stringify(circleNotices);if(signature===circleNoticeSignature)return;circleNoticeSignature=signature;
+ const list=$('circleNotificationsRows');list.replaceChildren();
+ if(!circleNotices?.length){list.textContent=circleNotices===null?'Загрузка…':'Новых кружков нет';return;}
+ for(const p of circleNotices){
+  const button=document.createElement('button');button.type='button';button.className='circleNotice';
+  const face=document.createElement('span');face.className='circleNoticeAvatar';putAvatar(face,p.avatarPhoto,p.name);
+  const text=document.createElement('span');text.className='circleNoticeText';const name=document.createElement('b');name.textContent=p.placeTitle;const desc=document.createElement('span');desc.textContent=p.name+' · новый кружок';const time=document.createElement('small');time.textContent=elapsedLabel(Date.parse(p.updatedAt));text.append(name,desc,time);
+  const play=document.createElement('span');play.className='circleNoticePlay';play.textContent='▶';button.append(face,text,play);
+  button.onclick=async()=>{
+   if(button.disabled)return;button.disabled=true;const owner=friendsOwner;
+   try{let place=serverObjects.find(o=>o.id===p.placeId);if(!place){await loadWorld();place=serverObjects.find(o=>o.id===p.placeId);}if(owner!==friendsOwner||$('friendsScreen').hidden)return;
+    if(!isCommunity(place)){ $('circleNotificationsStatus').textContent='Заведение пока недоступно';return;}
+    const clips=await profileRequest('/api/communities/'+encodeURIComponent(p.placeId)+'/circles');if(owner!==friendsOwner||$('friendsScreen').hidden)return;
+    const clip=clips.find(c=>c.id===p.id&&circleNoticeKey(c)===circleNoticeKey(p));
+    if(!clip){$('circleNotificationsStatus').textContent='Кружок уже недоступен';refreshCircleNotifications(true);return;}
+    closeFriendsScreen();openCommunity(place);playCircle(clip);
+   }catch(e){if(owner===friendsOwner)$('circleNotificationsStatus').textContent=e.message;}finally{button.disabled=false;}
+  };
+  list.append(button);
+ }
+}
+// Compatibility with an older deployed backend: existing subscription/activity/circle APIs.
+async function legacyCircleNotifications(owner){
+ const [places,activity]=await Promise.all([profileRequest('/api/communities/mine'),profileRequest('/api/place-activity')]);
+ if(owner!==friendsOwner)return [];
+ if(!Array.isArray(places)||!Array.isArray(activity))throw Error('Не удалось загрузить подписки');
+ const latest=new Map(activity.map(a=>[String(a.id),Number(a.circleAt)||0]));
+ const active=places.map(p=>({id:String(p._id),title:p.title,at:latest.get(String(p._id))||0})).filter(p=>p.at>0).sort((a,b)=>b.at-a.at);
+ const ids=new Set(active.map(p=>p.id));for(const id of circleNoticeCache.keys())if(!ids.has(id))circleNoticeCache.delete(id);
+ let index=0,failed=false;
+ async function worker(){while(index<active.length&&owner===friendsOwner){const p=active[index++],cached=circleNoticeCache.get(p.id);
+   if(cached&&cached.at===p.at&&Date.now()-cached.fetched<60000)continue;
+   try{const rows=await profileRequest('/api/communities/'+encodeURIComponent(p.id)+'/circles');if(owner===friendsOwner&&Array.isArray(rows))circleNoticeCache.set(p.id,{at:p.at,fetched:Date.now(),rows:rows.map(r=>({...r,placeId:p.id,placeTitle:p.title}))});}
+   catch(e){if(e.status===404||e.message==='Сервер: HTTP 404'){if(owner===friendsOwner)circleNoticeCache.delete(p.id);}else failed=true;}
+ }}
+ await Promise.all(Array.from({length:Math.min(4,active.length)},()=>worker()));if(owner!==friendsOwner)return [];
+ if(failed&&!circleNoticeCache.size)throw Error('Не удалось загрузить кружки');
+ return active.flatMap(p=>circleNoticeCache.get(p.id)?.rows||[]).filter(p=>!p.mine&&!p.viewed&&Date.parse(p.updatedAt)>Date.now()-86400000).sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt)).slice(0,100);
+}
+async function refreshCircleNotifications(force=false){
+ if(!friendsOwner||mapLeaving||document.hidden||circleNoticeBusy||(!force&&Date.now()-circleNoticeAt<18000))return;
+ const owner=friendsOwner,seq=++circleNoticeSeq;circleNoticeBusy=true;circleNoticeAt=Date.now();
+ try{
+  let rows;
+  try{rows=await profileRequest('/api/notifications/circles');}
+  catch(e){if(e.status!==404&&e.message!=='Сервер: HTTP 404')throw e;rows=await legacyCircleNotifications(owner);}
+  if(owner!==friendsOwner||seq!==circleNoticeSeq||!Array.isArray(rows))return;
+  const previous=new Set((circleNotices||[]).map(circleNoticeKey)),hadRows=circleNotices!==null;
+  circleNotices=rows.filter(p=>!p.mine&&!p.viewed&&!circleNoticeSeen.has(circleNoticeKey(p))).sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt)).slice(0,100);
+  const added=circleNotices.filter(p=>!previous.has(circleNoticeKey(p)));
+  $('circleNotificationsStatus').textContent='';updateNotificationBadge();renderCircleNotifications();
+  if(hadRows&&added.length&&$('friendToast').hidden&&$('friendsScreen').hidden&&$('authPopup').hidden&&$('directPanel').hidden&&$('geoIntro')?.hidden&&!document.hidden){
+   $('friendToastOpen').textContent=added.length===1?'Новый кружок · '+added[0].placeTitle:'Новые кружки в подписках: '+added.length;
+   $('friendToast').hidden=false;clearTimeout(friendToastTimer);friendToastTimer=setTimeout(()=>{$('friendToast').hidden=true;},6000);
+  }
+ }catch(e){if(owner===friendsOwner&&seq===circleNoticeSeq)$('circleNotificationsStatus').textContent='Не удалось обновить кружки';}
+ finally{if(seq===circleNoticeSeq)circleNoticeBusy=false;}
+}
+function markCircleNotificationViewed(p){
+ if(!friendsOwner||p.mine)return;
+ const key=circleNoticeKey(p);circleNoticeSeen.add(key);
+ while(circleNoticeSeen.size>400)circleNoticeSeen.delete(circleNoticeSeen.values().next().value);
+ try{localStorage.setItem('geoar.circleNotices.'+friendsOwner,JSON.stringify([...circleNoticeSeen]));}catch{}
+ if(circleNotices){circleNotices=circleNotices.filter(c=>circleNoticeKey(c)!==key);updateNotificationBadge();renderCircleNotifications();}
+}
 function friendMessage(t){$('friendMessage').textContent=t;}
 function closeFriendsScreen(){$('friendsScreen').hidden=true;}
 function syncFriendsAccount(){
  const owner=myUser&&!myUser.guest?myUser.id:'';
  $('requestsOpen').hidden=!owner;
- if(owner!==friendsOwner){friendsOwner=owner;friendsSeq++;friendsLoading=false;friendsRows=null;friendsSignature='';closeFriendsScreen();$('requestsBadge').hidden=true;$('friendToast').hidden=true;clearTimeout(friendToastTimer);$('friendRows').replaceChildren();$('friendsCount').textContent='0';$('requestsCount').textContent='0';}
+ if(owner!==friendsOwner){friendsOwner=owner;resetCircleNotifications(owner);friendsSeq++;friendsLoading=false;friendsRows=null;friendsSignature='';closeFriendsScreen();$('requestsBadge').hidden=true;$('friendToast').hidden=true;clearTimeout(friendToastTimer);$('friendRows').replaceChildren();$('friendsCount').textContent='0';$('requestsCount').textContent='0';}
 }
 function setFriendsMode(mode){
- friendsMode=mode;friendsSignature='';$('friendsScreenTitle').textContent=mode==='requests'?'Уведомления':'Друзья';$('friendsTab').setAttribute('aria-pressed',String(mode==='friends'));$('requestsTab').setAttribute('aria-pressed',String(mode==='requests'));$('friendsAddBlock').hidden=mode==='requests';renderFriendsRows();
+ friendsMode=mode;friendsSignature='';$('friendsScreenTitle').textContent=mode==='requests'?'Уведомления':'Друзья';$('friendsTab').setAttribute('aria-pressed',String(mode==='friends'));$('requestsTab').setAttribute('aria-pressed',String(mode==='requests'));$('friendsAddBlock').hidden=mode==='requests';$('friendRequestsHeading').hidden=mode!=='requests';renderFriendsRows();renderCircleNotifications();
 }
 function openFriendsScreen(mode='friends'){
  if(!myUser||myUser.guest)return;
@@ -4078,15 +4168,15 @@ function renderFriendsRows(){
  }
 }
 async function refreshFriends(force=false){
- if(!myUser||myUser.guest||(!force&&friendsLoading))return;
+ if(!myUser||myUser.guest)return;
+ refreshCircleNotifications(force);if(!force&&friendsLoading)return;
  const owner=myUser.id,seq=++friendsSeq;friendsLoading=true;
  try{
   const rows=await profileRequest('/api/friends');if(seq!==friendsSeq||myUser?.id!==owner||!Array.isArray(rows))return;
   const previous=new Set((friendsRows||[]).filter(p=>p.state==='incoming').map(p=>p.id));
   const incoming=rows.filter(p=>p.state==='incoming'),added=incoming.filter(p=>!previous.has(p.id));
   const hadRows=friendsRows!==null;friendsRows=rows;
-  $('friendsCount').textContent=String(rows.filter(p=>p.state==='accepted').length);$('requestsCount').textContent=String(incoming.length);
-  $('requestsBadge').textContent=incoming.length>99?'99+':String(incoming.length);$('requestsBadge').hidden=!incoming.length;$('requestsOpen').setAttribute('aria-label','Уведомления'+(incoming.length?': '+incoming.length+' новых заявок':''));
+  $('friendsCount').textContent=String(rows.filter(p=>p.state==='accepted').length);updateNotificationBadge();
   if(hadRows&&added.length&&!document.hidden&&$('friendsScreen').hidden&&$('authPopup').hidden&&$('directPanel').hidden&&$('geoIntro')?.hidden){$('friendToastOpen').textContent=added.length===1?added[0].name+' хочет добавить тебя в друзья':'Новые заявки в друзья: '+added.length;$('friendToast').hidden=false;clearTimeout(friendToastTimer);friendToastTimer=setTimeout(()=>{$('friendToast').hidden=true;},6000);}
   renderFriendsRows();
  }catch(e){if(seq===friendsSeq&&myUser?.id===owner&&!$('friendsScreen').hidden)friendMessage('Не удалось загрузить друзей');}

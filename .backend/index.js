@@ -1023,13 +1023,27 @@ app.get('/api/communities/:id',auth,route(async(req,res)=>{
  const person=r=>{const p=byId.get(String(r.userId));return p?{id:String(p._id),name:p.name,avatarPhoto:p.avatarPhoto||''}:null;};
  res.set('Cache-Control','no-store').json({mine:activeCommunityState(mine),...membership,going,friendCount,friends:friendRows.map(person).filter(Boolean),posts:posts.map(r=>{const p=person(r);return p?{...p,status:r.status,updatedAt:r.statusAt||r.updatedAt,mine:String(r.userId)===req.userId}:null;}).filter(Boolean)});
 }));
+// Unseen active clips from followed communities.
+app.get('/api/notifications/circles',auth,registeredOnly,route(async(req,res)=>{
+ const now=new Date(),owner=req.userId;
+ const memberships=await CommunityMember.find({userId:owner,following:true}).limit(300).select('placeId').lean();
+ const places=await WorldObject.find({_id:{$in:memberships.map(r=>r.placeId)},...communityFilter(now)}).select('title').lean();
+ const byPlace=new Map(places.map(p=>[String(p._id),p]));
+ const rows=await CommunityCircle.find({placeId:{$in:places.map(p=>p._id)},userId:{$ne:owner},viewers:{$ne:owner},expiresAt:{$gt:now}}).sort({updatedAt:-1}).limit(100).select('placeId userId updatedAt viewers likes').lean();
+ const users=await User.find({_id:{$in:rows.map(r=>r.userId)}}).select('name login avatarPhoto').lean();
+ const names=new Map(users.map(u=>[String(u._id),u]));
+ res.set('Cache-Control','private, no-store').json(rows.filter(r=>names.has(String(r.userId))).map(r=>{
+  const u=names.get(String(r.userId)),placeId=String(r.placeId);
+  return {id:String(r._id),placeId,placeTitle:byPlace.get(placeId).title,userId:String(r.userId),name:u.name,login:u.login,avatarPhoto:u.avatarPhoto||'',mine:false,updatedAt:r.updatedAt,views:(r.viewers||[]).length,likes:(r.likes||[]).length,liked:(r.likes||[]).some(id=>String(id)===String(owner))};
+ }));
+}));
 const circleUploadLimit=rateLimit({windowMs:60000,limit:10,standardHeaders:true,legacyHeaders:false,keyGenerator:req=>String(req.userId)});
 app.get('/api/communities/:id/circles',auth,route(async(req,res)=>{
  const place=await findCommunity(req.params.id);if(!place)return res.status(404).json({error:'Сообщество недоступно'});
  const rows=await CommunityCircle.find({placeId:place._id,expiresAt:{$gt:new Date()}}).sort({updatedAt:-1}).limit(30).select('userId updatedAt expiresAt viewers likes').lean();
  const users=await User.find({_id:{$in:rows.map(r=>r.userId)}}).select('name login avatarPhoto').lean();
  const names=new Map(users.map(u=>[String(u._id),u]));
- res.set('Cache-Control','no-store').json(rows.filter(r=>names.has(String(r.userId))).map(r=>{const u=names.get(String(r.userId));return {id:String(r._id),userId:String(r.userId),name:u.name,login:u.login,avatarPhoto:u.avatarPhoto||'',mine:String(r.userId)===String(req.userId),updatedAt:r.updatedAt,views:(r.viewers||[]).length,likes:(r.likes||[]).length,liked:(r.likes||[]).some(id=>String(id)===String(req.userId))};}));
+ res.set('Cache-Control','no-store').json(rows.filter(r=>names.has(String(r.userId))).map(r=>{const u=names.get(String(r.userId));return {id:String(r._id),userId:String(r.userId),name:u.name,login:u.login,avatarPhoto:u.avatarPhoto||'',mine:String(r.userId)===String(req.userId),viewed:(r.viewers||[]).some(id=>String(id)===String(req.userId)),updatedAt:r.updatedAt,views:(r.viewers||[]).length,likes:(r.likes||[]).length,liked:(r.likes||[]).some(id=>String(id)===String(req.userId))};}));
 }));
 app.post('/api/communities/:id/circles',auth,registeredOnly,circleUploadLimit,express.raw({type:'application/octet-stream',limit:'750kb'}),route(async(req,res)=>{
  const place=await findCommunity(req.params.id);if(!place)return res.status(404).json({error:'Сообщество недоступно'});
