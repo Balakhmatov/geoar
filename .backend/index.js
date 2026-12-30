@@ -714,6 +714,17 @@ app.put('/api/me/recommendations/:id/dismiss',auth,registeredOnly,recommendation
  if(!r.matchedCount)return res.status(409).json({error:'Достигнут лимит скрытых рекомендаций'});
  res.json({ok:true});
 }));
+const peopleSearchLimit=rateLimit({windowMs:60000,limit:40,standardHeaders:true,legacyHeaders:false,keyGenerator:req=>String(req.userId)});
+app.get('/api/people/search',auth,registeredOnly,peopleSearchLimit,route(async(req,res)=>{
+ const owner=String(req.userId),query=typeof req.query.q==='string'?req.query.q.trim().replace(/^@/,'').slice(0,50):'';
+ res.set('Cache-Control','private, no-store');if(query.length<2)return res.json([]);
+ const me=await User.findById(owner).select('+hiddenCircleUsers').lean();if(!me)return res.sendStatus(401);
+ const relations=await Friendship.find({members:owner}).select('members requester status').lean();
+ const states=new Map(relations.map(r=>[String(r.members.find(id=>String(id)!==owner)),friendshipState(r,owner)]));
+ const escaped=Array.from(query,ch=>'.*+?^$()[]{}|'.includes(ch)||ch.charCodeAt(0)===92?String.fromCharCode(92)+ch:ch).join(''),rx=new RegExp('^'+escaped,'i');
+ const users=await User.find({_id:{$nin:[owner,...(me.hiddenCircleUsers||[])]},guest:{$ne:true},username:{$type:'string'},hiddenCircleUsers:{$ne:owner},$and:[{$or:[{discoverable:{$ne:false}},{_id:{$in:[...states.keys()]}}]},{$or:[{username:rx},{name:rx}]}]}).select('name username avatarPhoto discoverable showActivity lastSeenAt').sort({username:1}).limit(30).lean();
+ res.json(users.filter(u=>publicUsername(u)).map(u=>{const id=String(u._id),state=states.get(id)||'none';return {id,name:u.name,username:publicUsername(u),avatarPhoto:u.avatarPhoto||'',state,online:state==='accepted'&&u.showActivity!==false&&Date.now()-+new Date(u.lastSeenAt||0)<60000,ticket:recommendationTicket(owner,id)};}));
+}));
 app.get('/api/friends',auth,registeredOnly,route(async(req,res)=>{
  const rows=await Friendship.find({members:req.userId}).limit(300).lean();
  const ids=rows.map(row=>row.members.find(id=>String(id)!==req.userId)).filter(Boolean);
@@ -806,8 +817,11 @@ app.get('/api/people',auth,route(async(req,res)=>{
  const rows=await Friendship.find({members:req.userId}).select('members requester status').lean();
  const relations=new Map(rows.map(row=>[String(row.members.find(id=>String(id)!==req.userId)),friendshipState(row,req.userId)]));
  const friends=[...relations].filter(([,state])=>state==='accepted').map(([id])=>id);
- const users=await User.find({_id:{$ne:req.userId},$or:[{visibility:'public'},{_id:{$in:friends},visibility:'friends'}],'location.updatedAt':{$gte:new Date(now-7*86400000)},lastSeenAt:{$gte:new Date(now-7*86400000)}})
- .select('name avatar avatarPhoto bio status location lastSeenAt showActivity visibility exactFriends exactPublic guest').sort({'location.updatedAt':-1}).limit(200).lean();
+ const recent={'location.updatedAt':{$gte:new Date(now-7*86400000)},lastSeenAt:{$gte:new Date(now-7*86400000)}},fields='name avatar avatarPhoto bio status location lastSeenAt showActivity visibility exactFriends exactPublic guest';
+ const [friendUsers,publicUsers]=await Promise.all([
+ User.find({_id:{$in:friends},visibility:{$in:['public','friends']},...recent}).select(fields).sort({'location.updatedAt':-1}).limit(300).lean(),
+ User.find({_id:{$nin:[req.userId,...friends]},visibility:'public',...recent}).select(fields).sort({'location.updatedAt':-1}).limit(200).lean()
+ ]);const users=[...friendUsers,...publicUsers];
  res.set('Cache-Control','no-store').json(users.map(user=>{
   const state=relations.get(String(user._id))||'none',friend=state==='accepted';
   return {id:String(user._id),name:user.name,guest:user.guest===true,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,status:user.status||'',...sharedCoordinates(user,friend),friend,friendState:state,visibility:user.visibility,accuracy:user.location.accuracy,locationAt:user.location.updatedAt,lastSeenAt:user.showActivity?user.lastSeenAt:null,online:user.showActivity?now-new Date(user.lastSeenAt).getTime()<60000:null,stale:now-new Date(user.location.updatedAt).getTime()>1800000};
