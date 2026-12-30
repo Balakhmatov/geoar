@@ -569,11 +569,11 @@ app.put('/api/location',auth,route(async(req,res)=>{
 app.get('/api/friends',auth,registeredOnly,route(async(req,res)=>{
  const rows=await Friendship.find({members:req.userId}).limit(300).lean();
  const ids=rows.map(row=>row.members.find(id=>String(id)!==req.userId)).filter(Boolean);
- const users=await User.find({_id:{$in:ids}}).select('name username avatarPhoto').lean();
+ const users=await User.find({_id:{$in:ids}}).select('name username avatarPhoto showActivity lastSeenAt').lean();
  const byId=new Map(users.map(u=>[String(u._id),u]));
  res.set('Cache-Control','no-store').json(rows.map(row=>{
   const id=String(row.members.find(id=>String(id)!==req.userId)),u=byId.get(id);
-  return u?{id,name:u.name,login:publicUsername(u),username:publicUsername(u),avatarPhoto:u.avatarPhoto||'',state:friendshipState(row,req.userId)}:null;
+  return u?{id,name:u.name,login:publicUsername(u),username:publicUsername(u),avatarPhoto:u.avatarPhoto||'',state:friendshipState(row,req.userId),online:row.status==='accepted'&&u.showActivity!==false&&Date.now()-+new Date(u.lastSeenAt||0)<60000}:null;
  }).filter(Boolean));
 }));
 app.post('/api/friends/request',auth,registeredOnly,route(async(req,res)=>{
