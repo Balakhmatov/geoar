@@ -1352,6 +1352,9 @@ body.publicAR #tourVisitToast{position:fixed;z-index:8;top:calc(78px + env(safe-
 #mapHome #profilePanel.urbanProfileEdit input,#mapHome #profilePanel.urbanProfilePrivacy select{border:1px solid var(--pu-line);background:var(--pu-surface);border-radius:14px}
 #mapHome #profilePanel.urbanProfilePrivacy input[type=checkbox]{accent-color:var(--pu-indigo)}
 @media(max-width:350px){#mapHome .mapHeader.urbanMapHeader{grid-template-columns:38px minmax(0,1fr) 80px;gap:5px}#mapHome .urbanMapHeaderActions .urbanRound{width:38px;height:38px}}
+
+#mapHome #urbanSettings .urbanSettingsRow:focus-visible,#mapHome #urbanSettings .urbanSettingsAccount:focus-visible{outline:2px solid var(--pu-indigo);outline-offset:3px}
+#mapHome #profilePanel.urbanProfileEdit h2,#mapHome #profilePanel.urbanProfilePrivacy h2{font-size:25px;line-height:1.2;letter-spacing:-.6px;margin:6px 40px 24px 0}
 </style></head><body><aside id="startupRecovery" class="startupLoading" role="status"><div class="launchArtwork"><img alt="" src="./LaunchCat.png?v=14"><strong>PullUp!</strong></div><noscript><style>#startupRecovery.startupLoading .recoveryCard{display:block}#startupRecovery.startupLoading .launchArtwork{display:none}</style></noscript><div class="recoveryCard"><h2>PullUp!</h2><p id="startupMessage">Открываем PullUp!…</p><a id="startupRetry" href="./">Попробовать снова</a><button type="button" class="recoverySecondary" id="startupCopy">Скопировать ссылку</button><noscript><p>Для PullUp! необходим JavaScript. Открой приложение в обычном браузере.</p></noscript></div></aside>
 <script>
 /*
@@ -6966,7 +6969,7 @@ function openOwnSocial(){
  socialReturn=null;socialDetached=false;socialOpenEpoch++;if(communityObject){communityReturnOwn=false;closeCommunity();}resetSocialImage();if(!myUser){openProfile();return;}
  closeCityCard();$('profilePanel').hidden=true;socialOwn=true;socialPerson=null;profileAchievementTab='';$('socialAchievementRoutes').open=false;$('socialFeedback').textContent='';$('socialProfile').hidden=false;$('socialProfile').scrollTop=0;renderSocialProfile();loadFollowedPlaces();
 }
-function editOwnSocial(){closeSocialProfile();returnToOwn=true;openProfile();}
+function editOwnSocial(){closeSocialProfile();returnToOwn=true;openProfile();if(myUser&&!myUser.guest&&!needsPublicUsername()){$('profilePanel').classList.add('urbanProfileEdit');$('profilePanel').querySelector('h2').textContent='Редактировать профиль';}}
 function refreshSocialFromPeople(){
  if($('socialProfile').hidden)return;
  if(socialOwn||socialDetached){renderSocialProfile();return;}
@@ -7723,7 +7726,7 @@ $('urbanPlaceBonus').onclick=openPlaceCoupon;$('urbanPlaceCoupon').onclick=openP
  $('urbanSettingsEdit').onclick=()=>edit('edit');$('urbanSettingsPrivacy').onclick=()=>edit('privacy');$('urbanSettingsHidden').onclick=loadHidden;
  $('urbanSettingsNotifications').onclick=()=>{hide();openFriendsScreen('requests');};
  $('urbanSettingsHelp').onclick=()=>$('profileIntroHelp').click();
- $('urbanSettingsInvite').onclick=()=>$('inviteFriends').click();
+ $('urbanSettingsInvite').onclick=()=>{hide();if(!$('socialProfile').hidden)closeSocialProfile();$('inviteFriends').click();};
  $('urbanSettingsAnalytics').onclick=()=>showPane('analytics');
  $('urbanSettingsLogout').onclick=async()=>{if(!confirm('Выйти из аккаунта?'))return;await logoutProfile();if(!myUser)hide();else setStatus('Не удалось выйти из аккаунта.');};
  for(const [id,action] of [['urbanSettingsObjects','objects'],['urbanSettingsNew','new'],['urbanSettingsMetrics','metrics'],['urbanSettingsAR','ar'],['urbanSettingsFx','fx'],['urbanSettingsAdminExit','exit']])$(id).onclick=()=>adminAction(action);
