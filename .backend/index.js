@@ -235,26 +235,6 @@ async function resolveCircleReference(body){
  return {id:String(clip._id),placeId:String(place._id),version:clip.updatedAt.toISOString(),authorId:String(clip.userId),authorName:user.name,placeTitle:place.title};
 }
 async function hiddenCircleUsers(owner){const u=await User.findById(owner).select('+hiddenCircleUsers').lean();return u?.hiddenCircleUsers||[];}
-const circleReportLimit=rateLimit({windowMs:60000,limit:10,standardHeaders:true,legacyHeaders:false,keyGenerator:req=>String(req.userId)});
-app.post('/api/circles/report',auth,registeredOnly,circleReportLimit,route(async(req,res)=>{
- const reason=req.body?.reason;if(!['spam','abuse','inappropriate','other'].includes(reason))return res.status(400).json({error:'Выбери причину жалобы'});
- const ref=await resolveCircleReference(req.body?.circle);if(!ref)return res.status(404).json({error:'Pull уже недоступен'});
- if(ref.authorId===String(req.userId))return res.status(400).json({error:'Нельзя пожаловаться на свой Pull'});
- const filter={reporter:req.userId,circleId:ref.id,version:new Date(ref.version)};
- try{await CircleReport.updateOne(filter,{$setOnInsert:{...filter,placeId:ref.placeId,authorId:ref.authorId,reason,state:'pending'}},{upsert:true});}catch(e){if(e.code!==11000)throw e;}
- res.json({ok:true});
-}));
-app.put('/api/me/hidden-circle-users/:id',auth,registeredOnly,route(async(req,res)=>{
- const id=req.params.id,hidden=req.body?.hidden;
- if(!mongoose.isValidObjectId(id)||String(id)===String(req.userId)||typeof hidden!=='boolean')return res.status(400).json({error:'Неверное действие'});
- const oid=new mongoose.Types.ObjectId(id);
- if(hidden){const r=await User.updateOne({_id:req.userId,$or:[{hiddenCircleUsers:oid},{$expr:{$lt:[{$size:{$ifNull:['$hiddenCircleUsers',[]]}},500]}}]},{$addToSet:{hiddenCircleUsers:oid}});if(!r.matchedCount)return res.status(409).json({error:'Достигнут лимит скрытых пользователей'});}
- else await User.updateOne({_id:req.userId},{$pull:{hiddenCircleUsers:oid}});
- res.json({hidden});
-}));
-app.get('/api/me/hidden-circle-users',auth,registeredOnly,route(async(req,res)=>{
- const ids=await hiddenCircleUsers(req.userId),rows=await User.find({_id:{$in:ids}}).select('name username avatarPhoto').lean();res.set('Cache-Control','private, no-store').json(rows.map(u=>({id:String(u._id),name:u.name,username:publicUsername(u),avatarPhoto:u.avatarPhoto||''})));
-}));
 function circleMime(buf){
  if(!Buffer.isBuffer(buf)||buf.length<32||buf.length>750*1024)return '';
  if(buf.toString('ascii',4,8)==='ftyp')return 'video/mp4';
@@ -669,6 +649,26 @@ app.put('/api/location',auth,route(async(req,res)=>{
  notifyMap();res.set('Cache-Control','no-store').json({ok:true,locationAt:user.location.updatedAt,accuracy:user.location.accuracy,exactPublic:user.visibility==='public'&&user.exactPublic===true});
 }));
 // Friendships are mutual, explicitly accepted and removable by either participant.
+const circleReportLimit=rateLimit({windowMs:60000,limit:10,standardHeaders:true,legacyHeaders:false,keyGenerator:req=>String(req.userId)});
+app.post('/api/circles/report',auth,registeredOnly,circleReportLimit,route(async(req,res)=>{
+ const reason=req.body?.reason;if(!['spam','abuse','inappropriate','other'].includes(reason))return res.status(400).json({error:'Выбери причину жалобы'});
+ const ref=await resolveCircleReference(req.body?.circle);if(!ref)return res.status(404).json({error:'Pull уже недоступен'});
+ if(ref.authorId===String(req.userId))return res.status(400).json({error:'Нельзя пожаловаться на свой Pull'});
+ const filter={reporter:req.userId,circleId:ref.id,version:new Date(ref.version)};
+ try{await CircleReport.updateOne(filter,{$setOnInsert:{...filter,placeId:ref.placeId,authorId:ref.authorId,reason,state:'pending'}},{upsert:true});}catch(e){if(e.code!==11000)throw e;}
+ res.json({ok:true});
+}));
+app.put('/api/me/hidden-circle-users/:id',auth,registeredOnly,route(async(req,res)=>{
+ const id=req.params.id,hidden=req.body?.hidden;
+ if(!mongoose.isValidObjectId(id)||String(id)===String(req.userId)||typeof hidden!=='boolean')return res.status(400).json({error:'Неверное действие'});
+ const oid=new mongoose.Types.ObjectId(id);
+ if(hidden){const r=await User.updateOne({_id:req.userId,$or:[{hiddenCircleUsers:oid},{$expr:{$lt:[{$size:{$ifNull:['$hiddenCircleUsers',[]]}},500]}}]},{$addToSet:{hiddenCircleUsers:oid}});if(!r.matchedCount)return res.status(409).json({error:'Достигнут лимит скрытых пользователей'});}
+ else await User.updateOne({_id:req.userId},{$pull:{hiddenCircleUsers:oid}});
+ res.json({hidden});
+}));
+app.get('/api/me/hidden-circle-users',auth,registeredOnly,route(async(req,res)=>{
+ const ids=await hiddenCircleUsers(req.userId),rows=await User.find({_id:{$in:ids}}).select('name username avatarPhoto').lean();res.set('Cache-Control','private, no-store').json(rows.map(u=>({id:String(u._id),name:u.name,username:publicUsername(u),avatarPhoto:u.avatarPhoto||''})));
+}));
 const recommendationLimit=rateLimit({windowMs:60000,limit:12,standardHeaders:true,legacyHeaders:false,keyGenerator:req=>String(req.userId)});
 app.get('/api/me/recommendations',auth,registeredOnly,recommendationLimit,route(async(req,res)=>{
  res.set('Cache-Control','private, no-store').json(await recommendPeople(req.userId));
