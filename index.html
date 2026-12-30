@@ -1425,9 +1425,20 @@ body.publicAR #tourVisitToast{position:fixed;z-index:8;top:calc(78px + env(safe-
 .urbanFeedAuthorInfo small,.urbanFeedMuted,#urbanFeedStatus,#urbanFeedEditStatus{display:block;color:var(--pu-muted);font-size:12px;line-height:1.45;margin:5px 0}
 .urbanFeedBody{font-size:15px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 12px}
 .urbanFeedImage{width:100%;max-height:460px;object-fit:cover;display:block;border-radius:16px;margin:8px 0}
-#mapHome .urbanFeedPool{display:block;position:relative;width:min(78%,260px);aspect-ratio:1;margin:10px auto;border-radius:50%;background:var(--pu-story-gradient);padding:4px;overflow:hidden}
-#mapHome .urbanFeedPool[data-circle-seen=true]{background:#c8c4cc}
-.urbanFeedPool video{width:100%;height:100%;object-fit:cover;border-radius:50%;background:var(--pu-ink);border:3px solid var(--pu-cream);pointer-events:none}
+#mapHome #urbanFeed .urbanFeedPool{display:block;position:relative;isolation:isolate;box-sizing:border-box;flex:0 0 104px;width:104px;height:104px;min-width:104px;min-height:104px;max-width:104px;max-height:104px;margin:0;padding:4px;border:0;border-radius:50%;background:linear-gradient(145deg,#FFCB55,#F47771,#535CCB);overflow:hidden}
+#mapHome #urbanFeed .urbanFeedPool[data-circle-seen=true]{background:#c8c4cc}
+#urbanFeed .urbanFeedPool video,#urbanFeed .urbanFeedPoolFallback{position:absolute;inset:4px;width:96px;height:96px;max-width:96px;max-height:96px;box-sizing:border-box;display:block;object-fit:cover;border-radius:50%;background:var(--pu-ink);border:2px solid var(--pu-cream);pointer-events:none}
+#urbanFeed .urbanFeedPoolFallback{display:grid;place-items:center;overflow:hidden;background:var(--pu-soft);color:var(--pu-indigo);font-size:28px}
+#urbanFeed .urbanFeedPoolFallback img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+#urbanFeed .urbanFeedPool video{visibility:hidden}
+#urbanFeed .urbanFeedPool video[data-ready=true]{visibility:visible}
+#urbanFeed .urbanFeedPoolRow{display:flex;align-items:center;gap:14px;min-width:0;margin:8px 0 2px}
+#urbanFeed .urbanFeedPoolInfo{flex:1;min-width:0}
+#urbanFeed .urbanFeedPoolInfo b{display:block;font-weight:600;font-size:15px;overflow-wrap:anywhere}
+#mapHome #urbanFeed .urbanFeedPoolOpen{display:block;text-align:left;background:transparent;color:var(--pu-indigo);font-weight:500;font-size:13px;padding:8px 0}
+#urbanFeed .urbanFeedPoolMetrics{display:flex;align-items:center;gap:12px;color:var(--pu-muted);font-size:12px}
+#urbanFeed .urbanFeedPoolMetrics svg{width:15px;height:15px}
+#urbanFeed .urbanFeedPoolMetrics span{display:inline-flex;align-items:center;gap:4px}
 .urbanFeedFeature{display:flex;flex-direction:column;align-items:flex-start;gap:9px;padding:18px;border-radius:18px;background:var(--pu-soft);color:var(--pu-ink)}
 .urbanFeedFeature b{font-size:21px;font-weight:750;line-height:1.2}
 .urbanFeedFeature span{font-size:14px;line-height:1.4}
@@ -7939,7 +7950,11 @@ $('urbanPlaceBonus').onclick=()=>openPlaceCoupon(placeDiscount()?'regular':place
   for(const p of shown){
    const card=elem('article','urbanFeedCard');authorLine(card,p);
    if(p.kind==='pool'){
-    card.append(elem('p','urbanFeedMuted',p.placeTitle));const b=button('',()=>openItem(p),'urbanFeedPool');const clip={id:p.id,updatedAt:p.createdAt,viewed:p.viewed};decorateCircleViewed(b,clip);const video=elem('video');video.muted=true;video.playsInline=true;video.preload='metadata';video.src='/api/communities/'+encodeURIComponent(p.placeId)+'/circles/'+encodeURIComponent(p.id)+'?t='+encodeURIComponent(p.createdAt)+'#t=0.1';video.onerror=()=>video.remove();b.append(video);card.append(b,elem('p','urbanFeedMuted',p.likes+' ♥  ·  '+p.views+' просмотров'));list.append(card);continue;
+    const row=elem('div','urbanFeedPoolRow'),b=button('',()=>openItem(p),'urbanFeedPool');b.setAttribute('aria-label','Открыть пулл');const clip={id:p.id,updatedAt:p.createdAt,viewed:p.viewed};decorateCircleViewed(b,clip);
+    const fallback=elem('span','urbanFeedPoolFallback');putAvatar(fallback,p.author?.avatarPhoto,p.author?.name||'П');b.append(fallback);
+    const video=elem('video');video.muted=true;video.defaultMuted=true;video.playsInline=true;video.setAttribute('playsinline','');video.preload='metadata';video.autoplay=false;video.controls=false;video.setAttribute('aria-hidden','true');video.addEventListener('loadeddata',()=>{video.dataset.ready='true';},{once:true});video.onerror=()=>video.remove();video.src='/api/communities/'+encodeURIComponent(p.placeId)+'/circles/'+encodeURIComponent(p.id)+'?t='+encodeURIComponent(p.createdAt)+'#t=0.1';b.append(video);
+    const info=elem('div','urbanFeedPoolInfo');info.append(elem('b','',p.placeTitle||'Пулл'),button('Смотреть пулл',()=>openItem(p),'urbanFeedPoolOpen'));
+    const metrics=elem('div','urbanFeedPoolMetrics');for(const [path,value] of [['<path d="M20.8 8.6c0 4.2-8.8 9.7-8.8 9.7S3.2 12.8 3.2 8.6a4.8 4.8 0 0 1 8.8-2.7 4.8 4.8 0 0 1 8.8 2.7Z"/>',p.likes],['<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',p.views]]){const metric=elem('span');metric.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+path+'</svg>';metric.append(document.createTextNode(String(value||0)));metrics.append(metric);}info.append(metrics);row.append(b,info);card.append(row);list.append(card);continue;
    }
    if(['event','offer','activity'].includes(p.kind)){
     const feature=elem('div','urbanFeedFeature '+p.kind);
