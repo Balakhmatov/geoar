@@ -185,7 +185,16 @@ async function recommendPeople(owner){
  if(user.discoverable!==false&&user.recommendByPlaces===true&&user.visibility!=='private'){
   const observed={$gte:[{$subtract:['$lastAt','$firstAt']},300000]};
   const slots=await VenueOverlap.find({userId:oid,expiresAt:{$gt:new Date()},$expr:observed}).select('slot').limit(1400).lean();
-  if(slots.length){const geo=await VenueOverlap.aggregate([{$match:{slot:{$in:slots.map(x=>x.slot)},userId:{$nin:omit},expiresAt:{$gt:new Date()},$expr:observed}},{$group:{_id:'$userId',count:{$sum:1},days:{$addToSet:'$day'}}},{$match:{count:{$gte:3},'days.1':{$exists:true}}},{$sort:{count:-1,_id:1}},{$limit:300}]);add(geo,'overlap');}
+  if(slots.length){const geo=await VenueOverlap.aggregate([
+   {$match:{slot:{$in:slots.map(x=>x.slot)},userId:{$nin:omit},expiresAt:{$gt:new Date()},$expr:observed}},
+   {$lookup:{from:VenueOverlap.collection.name,localField:'slot',foreignField:'slot',pipeline:[{$match:{userId:oid,expiresAt:{$gt:new Date()}}},{$project:{firstAt:1,lastAt:1}}],as:'mine'}},
+   {$unwind:'$mine'},
+   {$set:{sharedMs:{$subtract:[{$min:['$lastAt','$mine.lastAt']},{$max:['$firstAt','$mine.firstAt']}]}}},
+   {$match:{sharedMs:{$gte:120000}}},
+   {$group:{_id:'$userId',slots:{$sum:1},days:{$addToSet:'$day'},duration:{$sum:'$sharedMs'}}},
+   {$match:{slots:{$gte:3},'days.1':{$exists:true}}},
+   {$sort:{duration:-1,_id:1}},{$limit:300},{$project:{count:{$divide:['$duration',300000]}}}
+  ]);add(geo,'overlap');}
  }
  if(!scores.size)return [];
  const users=await User.find({_id:{$in:[...scores.keys()]},guest:{$ne:true},discoverable:{$ne:false},username:{$type:'string'},hiddenCircleUsers:{$ne:oid}}).select('name username avatarPhoto discoverable recommendByPlaces visibility').lean();
@@ -596,7 +605,7 @@ app.get('/api/profiles/:id',auth,route(async(req,res)=>{
 }));
 app.patch('/api/me',auth,route(async(req,res)=>{
  const body=req.body||{},update={};
- const current=await User.findById(req.userId).select('guest').lean();if(!current)return res.status(401).json({error:'Требуется вход'});
+ const current=await User.findById(req.userId).select('guest visibility discoverable recommendByPlaces').lean();if(!current)return res.status(401).json({error:'Требуется вход'});
  if(body.username!==undefined){const username=normalizeUsername(body.username);if(current.guest)return res.status(403).json({error:'Сначала зарегистрируйся'});if(!validUsername(username))return res.status(400).json({error:'Имя пользователя: 3–20 символов, латиница, цифры, точка или подчёркивание; начало — буква или цифра.'});update.username=username;}
  if(current.guest&&(body.visibility==='friends'||body.exactFriends===true||typeof body.status==='string'&&body.status.trim()))return res.status(403).json({error:'Для этого действия зарегистрируйся'});
  for(const [field,max] of [['name',50],['avatar',32],['bio',200]]){
@@ -622,7 +631,7 @@ app.patch('/api/me',auth,route(async(req,res)=>{
  if(typeof body.showActivity==='boolean')update.showActivity=body.showActivity;
  if(typeof body.discoverable==='boolean'&&!current.guest)update.discoverable=body.discoverable;
  if(typeof body.recommendByPlaces==='boolean'&&!current.guest)update.recommendByPlaces=body.recommendByPlaces;
- if(update.discoverable===false||update.visibility==='private')update.recommendByPlaces=false;
+ if((update.discoverable??current.discoverable)===false||(update.visibility??current.visibility)==='private'){if(current.recommendByPlaces===true||update.recommendByPlaces===true)update.recommendByPlaces=false;}
  if(typeof body.exactFriends==='boolean')update.exactFriends=body.exactFriends;
  if(typeof body.exactPublic==='boolean')update.exactPublic=body.exactPublic;
  if(update.visibility&&update.visibility!=='public')update.exactPublic=false;
