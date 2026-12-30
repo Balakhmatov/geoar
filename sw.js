@@ -1,10 +1,10 @@
 /* PullUp! offline shell and bounded runtime map cache. No private API caching. */
 const VERSION='geoar-offline-v2';
-const SHELL=VERSION+'-shell-v2',MAP=VERSION+'-map',PUBLIC=VERSION+'-public';
+const SHELL=VERSION+'-shell-v3',MAP=VERSION+'-map',PUBLIC=VERSION+'-public';
 const ROOT=new URL('./',self.registration.scope).href;
 const CDN='https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/';
 const MAX_MAP=700;
-const STATIC=['manifest.webmanifest','favicon.svg','apple-touch-icon.png','icon-192.png','icon-512.png'];
+const STATIC=['manifest.webmanifest','favicon.svg','apple-touch-icon.png','icon-192.png','icon-512.png','LaunchCat.png','map-mascot.png'];
 function routeKind(req){
  if(req.method!=='GET')return '';
  const u=new URL(req.url),same=u.origin===self.location.origin;
