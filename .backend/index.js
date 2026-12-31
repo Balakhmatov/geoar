@@ -262,7 +262,7 @@ const ActivityClaim=mongoose.model('ActivityClaim',activityClaimSchema,'activity
 
 async function resolveCircleReference(body){
  if(!body||typeof body.id!=='string'||typeof body.placeId!=='string'||!mongoose.isValidObjectId(body.id)||!mongoose.isValidObjectId(body.placeId)||typeof body.version!=='string'||!Number.isFinite(Date.parse(body.version)))return null;
- const place=await findCommunity(body.placeId);if(!place)return null;
+ const place=await findCirclePlace(body.placeId);if(!place)return null;
  const clip=await CommunityCircle.findOne({_id:body.id,placeId:place._id,updatedAt:new Date(body.version),expiresAt:{$gt:new Date()}}).select('userId updatedAt').lean();if(!clip)return null;
  const user=await User.findById(clip.userId).select('name').lean();if(!user)return null;
  return {id:String(clip._id),placeId:String(place._id),version:clip.updatedAt.toISOString(),authorId:String(clip.userId),authorName:user.name,placeTitle:place.title};
@@ -618,7 +618,7 @@ app.get('/api/profiles/:id',auth,route(async(req,res)=>{
  let allowed=id===owner||!!relation||mapVisible;
  if(!allowed&&!user.guest&&user.discoverable!==false&&validRecommendationTicket(owner,id,req.query.recommendation)&&!(user.hiddenCircleUsers||[]).some(x=>String(x)===owner))allowed=true;
  if(!allowed&&typeof req.query.place==='string'){
-  const place=await findCommunity(req.query.place);
+  const place=await findCirclePlace(req.query.place);
   if(place){const date=new Date(now),[member,clip]=await Promise.all([
    CommunityMember.exists({placeId:place._id,userId:id,$or:[{following:true},{intent:'here',intentUntil:{$gt:date}},{status:{$ne:''},statusUntil:{$gt:date}}]}),
    CommunityCircle.exists({placeId:place._id,userId:id,expiresAt:{$gt:date}})
@@ -1159,6 +1159,8 @@ app.get('/api/place-activity/friends',auth,route(async(req,res)=>{
 }));
 
 // Place communities: only activated non-demo city places, with deliberate public check-ins.
+const FREE_POOL_PLACE='000000000000000000000000';
+async function findCirclePlace(id){return String(id)===FREE_POOL_PLACE?{_id:new mongoose.Types.ObjectId(FREE_POOL_PLACE),title:'Пулл',freePool:true}:findCommunity(id);}
 async function findCommunity(id){
  if(!mongoose.isValidObjectId(id))return null;
  return WorldObject.findOne({_id:id,...communityFilter()}).select('title type mapIcon photo lat lon interactionRadius communityDiscountPercent studentDiscountPercent').lean();
@@ -1200,10 +1202,10 @@ app.get('/api/feed',auth,feedReadLimit,route(async(req,res)=>{
  const mode=['all','friends','events'].includes(req.query.mode)?req.query.mode:'all',offset=Math.max(0,Math.min(300,Math.floor(Number(req.query.offset)||0))),limit=20,now=new Date(),friends=[ctx.owner,...ctx.friends];
  const q=feedAudience(ctx);if(mode==='friends')q.author={$in:friends,$nin:ctx.hidden};
  const worldFilter=communityFilter(now),placeRows=await WorldObject.find(worldFilter).select('title type photo communityDiscountPercent studentDiscountPercent activityEnabled createdAt updatedAt socialEventUntil').limit(500).lean();
- const placeBy=new Map(placeRows.map(p=>[String(p._id),p]));
+ const placeBy=new Map(placeRows.map(p=>[String(p._id),p]));placeBy.set(FREE_POOL_PLACE,{title:'Пулл'});
  const [posts,pools,activities]=await Promise.all([
  mode==='events'?[]:FeedPost.find(q).sort({createdAt:-1,_id:-1}).limit(offset+limit+1).lean(),
- mode==='events'?[]:CommunityCircle.find({placeId:{$in:placeRows.map(p=>p._id)},userId:{...(mode==='friends'?{$in:friends}:{}),$nin:ctx.hidden},expiresAt:{$gt:now}}).sort({updatedAt:-1,_id:-1}).limit(offset+limit+1).select('placeId userId updatedAt viewers likes').lean(),
+ mode==='events'?[]:CommunityCircle.find({placeId:{$in:[...placeRows.map(p=>p._id),new mongoose.Types.ObjectId(FREE_POOL_PLACE)]},userId:{...(mode==='friends'?{$in:friends}:{}),$nin:ctx.hidden},expiresAt:{$gt:now}}).sort({updatedAt:-1,_id:-1}).limit(offset+limit+1).select('placeId userId updatedAt viewers likes').lean(),
  mode==='friends'||mode==='events'?[]:WorldObject.find(activityFilter()).select('title type photo createdAt updatedAt').limit(100).lean()
  ]);
  const authors=await User.find({_id:{$in:pools.map(p=>p.userId)},guest:{$ne:true}}).select('name username avatarPhoto').lean(),authorBy=new Map(authors.map(u=>[String(u._id),u]));
@@ -1325,7 +1327,7 @@ app.get('/api/me/profile-content',auth,registeredOnly,route(async(req,res)=>{
  res.set('Cache-Control','private, no-store').json({
   friends:friendCount,following:activeSubscriptions.length,visited:Object.keys(progress._visits||{}).length,
   subscriptions:activeSubscriptions,favorites:activeFavorites,places,
-  circles:clips.filter(p=>byId.has(String(p.placeId))).map(p=>({id:String(p._id),placeId:String(p.placeId),placeTitle:byId.get(String(p.placeId)).title,userId:owner,name:user.name,login:publicUsername(user),username:publicUsername(user),avatarPhoto:user.avatarPhoto||'',mine:true,updatedAt:p.updatedAt,views:(p.viewers||[]).length,likes:(p.likes||[]).length,liked:false}))
+  circles:clips.filter(p=>String(p.placeId)===FREE_POOL_PLACE||byId.has(String(p.placeId))).map(p=>({id:String(p._id),placeId:String(p.placeId),placeTitle:byId.get(String(p.placeId))?.title||'Пулл',userId:owner,name:user.name,login:publicUsername(user),username:publicUsername(user),avatarPhoto:user.avatarPhoto||'',mine:true,updatedAt:p.updatedAt,views:(p.viewers||[]).length,likes:(p.likes||[]).length,liked:false}))
  });
 }));
 app.put('/api/me/favorites/:id',auth,registeredOnly,route(async(req,res)=>{
@@ -1413,7 +1415,7 @@ app.get('/api/notifications/circles',auth,registeredOnly,route(async(req,res)=>{
 }));
 const circleUploadLimit=rateLimit({windowMs:60000,limit:10,standardHeaders:true,legacyHeaders:false,keyGenerator:req=>String(req.userId)});
 app.get('/api/communities/:id/circles',auth,route(async(req,res)=>{
- const place=await findCommunity(req.params.id);if(!place)return res.status(404).json({error:'Сообщество недоступно'});
+ const place=await findCirclePlace(req.params.id);if(!place)return res.status(404).json({error:'Сообщество недоступно'});
  const hidden=await hiddenCircleUsers(req.userId);
  const query={placeId:place._id,userId:{$nin:hidden},expiresAt:{$gt:new Date()}};
  if(req.query.clipId!==undefined){if(typeof req.query.clipId!=='string'||!mongoose.isValidObjectId(req.query.clipId))return res.status(400).json({error:'Неверный пулл'});query._id=req.query.clipId;}
@@ -1425,11 +1427,11 @@ app.get('/api/communities/:id/circles',auth,route(async(req,res)=>{
  res.set('Cache-Control','no-store').json(rows.filter(r=>names.has(String(r.userId))).map(r=>{const u=names.get(String(r.userId));return {id:String(r._id),userId:String(r.userId),name:u.name,login:publicUsername(u),username:publicUsername(u),avatarPhoto:u.avatarPhoto||'',mine:String(r.userId)===String(req.userId),viewed:(r.viewers||[]).some(id=>String(id)===String(req.userId)),updatedAt:r.updatedAt,views:(r.viewers||[]).length,likes:(r.likes||[]).length,liked:(r.likes||[]).some(id=>String(id)===String(req.userId))};}));
 }));
 app.post('/api/communities/:id/circles',auth,registeredOnly,circleUploadLimit,express.raw({type:'application/octet-stream',limit:'750kb'}),route(async(req,res)=>{
- const place=await findCommunity(req.params.id);if(!place)return res.status(404).json({error:'Сообщество недоступно'});
+ const place=await findCirclePlace(req.params.id);if(!place)return res.status(404).json({error:'Сообщество недоступно'});
  let fix;try{fix=JSON.parse(req.get('X-Geoar-Fix')||'null');}catch{}
  const account=await User.findById(req.userId).select('guest adminGoogleEmailHash').lean();
  const owner=isOwnerAccount(account);
- if(!owner&&!communityVisitAllowed(fix,place))return res.status(400).json({error:'Записать пулл можно рядом с местом при точной GPS'});
+ if(!place.freePool&&!owner&&!communityVisitAllowed(fix,place))return res.status(400).json({error:'Записать пулл можно рядом с местом при точной GPS'});
  const mime=circleMime(req.body);if(!mime)return res.status(400).json({error:'Нужен короткий MP4 или WebM до 750 КБ'});
  // Each publication is independent; retain a bounded storage budget per account.
  if(!owner&&await CommunityCircle.countDocuments({userId:req.userId})>=100)return res.status(429).json({error:'До 100 пуллов на аккаунт. Удали старый пулл перед новой публикацией.'});
@@ -1451,7 +1453,7 @@ app.delete('/api/communities/:id/circles/:clipId',auth,registeredOnly,route(asyn
 }));
 // A view is counted once per account after playback starts.
 async function updateCircleReaction(req,res,kind){
- const place=await findCommunity(req.params.id),version=req.body?.version;
+ const place=await findCirclePlace(req.params.id),version=req.body?.version;
  if(!place||!mongoose.isValidObjectId(req.params.clipId)||typeof version!=='string'||!Number.isFinite(Date.parse(version)))return res.status(400).json({error:'Неверный пулл'});
  const q={_id:req.params.clipId,placeId:place._id,expiresAt:{$gt:new Date()},updatedAt:new Date(version)};
  const clip=await CommunityCircle.findOne(q).select('userId viewers likes').lean();
@@ -1468,7 +1470,7 @@ async function updateCircleReaction(req,res,kind){
 app.post('/api/communities/:id/circles/:clipId/view',auth,route(async(req,res)=>updateCircleReaction(req,res,'view')));
 app.post('/api/communities/:id/circles/:clipId/like',auth,registeredOnly,route(async(req,res)=>updateCircleReaction(req,res,'like')));
 app.get('/api/communities/:id/circles/:clipId',auth,route(async(req,res)=>{
- const place=await findCommunity(req.params.id);
+ const place=await findCirclePlace(req.params.id);
  if(!place||!mongoose.isValidObjectId(req.params.clipId))return res.sendStatus(404);
  const query={_id:req.params.clipId,placeId:place._id,expiresAt:{$gt:new Date()}};if(req.query.t!==undefined){if(typeof req.query.t!=='string'||!Number.isFinite(Date.parse(req.query.t)))return res.sendStatus(404);query.updatedAt=new Date(req.query.t);}
  const clip=await CommunityCircle.findOne(query).select('mime +media').lean();
