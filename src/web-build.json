@@ -58,6 +58,7 @@
       "src/features/profile/profile.js",
       "src/features/friends/friends-and-notices.js",
       "src/core/presence-and-session.js",
+      "src/assets/mascot-glasses.js",
       "src/features/mascot/animation.js",
       "src/features/analytics/telemetry.js",
       "src/features/navigation/directory.js",

@@ -23,10 +23,7 @@
 #urbanDirectoryAlerts img{display:block;width:100%;height:100%;object-fit:contain}
 #urbanFeedCatDot{position:absolute;right:-2px;top:-2px;width:12px;height:12px;border:2px solid #fff;background:#ffcb55;border-radius:50%}
 #urbanFeedCatDot[hidden]{display:none!important}
-#geoMascot .mascotLook{position:relative}
-#geoMascot .mascotPaw{position:absolute;right:1%;bottom:-1%;width:27%;height:37%;opacity:0;transform-origin:50% 95%;transform:translateY(18%) rotate(16deg);pointer-events:none;filter:drop-shadow(0 1px 2px #29283d55)}
-#geoMascot.mascotAdjust .mascotPaw,#geoMascot.mascotReading .mascotPaw{animation:mascotPawLift 1.35s cubic-bezier(.3,.7,.25,1) both}
-#geoMascot.mascotReading .mascotBody{animation:mascotRead 1.05s ease-in-out both}
-@keyframes mascotPawLift{0%,100%{opacity:0;transform:translateY(20%) rotate(16deg)}20%{opacity:1}46%,68%{opacity:1;transform:translate(-12%,-105%) rotate(-22deg)}83%{opacity:1;transform:translate(-5%,-25%) rotate(5deg)}}
-@keyframes mascotRead{0%,100%{transform:rotate(0) scale(1)}25%{transform:translateY(1px) scale(1.05,.95)}60%{transform:translateY(-2px) rotate(-5deg) scale(1.02)}}
-@media(prefers-reduced-motion:reduce){#mapHome #urbanCatMoments{animation:none}#geoMascot .mascotPaw{animation:none!important;opacity:0!important}}
+/* Render the generated pose sequence without artificial whole-image movement. */
+#geoMascot .mascotLook{position:relative;transform:none;transition:none}
+#geoMascot .mascotBody,#geoMascot.happy .mascotBody,#geoMascot.curious .mascotBody,#geoMascot.mascotReading .mascotBody{animation:none;transform:none;filter:none;object-fit:contain}
+@media(prefers-reduced-motion:reduce){#mapHome #urbanCatMoments{animation:none}}
