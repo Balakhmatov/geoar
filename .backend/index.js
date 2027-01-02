@@ -1604,11 +1604,19 @@ app.put('/api/admin/events/:id/review',route(async(req,res)=>{
  const state=req.body?.state;if(!mongoose.isValidObjectId(req.params.id)||!['approved','rejected'].includes(state))return res.status(400).json({error:'Неверное решение'});
  const row=await WorldObject.findOneAndUpdate({_id:req.params.id,type:'event',eventReview:'pending',activeTo:{$gt:new Date()}},{$set:{eventReview:state,enabled:state==='approved'}},{new:true});if(!row)return res.status(404).json({error:'Мероприятие уже обработано или завершилось'});notifyMap();res.json({ok:true});
 }));
+app.get('/api/admin/organizer-users',route(async(req,res)=>{
+ const q=typeof req.query.q==='string'?req.query.q.trim().slice(0,80):'';if(q.length<2)return res.json([]);
+ const escapeRx=s=>Array.from(s,ch=>'.*+?^$()[]{}|'.includes(ch)||ch.charCodeAt(0)===92?String.fromCharCode(92)+ch:ch).join('');
+ const term=q.replace(/^@/,'');if(!term)return res.json([]);
+ const rx=new RegExp(escapeRx(term),'i'),or=[{name:rx},{username:rx}];if(/^[a-f0-9]{24}$/i.test(term))or.unshift({_id:term});
+ const rows=await User.find({guest:{$ne:true},$or:or}).select('name username organizerRole organizationName adminGoogleEmailHash').sort({username:1,_id:1}).limit(30).lean();
+ res.json(rows.map(u=>({id:String(u._id),name:u.name,username:publicUsername(u),role:isOwnerAccount(u)?'admin':u.organizerRole==='organization'?'organization':'user',organizationName:u.organizationName||''})));
+}));
 app.put('/api/admin/organizer-role',route(async(req,res)=>{
- const username=normalizeUsername(req.body?.username),role=req.body?.role,name=feedText(req.body?.organizationName??'',100);
- if(!validUsername(username)||!['user','organization'].includes(role)||name===null||role==='organization'&&!name)return res.status(400).json({error:'Укажи username, роль и название организации'});
- const user=await User.findOne({username,guest:{$ne:true}});if(!user)return res.status(404).json({error:'Пользователь не найден'});if(isOwnerAccount(user))return res.status(400).json({error:'Роль владельца задаётся конфигурацией сервера'});
- user.organizerRole=role;user.organizationName=role==='organization'?name:'';await user.save();res.json({username,role,organizationName:user.organizationName});
+ const id=typeof req.body?.userId==='string'?req.body.userId.trim():'',role=req.body?.role,name=feedText(req.body?.organizationName??'',100);
+ if(!/^[a-f0-9]{24}$/i.test(id)||!['user','organization'].includes(role)||name===null||role==='organization'&&!name)return res.status(400).json({error:'Выбери пользователя, роль и название организации'});
+ const user=await User.findOne({_id:id,guest:{$ne:true}});if(!user)return res.status(404).json({error:'Пользователь не найден'});if(isOwnerAccount(user))return res.status(400).json({error:'Роль владельца задаётся конфигурацией сервера'});
+ user.organizerRole=role;user.organizationName=role==='organization'?name:'';await user.save();res.json({id:String(user._id),name:user.name,username:publicUsername(user),role,organizationName:user.organizationName});
 }));
 
 
