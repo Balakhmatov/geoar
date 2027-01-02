@@ -222,6 +222,9 @@ circleSchema.index({placeId:1,userId:1,updatedAt:-1});
 circleSchema.index({userId:1,updatedAt:-1});
 circleSchema.index({placeId:1,expiresAt:1});
 const CommunityCircle=mongoose.model('CommunityCircle',circleSchema,'community_circles');
+const circleCommentSchema=new mongoose.Schema({circleId:{type:mongoose.Schema.Types.ObjectId,required:true},author:{type:mongoose.Schema.Types.ObjectId,required:true},text:{type:String,required:true,maxlength:1000}},{timestamps:true});
+circleCommentSchema.index({circleId:1,createdAt:-1});
+const CircleComment=mongoose.model('CircleComment',circleCommentSchema,'circle_comments');
 async function migratePermanentPools(){
  let indexes;
  try{indexes=await CommunityCircle.collection.indexes();}catch(e){if(e.code===26)return;throw e;}
@@ -1442,13 +1445,13 @@ app.delete('/api/communities/:id/circles',auth,registeredOnly,route(async(req,re
  if(!mongoose.isValidObjectId(req.params.id))return res.sendStatus(404);
  const rows=await CommunityCircle.find({placeId:req.params.id,userId:req.userId}).limit(2).select('_id').lean();
  if(rows.length>1)return res.status(409).json({error:'Обнови приложение, чтобы выбрать конкретный пулл'});
- if(rows.length===1)await CommunityCircle.deleteOne({_id:rows[0]._id,userId:req.userId});res.json({ok:true});
+ if(rows.length===1){const removed=await CommunityCircle.deleteOne({_id:rows[0]._id,userId:req.userId});if(removed.deletedCount)await CircleComment.deleteMany({circleId:rows[0]._id});}res.json({ok:true});
 }));
 app.delete('/api/communities/:id/circles/:clipId',auth,registeredOnly,route(async(req,res)=>{
  if(!mongoose.isValidObjectId(req.params.id)||!mongoose.isValidObjectId(req.params.clipId))return res.sendStatus(404);
  const user=await User.findById(req.userId).select('guest adminGoogleEmailHash').lean();
  const query={_id:req.params.clipId,placeId:req.params.id,...(isOwnerAccount(user)?{}:{userId:req.userId})};
- const r=await CommunityCircle.deleteOne(query);if(!r.deletedCount)return res.status(404).json({error:'Пулл недоступен'});
+ const r=await CommunityCircle.deleteOne(query);if(!r.deletedCount)return res.status(404).json({error:'Пулл недоступен'});await CircleComment.deleteMany({circleId:req.params.clipId});
  res.json({ok:true});
 }));
 // A view is counted once per account after playback starts.
@@ -1469,6 +1472,28 @@ async function updateCircleReaction(req,res,kind){
 }
 app.post('/api/communities/:id/circles/:clipId/view',auth,route(async(req,res)=>updateCircleReaction(req,res,'view')));
 app.post('/api/communities/:id/circles/:clipId/like',auth,registeredOnly,route(async(req,res)=>updateCircleReaction(req,res,'like')));
+async function readableCircleForComment(req){
+ const place=await findCirclePlace(req.params.id);
+ if(!place||!mongoose.isValidObjectId(req.params.clipId))return null;
+ const ctx=await feedContext(req.userId);if(!ctx.user)return null;
+ const clip=await CommunityCircle.findOne({_id:req.params.clipId,placeId:place._id,expiresAt:{$gt:new Date()},userId:{$nin:ctx.hidden}}).select('userId').lean();
+ return clip?{clip,ctx}:null;
+}
+app.get('/api/communities/:id/circles/:clipId/comments',auth,feedReadLimit,route(async(req,res)=>{
+ const found=await readableCircleForComment(req);if(!found)return res.sendStatus(404);
+ const rows=await CircleComment.find({circleId:found.clip._id,author:{$nin:found.ctx.hidden}}).sort({createdAt:-1}).limit(50).lean();
+ const users=await User.find({_id:{$in:rows.map(r=>r.author)}}).select('name username avatarPhoto').lean(),by=new Map(users.map(u=>[String(u._id),u]));
+ feedNoStore(res);res.json(rows.reverse().filter(r=>by.has(String(r.author))).map(r=>({id:String(r._id),author:feedAuthor(by.get(String(r.author))),text:r.text,createdAt:r.createdAt,mine:String(r.author)===String(req.userId),canDelete:String(r.author)===String(req.userId)||String(found.clip.userId)===String(req.userId)})));
+}));
+app.post('/api/communities/:id/circles/:clipId/comments',auth,registeredOnly,feedWriteLimit,route(async(req,res)=>{
+ const found=await readableCircleForComment(req),text=feedText(req.body?.text,1000);if(!found)return res.sendStatus(404);if(!text)return res.status(400).json({error:'Напиши комментарий'});
+ await CircleComment.create({circleId:found.clip._id,author:req.userId,text});feedNoStore(res);res.status(201).json({ok:true});
+}));
+app.delete('/api/communities/:id/circles/:clipId/comments/:comment',auth,registeredOnly,feedWriteLimit,route(async(req,res)=>{
+ const found=await readableCircleForComment(req);if(!found||!mongoose.isValidObjectId(req.params.comment))return res.sendStatus(404);
+ const u=await User.findById(req.userId).select('guest adminGoogleEmailHash').lean();
+ const r=await CircleComment.deleteOne({_id:req.params.comment,circleId:found.clip._id,...(String(found.clip.userId)===String(req.userId)||isOwnerAccount(u)?{}:{author:req.userId})});if(!r.deletedCount)return res.sendStatus(404);res.json({ok:true});
+}));
 app.get('/api/communities/:id/circles/:clipId',auth,route(async(req,res)=>{
  const place=await findCirclePlace(req.params.id);
  if(!place||!mongoose.isValidObjectId(req.params.clipId))return res.sendStatus(404);
@@ -2666,7 +2691,7 @@ async function seedCityCatalog(){
 async function start(){
  await mongoose.connect(process.env.MONGO_URI,{maxPoolSize:5,serverSelectionTimeoutMS:5000});
  await migratePermanentPools();
- await Promise.all([User.init(),WorldObject.init(),LoginSession.init(),OAuthFlow.init(),Friendship.init(),CommunityMember.init(),CommunityCircle.init(),CircleReport.init(),CouponTicket.init(),VenueOverlap.init(),StudentPrivilege.init(),FeedPost.init(),FeedReaction.init(),FeedComment.init(),ActivityClaim.init()]);
+ await Promise.all([User.init(),WorldObject.init(),LoginSession.init(),OAuthFlow.init(),Friendship.init(),CommunityMember.init(),CommunityCircle.init(),CircleComment.init(),CircleReport.init(),CouponTicket.init(),VenueOverlap.init(),StudentPrivilege.init(),FeedPost.init(),FeedReaction.init(),FeedComment.init(),ActivityClaim.init()]);
  await seedCityCatalog();
  console.log('MongoDB connected');
  server.listen(PORT,'127.0.0.1',()=>{
