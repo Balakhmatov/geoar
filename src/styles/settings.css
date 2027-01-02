@@ -44,3 +44,23 @@
 #mapHome #urbanSettings .urbanSettingsRow:focus-visible,#mapHome #urbanSettings .urbanSettingsAccount:focus-visible{outline:2px solid var(--pu-indigo);outline-offset:3px}
 #mapHome #profilePanel.urbanProfileEdit h2,#mapHome #profilePanel.urbanProfilePrivacy h2{font-size:25px;line-height:1.2;letter-spacing:-.6px;margin:6px 40px 24px 0}
 
+
+/* Admin map register and event creation. */
+.mapGuideCard{border-bottom:1px solid var(--pu-line,#ded9d1);padding:10px 0}
+.mapGuideCard summary{display:flex;align-items:center;gap:12px;cursor:pointer;font-size:15px;font-weight:500;list-style:none}
+.mapGuideCard summary::-webkit-details-marker{display:none}
+.mapGuideCard summary:after{content:'+';margin-left:auto;color:#535ccb;font-size:19px}
+.mapGuideCard[open] summary:after{content:'−'}
+.mapGuideGlyph{width:37px;height:37px;display:grid;place-items:center;background:#e6e2f1;border-radius:12px;flex:none}
+.mapGuideCard p,#urbanSettingsMapGuidePane>p,.mapGuideReview p{font-size:13px;font-weight:400;line-height:1.55;color:#5e596a;margin:7px 0 12px}
+.mapGuideCard b{font-size:13px;font-weight:550}
+#urbanSettingsMapGuidePane h2{font-size:17px;font-weight:550;margin:24px 0 8px}
+.mapGuideActions{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+#mapHome .mapGuideActions button,#mapHome .mapGuideForm button,#urbanCreateOverlay .mapGuideForm button{background:#535ccb;color:#fff;border-radius:12px;padding:10px 14px;font-weight:500;width:auto}
+.mapGuideForm{display:flex;flex-direction:column;gap:8px;margin:12px 0}
+.mapGuideForm label{font-size:13px;color:#625b70}
+#mapHome .mapGuideForm input,#mapHome .mapGuideForm select,#mapHome .mapGuideForm textarea,#urbanCreateOverlay .mapGuideForm input,#urbanCreateOverlay .mapGuideForm select,#urbanCreateOverlay .mapGuideForm textarea{width:100%;min-width:0;box-sizing:border-box;background:#fffdf9;color:#29283d;border:1px solid #ded9d1;border-radius:12px;padding:10px;font-size:16px}
+.mapGuideReview{border-top:1px solid #ded9d1;padding:12px 0}
+#urbanCreateEvent{padding-bottom:10px}#urbanMyEvents>div{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid #ded9d1;padding:10px 0;font-size:13px}
+#urbanMyEvents button{width:auto;padding:7px 10px}
+#urbanEventInfo{font-size:13px;line-height:1.45;color:#655f76;margin:8px 0}

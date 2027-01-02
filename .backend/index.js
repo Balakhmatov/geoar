@@ -30,6 +30,7 @@ const userSchema = new mongoose.Schema({
  username:{type:String,unique:true,sparse:true,default:undefined,match:/^[a-z0-9][a-z0-9_.]{2,19}$/},
  passwordHash:{type:String,required:true,select:false},
  guest:{type:Boolean,default:false},
+ organizerRole:{type:String,enum:['user','organization'],default:'user'},organizationName:{type:String,default:'',maxlength:100},
  guestExpiresAt:Date,
  oauthIdentity:{type:String,unique:true,sparse:true,select:false},
  adminGoogleEmailHash:{type:String,default:undefined},
@@ -136,6 +137,7 @@ const objectSchema=new mongoose.Schema({
  communityDiscountPercent:{type:Number,min:0,max:100,default:0},
  studentDiscountPercent:{type:Number,min:0,max:100,default:0},
  activityEnabled:{type:Boolean,default:false},
+ eventOrganizerType:{type:String,enum:['user','organization','platform']},eventOrganizerName:{type:String,maxlength:100},eventCreator:{type:mongoose.Schema.Types.ObjectId,select:false},eventReview:{type:String,enum:['pending','approved','rejected','cancelled']},eventStart:Date,
  socialPeakFollowers:{type:Number,default:0,min:0},socialEventUntil:Date,activeFrom:Date,activeTo:Date,enabled:{type:Boolean,default:true}
 },{timestamps:true});
 objectSchema.index({enabled:1,lat:1,lon:1});
@@ -354,7 +356,7 @@ function ownerEmailHash(email){return crypto.createHmac('sha256',SECRET).update(
 function verifiedOwnerEmail(claims){return !!adminOwnerEmail&&claims.email_verified===true&&typeof claims.email==='string'&&claims.email.trim().toLowerCase()===adminOwnerEmail;}
 function isOwnerAccount(user){return !!adminOwnerEmail&&!!user&&!user.guest&&user.adminGoogleEmailHash===ownerEmailHash(adminOwnerEmail);}
 function profile(user){
- return {id:String(user._id),login:user.guest?'':user.login,username:publicUsername(user),guest:user.guest===true,admin:isOwnerAccount(user),name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,status:user.status||'',visibility:user.visibility,showActivity:user.showActivity,shareAchievements:user.shareAchievements===true,discoverable:user.discoverable!==false,recommendByPlaces:user.recommendByPlaces===true,exactFriends:user.exactFriends===true,exactPublic:user.exactPublic===true,lastSeenAt:user.lastSeenAt,location:user.location};
+ return {id:String(user._id),login:user.guest?'':user.login,username:publicUsername(user),guest:user.guest===true,admin:isOwnerAccount(user),role:user.guest?'guest':isOwnerAccount(user)?'admin':user.organizerRole==='organization'?'organization':'user',organizationName:user.organizerRole==='organization'?user.organizationName||'':'',name:user.name,avatar:user.avatar,avatarPhoto:user.avatarPhoto||'',bio:user.bio,status:user.status||'',visibility:user.visibility,showActivity:user.showActivity,shareAchievements:user.shareAchievements===true,discoverable:user.discoverable!==false,recommendByPlaces:user.recommendByPlaces===true,exactFriends:user.exactFriends===true,exactPublic:user.exactPublic===true,lastSeenAt:user.lastSeenAt,location:user.location};
 }
 function normalizeLogin(value){return typeof value==='string'?value.trim().normalize('NFC').toLowerCase():'';}
 function validLogin(value){return /^(?:[a-z0-9_]{3,30}|[а-яё0-9_]{3,30})$/.test(value);}
@@ -1204,7 +1206,7 @@ app.get('/api/feed',auth,feedReadLimit,route(async(req,res)=>{
  const ctx=await feedContext(req.userId);if(!ctx.user)return res.sendStatus(401);
  const mode=['all','friends','events'].includes(req.query.mode)?req.query.mode:'all',offset=Math.max(0,Math.min(300,Math.floor(Number(req.query.offset)||0))),limit=20,now=new Date(),friends=[ctx.owner,...ctx.friends];
  const q=feedAudience(ctx);if(mode==='friends')q.author={$in:friends,$nin:ctx.hidden};
- const worldFilter=communityFilter(now),placeRows=await WorldObject.find(worldFilter).select('title type photo communityDiscountPercent studentDiscountPercent activityEnabled createdAt updatedAt socialEventUntil').limit(500).lean();
+ const worldFilter=communityFilter(now),placeRows=await WorldObject.find(worldFilter).select('title type photo communityDiscountPercent studentDiscountPercent activityEnabled createdAt updatedAt socialEventUntil eventStart eventOrganizerType eventOrganizerName activeTo').limit(500).lean();
  const placeBy=new Map(placeRows.map(p=>[String(p._id),p]));placeBy.set(FREE_POOL_PLACE,{title:'Пулл'});
  const [posts,pools,activities]=await Promise.all([
  mode==='events'?[]:FeedPost.find(q).sort({createdAt:-1,_id:-1}).limit(offset+limit+1).lean(),
@@ -1220,12 +1222,38 @@ app.get('/api/feed',auth,feedReadLimit,route(async(req,res)=>{
  const page=combined.slice(offset,offset+limit),stored=await feedPostViews(page.filter(x=>x.kind==='stored').map(x=>x.p),ctx.owner),postBy=new Map(stored.map(p=>[p.id,p]));
  const claims=await ActivityClaim.find({userId:ctx.owner,objectId:{$in:page.filter(x=>x.kind==='activity').map(x=>x.p._id)}}).select('objectId').lean(),claimed=new Set(claims.map(x=>String(x.objectId)));
  const items=page.map(x=>{const p=x.p;if(x.kind==='stored')return postBy.get(x.key);if(x.kind==='pool'){const u=authorBy.get(String(p.userId));return {kind:'pool',id:x.key,author:feedAuthor(u),placeId:String(p.placeId),placeTitle:placeBy.get(String(p.placeId))?.title||'',createdAt:p.updatedAt,likes:(p.likes||[]).length,liked:(p.likes||[]).some(id=>String(id)===ctx.owner),views:(p.viewers||[]).length,viewed:(p.viewers||[]).some(id=>String(id)===ctx.owner)};}
- return {kind:x.kind,id:x.key,placeId:x.key,title:p.title,createdAt:x.date,regular:p.communityDiscountPercent||0,student:p.studentDiscountPercent||0,until:p.socialEventUntil||null,claimed:claimed.has(x.key)};
+ return {kind:x.kind,id:x.key,placeId:x.key,title:p.title,createdAt:x.date,regular:p.communityDiscountPercent||0,student:p.studentDiscountPercent||0,until:p.activeTo||p.socialEventUntil||null,eventStart:p.eventStart||null,eventOrganizerType:p.eventOrganizerType||'',eventOrganizerName:p.eventOrganizerName||'',claimed:claimed.has(x.key)};
  }).filter(Boolean);
  feedNoStore(res);res.json({items,more:combined.length>offset+limit});
 }));
 
 /* Global social search uses the same visibility rules as the feed, before limiting results. */
+
+/* Event publishing is distinct from discounts, rewards and the temporary venue effect. */
+function eventInput(body){
+ const title=feedText(body?.title,100),description=feedText(body?.description??'',1000);
+ const start=typeof body?.start==='string'?new Date(body.start):new Date(NaN),end=typeof body?.end==='string'?new Date(body.end):new Date(NaN),now=Date.now();
+ if(!title||description===null||!Number.isFinite(+start)||!Number.isFinite(+end)||+start<now-300000||+start>now+180*86400000||+end<=Math.max(+start,now)||+end-+start>14*86400000)throw Object.assign(Error('Укажи название, начало в ближайшие 180 дней и окончание (до 14 дней длительности)'),{status:400});
+ return {title,description,eventStart:start,activeTo:end,socialEventUntil:end};
+}
+app.get('/api/events/mine',auth,registeredOnly,feedReadLimit,route(async(req,res)=>{
+ const rows=await WorldObject.find({type:'event',eventCreator:req.userId}).select('title eventStart activeTo eventReview eventOrganizerType enabled').sort({createdAt:-1}).limit(100).lean();feedNoStore(res);res.json(rows);
+}));
+app.post('/api/events',auth,registeredOnly,feedWriteLimit,route(async(req,res)=>{
+ const user=await User.findById(req.userId).select('name username guest organizerRole organizationName adminGoogleEmailHash').lean();if(!user)return res.sendStatus(401);
+ const data=eventInput(req.body),official=isOwnerAccount(user),org=!official&&user.organizerRole==='organization';
+ if(!official&&await WorldObject.countDocuments({type:'event',eventCreator:req.userId,eventReview:{$in:['pending','approved']},activeTo:{$gt:new Date()}})>=5)return res.status(429).json({error:'Не более пяти незавершённых мероприятий'});
+ let lat,lon,address='';
+ if(req.body?.placeId){if(!mongoose.isValidObjectId(req.body.placeId))return res.status(400).json({error:'Выбери место'});const place=await WorldObject.findOne({...communityFilter(),_id:req.body.placeId,type:{$in:['business','history','tourism']}}).select('lat lon title venueAddress').lean();if(!place)return res.status(400).json({error:'Место недоступно'});lat=place.lat;lon=place.lon;address=place.venueAddress||place.title;}
+ else{lat=req.body?.lat;lon=req.body?.lon;if(typeof lat!=='number'||typeof lon!=='number'||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>85||Math.abs(lon)>180)return res.status(400).json({error:'Выбери место на карте'});}
+ const item=await WorldObject.create({...defaultMapRank('event'),...data,type:'event',lat,lon,venueAddress:address,mapCategory:'event',enabled:official,demo:false,eventCreator:user._id,eventOrganizerType:official?'platform':org?'organization':'user',eventOrganizerName:official?'PullUp!':org?user.organizationName||user.name:'@'+publicUsername(user),eventReview:official?'approved':'pending',ar:{mode:'bubble',scale:1},reward:{type:'none',amount:0}});
+ if(official)notifyMap();res.status(201).json({id:String(item._id),state:item.eventReview});
+}));
+app.delete('/api/events/:id',auth,registeredOnly,feedWriteLimit,route(async(req,res)=>{
+ if(!mongoose.isValidObjectId(req.params.id))return res.sendStatus(404);
+ const row=await WorldObject.findOneAndUpdate({_id:req.params.id,type:'event',eventCreator:req.userId,eventReview:{$in:['pending','approved']}},{$set:{enabled:false,eventReview:'cancelled'}},{new:true});if(!row)return res.sendStatus(404);notifyMap();res.json({ok:true});
+}));
+
 app.get('/api/feed/search',auth,feedReadLimit,route(async(req,res)=>{
  const query=typeof req.query.q==='string'?req.query.q.trim().replace(/^@/,'').slice(0,80):'';feedNoStore(res);if(query.length<2)return res.json({items:[]});
  const ctx=await feedContext(req.userId);if(!ctx.user)return res.sendStatus(401);
@@ -1569,6 +1597,21 @@ async function adminAuth(req,res,next){
 }
 app.use('/api/admin',adminLimit,adminAuth);
 
+app.get('/api/admin/events/pending',route(async(req,res)=>{
+ const rows=await WorldObject.find({type:'event',eventReview:'pending',activeTo:{$gt:new Date()}}).select('title description eventStart activeTo eventOrganizerType eventOrganizerName venueAddress lat lon').sort({createdAt:1}).limit(100).lean();res.json(rows);
+}));
+app.put('/api/admin/events/:id/review',route(async(req,res)=>{
+ const state=req.body?.state;if(!mongoose.isValidObjectId(req.params.id)||!['approved','rejected'].includes(state))return res.status(400).json({error:'Неверное решение'});
+ const row=await WorldObject.findOneAndUpdate({_id:req.params.id,type:'event',eventReview:'pending',activeTo:{$gt:new Date()}},{$set:{eventReview:state,enabled:state==='approved'}},{new:true});if(!row)return res.status(404).json({error:'Мероприятие уже обработано или завершилось'});notifyMap();res.json({ok:true});
+}));
+app.put('/api/admin/organizer-role',route(async(req,res)=>{
+ const username=normalizeUsername(req.body?.username),role=req.body?.role,name=feedText(req.body?.organizationName??'',100);
+ if(!validUsername(username)||!['user','organization'].includes(role)||name===null||role==='organization'&&!name)return res.status(400).json({error:'Укажи username, роль и название организации'});
+ const user=await User.findOne({username,guest:{$ne:true}});if(!user)return res.status(404).json({error:'Пользователь не найден'});if(isOwnerAccount(user))return res.status(400).json({error:'Роль владельца задаётся конфигурацией сервера'});
+ user.organizerRole=role;user.organizationName=role==='organization'?name:'';await user.save();res.json({username,role,organizationName:user.organizationName});
+}));
+
+
 app.get('/api/admin/student-privileges',route(async(req,res)=>{
  const rows=await StudentPrivilege.find({state:'pending'}).sort({updatedAt:1}).limit(100).lean(),users=await User.find({_id:{$in:rows.map(p=>p._id)}}).select('name username').lean(),by=new Map(users.map(u=>[String(u._id),u]));
  res.json(rows.filter(p=>by.has(String(p._id))).map(p=>({id:String(p._id),name:by.get(String(p._id)).name,username:publicUsername(by.get(String(p._id))),institution:p.institution,requestedAt:p.updatedAt})));
@@ -1779,13 +1822,14 @@ app.post('/api/admin/objects',route(async(req,res)=>{
  if(data.ar.assetUrl)await fs.access(path.join(assetDir,path.basename(data.ar.assetUrl))).catch(()=>{throw Object.assign(Error('Файл не найден'),{status:400});});
  if(data.photo?.url)await fs.access(path.join(assetDir,path.basename(data.photo.url))).catch(()=>{throw Object.assign(Error('Фото не найдено'),{status:400});});
  if(data.osmRef&&await WorldObject.exists({osmRef:data.osmRef}))return res.status(409).json({error:'Место уже активировано в PullUp!'});
- const item=await WorldObject.create({...defaultMapRank(data.type,data.demo),...data});notifyMap();res.status(201).json(item);
+ const item=await WorldObject.create({...defaultMapRank(data.type,data.demo),...data,...(data.type==='event'?{eventOrganizerType:'platform',eventOrganizerName:'PullUp!',eventReview:'approved',activeTo:data.socialEventUntil||null}:{})});notifyMap();res.status(201).json(item);
 }));
 app.put('/api/admin/objects/:id',route(async(req,res)=>{
  if(!mongoose.isValidObjectId(req.params.id))return res.status(400).json({error:'Неверный ID'});
  const data=validateWorld(req.body);
  if(data.ar.assetUrl)await fs.access(path.join(assetDir,path.basename(data.ar.assetUrl))).catch(()=>{throw Object.assign(Error('Файл не найден'),{status:400});});
  if(data.photo?.url)await fs.access(path.join(assetDir,path.basename(data.photo.url))).catch(()=>{throw Object.assign(Error('Фото не найдено'),{status:400});});
+ const existing=await WorldObject.findById(req.params.id).select('type eventReview eventOrganizerType activeTo').lean();if(!existing)return res.status(404).json({error:'Объект не найден'});if(existing.eventReview==='pending'||existing.eventReview==='rejected'||existing.eventReview==='cancelled')data.enabled=false;if(data.type==='event'&&data.socialEventUntil!==undefined)data.activeTo=data.socialEventUntil||null;
  const item=await WorldObject.findByIdAndUpdate(req.params.id,{$set:data},{new:true,runValidators:true});
  if(!item)return res.status(404).json({error:'Объект не найден'});
  notifyMap();res.json(item);

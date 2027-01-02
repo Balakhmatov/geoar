@@ -12,7 +12,7 @@
   const add=p=>{if(!seen.has(key(p))){seen.add(key(p));items.push(p);}};
   for(const o of serverObjects){if(o.demo)continue;
    if(o.type==='bonus'&&o.reward?.type&&o.reward.type!=='none'&&Number(o.reward.amount)>0)add({kind:'gift',id:o.id,placeId:o.id,title:o.title});
-   if(o.type==='event'&&(!o.socialEventUntil||Date.parse(o.socialEventUntil)>Date.now()))add({kind:'event',id:o.id,placeId:o.id,title:o.title});
+   if(o.type==='event'&&(!o.socialEventUntil||Date.parse(o.socialEventUntil)>Date.now()))add({kind:'event',id:o.id,placeId:o.id,title:o.title,eventStart:o.eventStart,eventOrganizerName:o.eventOrganizerName,until:o.eventEnd});
    if(o.activityEnabled&&!source.some(p=>p.kind==='activity'&&p.id===o.id&&p.claimed))add({kind:'activity',id:o.id,placeId:o.id,title:o.title});
    if(o.type==='business'&&(o.communityDiscountPercent||o.studentDiscountPercent))add({kind:'offer',id:o.id,placeId:o.id,title:o.title,regular:o.communityDiscountPercent,student:o.studentDiscountPercent});
   }

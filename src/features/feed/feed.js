@@ -63,7 +63,7 @@
     const feature=elem('div','urbanFeedFeature '+p.kind);
     feature.append(elem('b','',p.kind==='offer'?(p.regular?'Скидка −'+p.regular+'%':'Студенческая скидка −'+p.student+'%'):p.kind==='activity'?'Новая AR-активность':p.title));
     if(p.kind==='offer'&&p.regular&&p.student)feature.append(elem('span','','Студентам −'+p.student+'%'));
-    if(p.kind==='event'&&p.until)feature.append(elem('span','','До '+new Date(p.until).toLocaleDateString('ru-RU')));
+    if(p.kind==='event'){if(p.eventOrganizerName)feature.append(elem('span','',p.eventOrganizerName));if(p.eventStart)feature.append(elem('span','','Начало: '+new Date(p.eventStart).toLocaleString('ru-RU')));if(p.until)feature.append(elem('span','','До '+new Date(p.until).toLocaleString('ru-RU')));}
     feature.append(button(p.kind==='activity'?(p.claimed?'Активность пройдена':'Участвовать'):p.kind==='offer'?'Посмотреть бонусы':'Подробнее',()=>openItem(p,p.kind==='activity'),'urbanFeedPrimary'));
     card.append(feature);if(p.kind==='event')placePhoto(card,p);list.append(card);continue;
    }
