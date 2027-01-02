@@ -32,3 +32,21 @@
 #mapHome .urbanMapHeader #geoMascot{position:relative;box-sizing:border-box;overflow:visible}
 #mapHome #geoMascot .mascotLook{position:absolute;inset:3px;width:auto;height:auto;min-width:0;min-height:0;overflow:hidden;border-radius:17px;clip-path:inset(0 round 17px);isolation:isolate;pointer-events:none}
 #mapHome #geoMascot .mascotBody{position:absolute;inset:0;display:block;width:100%;height:100%;max-width:100%;max-height:100%;min-width:0;min-height:0;object-fit:contain;object-position:center;transform:none;pointer-events:none}
+
+/* App-wide search shares the directory shell without changing feed search. */
+#urbanGlobalFilters{display:none}
+#urbanDirectory.globalMode .urbanDirectoryFilters,#urbanDirectory.globalMode #urbanFeedBack{display:none!important}
+#urbanDirectory.globalMode #urbanGlobalFilters{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;margin:0 0 15px;touch-action:pan-x}
+#mapHome #urbanGlobalFilters button{flex:none;padding:9px 13px;border-radius:999px;border:1px solid #ded9d1;background:transparent;color:#29283d;font-size:12px;font-weight:450}
+#mapHome #urbanGlobalFilters button[aria-pressed=true]{background:#535ccb;color:#fff;border-color:#535ccb}
+#urbanDirectory.globalMode #urbanDirectoryList{display:flex;flex-direction:column;gap:18px}
+.urbanGlobalGroup{display:flex;flex-direction:column}
+.urbanGlobalGroupHead{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:550;color:#777181;padding:4px 0}
+#mapHome .urbanGlobalGroupHead button{padding:4px 0;color:#535ccb;background:transparent;border:0;font-size:12px}
+#mapHome .urbanGlobalRow{display:flex;align-items:center;gap:12px;width:100%;padding:10px 0;min-height:62px;background:transparent;color:#29283d;border:0;border-bottom:1px solid #29283d0e;border-radius:0;text-align:left;font-weight:400}
+.urbanGlobalArt{width:42px;height:42px;border-radius:15px;flex:none;display:grid;place-items:center;background:#e4e0f0;color:#535ccb;font-size:23px;overflow:hidden}
+.urbanGlobalArt img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.urbanGlobalInfo{display:flex;flex-direction:column;flex:1;min-width:0;gap:4px}
+.urbanGlobalInfo b{font-size:14px;font-weight:550;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.urbanGlobalInfo small{font-size:12px;color:#777181;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.urbanGlobalArrow{font-size:20px;color:#8e879d}

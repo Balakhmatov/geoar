@@ -1224,6 +1224,27 @@ app.get('/api/feed',auth,feedReadLimit,route(async(req,res)=>{
  }).filter(Boolean);
  feedNoStore(res);res.json({items,more:combined.length>offset+limit});
 }));
+
+/* Global social search uses the same visibility rules as the feed, before limiting results. */
+app.get('/api/feed/search',auth,feedReadLimit,route(async(req,res)=>{
+ const query=typeof req.query.q==='string'?req.query.q.trim().replace(/^@/,'').slice(0,80):'';feedNoStore(res);if(query.length<2)return res.json({items:[]});
+ const ctx=await feedContext(req.userId);if(!ctx.user)return res.sendStatus(401);
+ const escapeRx=s=>Array.from(s,ch=>'.*+?^$()[]{}|'.includes(ch)||ch.charCodeAt(0)===92?String.fromCharCode(92)+ch:ch).join('');
+ const words=query.split(/\s+/).filter(Boolean).slice(0,8),rx=new RegExp(words.map(escapeRx).join('.*'),'i');
+ const now=new Date(),placeRows=await WorldObject.find(communityFilter(now)).select('title description').limit(500).lean();
+ const placeBy=new Map(placeRows.map(p=>[String(p._id),p]));placeBy.set(FREE_POOL_PLACE,{title:'Пулл'});
+ const authorRows=await User.find({guest:{$ne:true},_id:{$nin:ctx.hidden},$or:[{name:rx},{username:rx}]}).select('_id').limit(100).lean();
+ const authorIds=authorRows.map(p=>p._id),placeIds=placeRows.filter(p=>rx.test(p.title||'')||rx.test(p.description||'')).map(p=>p._id);
+ if(rx.test('Пулл'))placeIds.push(new mongoose.Types.ObjectId(FREE_POOL_PLACE));
+ const [posts,pools]=await Promise.all([
+ FeedPost.find({$and:[feedAudience(ctx),{$or:[{text:rx},{author:{$in:authorIds}},{activityId:{$in:placeIds}}]}]}).sort({createdAt:-1,_id:-1}).limit(40).lean(),
+ CommunityCircle.find({placeId:{$in:[...placeRows.map(p=>p._id),new mongoose.Types.ObjectId(FREE_POOL_PLACE)]},userId:{$nin:ctx.hidden},expiresAt:{$gt:now},$or:[{userId:{$in:authorIds}},{placeId:{$in:placeIds}}]}).sort({updatedAt:-1,_id:-1}).limit(40).select('placeId userId updatedAt viewers likes').lean()
+ ]);
+ const [views,users]=await Promise.all([feedPostViews(posts,ctx.owner),User.find({_id:{$in:pools.map(p=>p.userId)},guest:{$ne:true}}).select('name username avatarPhoto').lean()]),by=new Map(users.map(u=>[String(u._id),u]));
+ const clips=pools.filter(p=>by.has(String(p.userId))).map(p=>({kind:'pool',id:String(p._id),author:feedAuthor(by.get(String(p.userId))),placeId:String(p.placeId),placeTitle:placeBy.get(String(p.placeId))?.title||'',createdAt:p.updatedAt,likes:(p.likes||[]).length,liked:(p.likes||[]).some(id=>String(id)===ctx.owner),views:(p.viewers||[]).length,viewed:(p.viewers||[]).some(id=>String(id)===ctx.owner)}));
+ res.json({items:[...views,...clips]});
+}));
+
 app.post('/api/feed/posts',auth,registeredOnly,feedWriteLimit,route(async(req,res)=>{
  const b=req.body||{},text=feedText(b.text,2000),kind=b.kind,audience=b.audience??'public';
  const legacy=b.photos===undefined,photos=legacy?(b.photo?[b.photo]:[]):b.photos;
