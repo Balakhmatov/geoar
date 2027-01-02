@@ -726,8 +726,14 @@ app.get('/api/people/search',auth,registeredOnly,peopleSearchLimit,route(async(r
  const me=await User.findById(owner).select('+hiddenCircleUsers').lean();if(!me)return res.sendStatus(401);
  const relations=await Friendship.find({members:owner}).select('members requester status').lean();
  const states=new Map(relations.map(r=>[String(r.members.find(id=>String(id)!==owner)),friendshipState(r,owner)]));
- const escaped=Array.from(query,ch=>'.*+?^$()[]{}|'.includes(ch)||ch.charCodeAt(0)===92?String.fromCharCode(92)+ch:ch).join(''),rx=new RegExp('^'+escaped,'i');
- const users=await User.find({_id:{$nin:[owner,...(me.hiddenCircleUsers||[])]},guest:{$ne:true},username:{$type:'string'},hiddenCircleUsers:{$ne:owner},$and:[{$or:[{discoverable:{$ne:false}},{_id:{$in:[...states.keys()]}}]},{$or:[{username:rx},{name:rx}]}]}).select('name username avatarPhoto discoverable showActivity lastSeenAt').sort({username:1}).limit(30).lean();
+ const escapeRx=s=>Array.from(s,ch=>'.*+?^$()[]{}|'.includes(ch)||ch.charCodeAt(0)===92?String.fromCharCode(92)+ch:ch).join('');
+ const words=query.split(/\s+/).filter(Boolean).slice(0,8),patterns=words.map(w=>new RegExp(escapeRx(w),'i')),exactId=/^[a-f0-9]{24}$/i.test(query)?query.toLowerCase():null;
+ const match=exactId?{_id:exactId}:{$and:patterns.map(rx=>({$or:[{username:rx},{name:rx}]}))};
+ const privacy={_id:{$nin:[owner,...(me.hiddenCircleUsers||[])]},guest:{$ne:true},username:{$type:'string'},hiddenCircleUsers:{$ne:owner},$or:[{discoverable:{$ne:false}},{_id:{$in:[...states.keys()]}}]};
+ const projection='name username avatarPhoto discoverable showActivity lastSeenAt';
+ const exact=exactId?[]:await User.find({$and:[privacy,{username:new RegExp('^'+escapeRx(query)+'$','i')}]}).select(projection).limit(1).lean();
+ const users=await User.find({$and:[privacy,match,...(exact.length?[{_id:{$ne:exact[0]._id}}]:[])]}).select(projection).sort({username:1}).limit(30-exact.length).lean();
+ users.unshift(...exact);
  res.json(users.filter(u=>publicUsername(u)).map(u=>{const id=String(u._id),state=states.get(id)||'none';return {id,name:u.name,username:publicUsername(u),avatarPhoto:u.avatarPhoto||'',state,online:state==='accepted'&&u.showActivity!==false&&Date.now()-+new Date(u.lastSeenAt||0)<60000,ticket:recommendationTicket(owner,id)};}));
 }));
 app.get('/api/friends',auth,registeredOnly,route(async(req,res)=>{

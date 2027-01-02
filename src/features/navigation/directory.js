@@ -6,7 +6,7 @@
  window.urbanCloseDirectory=closeDirectory;
  function renderDirectory(){
   if(panel.hidden||panel.classList.contains('feedMode'))return;if(panel.classList.contains('globalMode')){window.urbanGlobalSearch?.(query.value);return;}
-  panel.classList.toggle('peopleMode',category==='people');query.placeholder=category==='people'?'Имя или @username':'Найти место или человека';if(category==='people'){more.hidden=true;window.urbanSearchPeople?.(query.value);return;}window.urbanCancelPeopleSearch?.();
+  panel.classList.toggle('peopleMode',category==='people');query.placeholder=category==='people'?'Имя, @username или ID':'Найти место или человека';if(category==='people'){more.hidden=true;window.urbanSearchPeople?.(query.value);return;}window.urbanCancelPeopleSearch?.();
   const q=query.value.trim().toLocaleLowerCase('ru'),all=serverObjects.filter(isCommunity).filter(o=>category==='all'||category==='sights'&&['history','tourism'].includes(o.type)||o.type===category).filter(o=>!q||[o.title,o.tag,o.description].some(v=>String(v||'').toLocaleLowerCase('ru').includes(q)));
   list.replaceChildren();more.hidden=all.length<=limit;
   $('urbanDirectoryStatus').textContent=all.length?'':worldLoadState==='loading'?'Загружаем места…':worldLoadState==='error'?'Не удалось загрузить места. Попробуй открыть раздел снова.':'Ничего не найдено';
@@ -29,7 +29,7 @@
  function closePrimaryViews(){window.urbanCloseCatMoments?.();if(needsPublicUsername()){syncUsernameSetup();return;}window.urbanCloseSettings?.();closeDirectory();communityReturnOwn=false;if(communityObject)closeCommunity();if(!$('socialProfile').hidden)closeSocialProfile();if(!$('directPanel').hidden)closeDirect();if(!$('friendsScreen').hidden)closeFriendsScreen();$('profilePanel').hidden=true;closeAuthPrompt();}
  $('urbanMapTab').onclick=()=>{if(needsPublicUsername())return;const wasOpen=primaryOpen();closePrimaryViews();if(!wasOpen)$('mapResetView').click();};
  $('urbanCommunities').onclick=()=>{if(needsPublicUsername())return;if(!panel.hidden&&panel.classList.contains('feedMode')&&$('communityPage').hidden&&$('socialProfile').hidden&&$('directPanel').hidden&&$('friendsScreen').hidden)return;closePrimaryViews();openDirectory();};
- $('urbanSearch').onclick=()=>{if(needsPublicUsername())return;closePrimaryViews();closeCityCard();panel.hidden=false;root.classList.add('urbanDirectoryOpen');panel.classList.remove('feedMode','peopleMode');panel.classList.add('globalMode');$('urbanFeed').hidden=true;$('urbanFeedBack').hidden=true;query.value='';query.placeholder='Поиск в PullUp!';query.setAttribute('aria-label','Поиск в PullUp!');panel.scrollTop=0;window.urbanGlobalSearchStart?.();query.focus();};
+ $('urbanSearch').onclick=()=>{if(needsPublicUsername())return;closePrimaryViews();closeCityCard();panel.hidden=false;root.classList.add('urbanDirectoryOpen');panel.classList.remove('feedMode','peopleMode');panel.classList.add('globalMode');$('urbanFeed').hidden=true;$('urbanFeedBack').hidden=true;query.value='';query.placeholder='Поиск в PullUp!';query.setAttribute('aria-label','Поиск по приложению: имя, @username, ID, места и контент');panel.scrollTop=0;window.urbanGlobalSearchStart?.();query.focus();};
  window.urbanCreateNavigate=closePrimaryViews;
  $('urbanCamera').onclick=()=>{if(needsPublicUsername())return;window.urbanHomeCreate?.();};
  $('urbanGuestMessages').onclick=()=>{closePrimaryViews();openProfile();};

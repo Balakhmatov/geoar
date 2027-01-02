@@ -6,7 +6,7 @@
  window.urbanSearchPeople=value=>{
   const q=String(value||'').trim(),uid=myUser?.id||'',key=uid+':'+q;if(key===lastKey)return;cancel();lastKey=key;list.replaceChildren();
   if(!myUser||myUser.guest){status.textContent='Войди, чтобы искать людей.';return;}
-  if(q.replace(/^@/,'').length<2){status.textContent='Введи имя или username (от двух символов).';return;}
+  if(q.replace(/^@/,'').length<2){status.textContent='Введи имя, @username или ID (от двух символов).';return;}
   const gen=epoch;status.textContent='Ищем людей…';
   timer=setTimeout(async()=>{try{const rows=await profileRequest('/api/people/search?q='+encodeURIComponent(q));if(gen!==epoch||uid!==myUser?.id||panel.hidden||!panel.classList.contains('peopleMode'))return;
    status.textContent=rows.length?'':'Никого не найдено';for(const p of rows){const btn=document.createElement('button');btn.type='button';btn.className='urbanPeopleSearchRow';const avatar=document.createElement('span');avatar.className='urbanMapFriendFace';putAvatar(avatar,p.avatarPhoto,p.name);if(p.online){const dot=document.createElement('i');dot.className='urbanFriendOnline';avatar.append(dot);}
@@ -52,13 +52,13 @@
   for(const [id,title,keywords,action] of sections){if(matches(q,title,keywords))out.push({kind:'section',id,title,sub:'Перейти в раздел',open:()=>{close();action();}});}
   return out;
  }
- function fromPerson(p){return {kind:'people',id:p.id,title:p.name||p.username,sub:'@'+p.username+(p.state==='accepted'?' · Друг':''),avatar:p.avatarPhoto,open:()=>{close();openProfileFrom(p,{source:'peopleSearch',recommendation:p.ticket});}};}
+ function fromPerson(p){return {kind:'people',id:p.id,title:p.name||p.username,sub:'@'+p.username+(p.state==='accepted'?' · Друг':''),avatar:p.avatarPhoto,open:()=>{query.blur();openProfileFrom(p,{source:'peopleSearch',recommendation:p.ticket});}};}
  function fromSocial(p){const pool=p.kind==='pool';return {kind:pool?'pool':'post',id:p.id,title:pool?(p.placeTitle&&p.placeTitle!=='Пулл'?p.placeTitle:'Пулл'):(p.text||p.activityTitle||'Публикация с фото'),sub:[p.author?.username?'@'+p.author.username:p.author?.name,p.createdAt?elapsedLabel(Date.parse(p.createdAt)):''].filter(Boolean).join(' · '),avatar:p.author?.avatarPhoto,open:()=>{close();$('urbanCommunities').click();if(pool)window.urbanFeedOpenPool?.(p);else window.urbanFeedOpenItem?.(p);}};}
  function render(){
   if(!visible())return;const q=normalize(query.value),all=[...local(q),...remote],rows=all.filter(p=>category==='all'||p.kind===category);list.replaceChildren();more.hidden=rows.length<=limit;status.textContent=pending||worldPending?'Поиск…':errors.length?'Часть результатов недоступна: '+errors.join(', '):rows.length?'':q?'Ничего не найдено':'';
   const order=category==='all'?(q?['people','place','post','pool','event','route','activity','section']:['section','event','route','place','activity','people','post','pool']):[category];
   for(const k of order){const group=rows.filter(p=>p.kind===k).slice(0,category==='all'?Math.max(4,Math.floor(limit/4)):limit);if(!group.length)continue;const box=elem('div','urbanGlobalGroup'),heading=elem('div','urbanGlobalGroupHead');heading.append(elem('span','',labels[k]));if(category==='all'&&rows.filter(p=>p.kind===k).length>group.length){const allBtn=elem('button','','Все');allBtn.type='button';allBtn.onclick=()=>select(k);heading.append(allBtn);}box.append(heading);for(const p of group){const b=elem('button','urbanGlobalRow');b.type='button';const art=elem('span','urbanGlobalArt');if(p.avatar)putAvatar(art,p.avatar,p.title);else art.textContent=glyph[k];const info=elem('span','urbanGlobalInfo');info.append(elem('b','',p.title),elem('small','',p.sub||labels[k]));b.append(art,info,elem('span','urbanGlobalArrow','›'));b.onclick=p.open;box.append(b);}list.append(box);}
-  if(category==='all')more.hidden=true;
+  if(category==='all')more.hidden=true;if(category==='people'&&q&&(!myUser||myUser.guest))status.textContent='Войди, чтобы искать людей.';
  }
  function select(k){category=k;limit=24;for(const b of filters.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.globalCategory===k));render();}
  function cancel(){epoch++;clearTimeout(timer);pending=false;worldPending=false;remote=[];errors=[];current='';}
