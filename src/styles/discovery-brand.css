@@ -1,0 +1,36 @@
+/* Urban Pop: compact horizontal friend discovery in the personal profile. */
+#mapHome #socialProfile .urbanPeopleSuggestions{margin:8px 0 19px;padding:0}
+#mapHome #socialProfile .urbanPeopleSuggestions[hidden]{display:none!important}
+.urbanPeopleHeader{display:flex;align-items:center;justify-content:space-between;margin:0 0 9px}
+#mapHome #socialProfile .urbanPeopleHeader h2{margin:0;font-size:19px;font-weight:850;letter-spacing:-.4px;color:var(--pu-ink)}
+#mapHome #socialProfile #urbanPeopleClose{display:grid;place-items:center;width:34px;height:34px;padding:0;background:transparent;color:var(--pu-muted)}
+.urbanPeopleRail{display:flex;align-items:stretch;gap:10px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity;margin:0 -16px;padding:0 16px 5px}
+.urbanPeopleCard{position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;flex:none;width:clamp(133px,40vw,162px);padding:13px 10px 11px;background:#ece8e0;border:1px solid #e3ded5;border-radius:20px;scroll-snap-align:start}
+#mapHome #socialProfile .urbanPeopleSkip{position:absolute;top:3px;right:4px;width:30px;height:30px;background:transparent;color:var(--pu-muted);font-size:21px;padding:0;z-index:2}
+#mapHome #socialProfile .urbanPeopleIdentity{display:flex;flex-direction:column;align-items:center;gap:4px;width:100%;min-width:0;background:transparent;color:var(--pu-ink);padding:0;text-align:center}
+.urbanPeopleAvatar{display:grid;place-items:center;overflow:hidden;width:77px;height:77px;border:3px solid var(--pu-cream);border-radius:50%;background:#dfdbea;color:var(--pu-indigo);font-size:28px;font-weight:800;margin:2px 0 4px}
+.urbanPeopleAvatar img{width:100%;height:100%;object-fit:cover}
+.urbanPeopleIdentity b,.urbanPeopleHandle{display:block;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.urbanPeopleIdentity b{font-size:14px;font-weight:800}
+.urbanPeopleHandle,.urbanPeopleReason{font-size:11px;line-height:1.35;color:var(--pu-muted)}
+.urbanPeopleReason{text-align:center;min-height:29px;display:grid;place-items:center;width:100%}
+#mapHome #socialProfile .urbanPeopleAdd{margin-top:auto;width:100%;background:var(--pu-indigo);color:white;border-radius:12px;padding:8px 5px;font-size:11px;font-weight:750;min-height:34px}
+#mapHome #socialProfile .urbanPeopleAdd:disabled{background:var(--pu-soft);color:var(--pu-indigo);opacity:1}
+#urbanPeopleStatus{font-size:12px;color:var(--pu-muted);margin:7px 0}
+#urbanPeopleStatus:empty{display:none}
+#urbanDiscoverySettings{margin:22px 0 12px;border-top:1px solid var(--pu-line);padding:15px 0 0}
+#urbanDiscoverySettings h3{font-size:16px;margin:0 0 10px}
+#mapHome #profilePanel .urbanDiscoveryToggle{display:flex;align-items:center;gap:10px;margin:10px 0;font-size:14px;line-height:1.35}
+#mapHome #profilePanel .urbanDiscoveryToggle input{flex:none;width:21px;height:21px;accent-color:var(--pu-indigo)}
+#urbanDiscoverySettings p{font-size:12px;line-height:1.5;color:var(--pu-muted);margin:6px 0 15px}
+
+#urbanDirectory .urbanDirectoryHead.urbanDirectoryCompact{gap:10px;margin-bottom:12px;align-items:center}
+#urbanDirectory .urbanDirectoryCompact .urbanSearchField{flex:1;min-width:0;margin:0}
+#urbanDirectory .urbanDirectoryCompact #urbanDirectoryAlerts{flex:none;width:44px;height:44px;box-shadow:none}
+
+/* Consistent two-tone PullUp! wordmark. */
+.puWordmark{color:#29283D;font-weight:inherit;white-space:nowrap}.puWordmark>span{color:#535CCB}
+
+/* Settings typography: regular labels, restrained section hierarchy. */
+#mapHome #urbanSettings .urbanSettingsRow,#mapHome #urbanSettings .urbanSettingsAccount,#mapHome #urbanSettings .urbanSettingsText small,#mapHome #urbanSettings .urbanSettingsAccount small,#mapHome #urbanSettings .urbanSettingsHiddenRow button,#mapHome #urbanSettings .analyticsPrivacy label{font-weight:400}
+

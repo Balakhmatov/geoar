@@ -1,0 +1,70 @@
+/* Urban Pop place profile: edge-to-edge photography, one continuous cream surface. */
+#mapHome #communityPage{background:#e5e0d7;padding:0 0 calc(var(--pu-dock-height) + 10px);color:var(--pu-ink)}
+#mapHome #communityPage .communityInner{position:relative;max-width:640px;margin:auto;background:var(--pu-cream);min-height:100%}
+#mapHome #communityPage .communityHero,#mapHome #communityPage.landmarkPage .communityHero{display:block;position:relative;height:clamp(235px,34dvh,370px);min-height:0;padding:0;margin:0;border:0;border-radius:0;box-shadow:none;background:#d9d4df;overflow:hidden}
+#mapHome #communityPage .communityHero img,#mapHome #communityPage.landmarkPage .communityHero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:1;border:0;border-radius:0;z-index:1}
+#communityPage .urbanPlaceCoverFallback{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(145deg,#e7ddd3,#c7c9e8);color:var(--pu-indigo)}
+#communityPage .urbanPlaceCoverFallback svg{width:64px;height:64px}
+#mapHome #communityPage .communityTop{position:absolute;top:calc(env(safe-area-inset-top) + 12px);left:16px;right:16px;z-index:3;display:flex;justify-content:flex-start;margin:0}
+#mapHome #communityPage #communityHeading{display:none}
+#mapHome #communityPage #communityBack{display:grid;place-items:center;width:44px;height:44px;padding:0;background:var(--pu-surface);color:var(--pu-ink);border:0;border-radius:16px;box-shadow:0 2px 9px #29283d20}
+#communityPage .urbanPlacePanel{position:relative;z-index:2;margin-top:-22px;border-radius:24px 24px 0 0;background:var(--pu-cream);padding:20px 16px 24px;min-height:50dvh}
+#communityPage .urbanPlaceHeadline{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+#mapHome #communityPage .communityHeroText,#mapHome #communityPage.landmarkPage .communityHeroText{flex:1;min-width:0;padding:0;margin:0}
+#mapHome #communityPage h1,#mapHome #communityPage.landmarkPage h1{font-size:clamp(25px,6.6vw,32px);font-weight:850;line-height:1.13;letter-spacing:-.8px;margin:0 0 6px}
+#mapHome #communityPage .communityTag,#mapHome #communityPage.landmarkPage .communityTag{font-size:13px;font-weight:550;letter-spacing:0;text-transform:none;color:var(--pu-muted)}
+#urbanPlaceFollowerCount{font-size:13px;font-weight:650;color:var(--pu-ink);margin:7px 0 0}
+#mapHome #communityPage #communityFollow{flex:none;width:auto;min-width:110px;min-height:40px;padding:10px 14px;border:0;border-radius:999px;background:var(--pu-indigo);color:white;box-shadow:0 3px 8px #535ccb25;font-size:13px;font-weight:750;margin:0}
+#mapHome #communityPage #communityFollow[aria-pressed=true]{color:var(--pu-indigo);background:var(--pu-soft);box-shadow:none}
+#communityPage .urbanPlaceActions{display:flex;gap:10px;margin:20px 0 15px}
+#mapHome #communityPage .urbanPlaceActions button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-height:76px;background:#ece8e0;color:var(--pu-ink);border:0;border-radius:18px;font-size:13px;font-weight:750}
+#communityPage .urbanPlaceActions svg{width:28px;height:28px}
+#mapHome #communityPage #urbanPlaceCoupon{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;margin:0 0 20px;text-align:left;background:var(--pu-yellow);color:var(--pu-ink);border:0;border-radius:18px;padding:15px 17px}
+#communityPage #urbanPlaceCoupon b{display:block;font-size:22px;font-weight:850;letter-spacing:-.6px}
+#communityPage #urbanPlaceCoupon small{display:block;font-size:12px;margin-top:3px}
+#communityPage .urbanCouponGlyph{display:grid;place-items:center;background:var(--pu-coral);color:white;font-size:30px;font-weight:850;width:56px;height:44px;border-radius:10px;transform:rotate(-8deg)}
+#mapHome #communityPage .communityBlock,#mapHome #communityPage.landmarkPage .communityBlock{background:transparent;box-shadow:none;border:0;padding:0;margin:18px 0;border-radius:0}
+#mapHome #communityPage #communityCircleBlock{margin:17px 0 24px;scroll-margin-top:16px}
+#communityPage .urbanPoolsHeading{display:flex;align-items:baseline;gap:9px}
+#mapHome #communityPage .urbanPoolsHeading h2{font-size:20px;letter-spacing:-.4px;margin:0 0 12px}
+#urbanPoolsCount{font-size:14px;color:var(--pu-muted)}
+#mapHome #communityPage .circleRail{gap:12px;padding:5px 2px 10px;overflow-x:auto;scrollbar-width:none}
+#mapHome #communityPage .circleTile{width:84px;font-size:11px;gap:6px;min-width:84px}
+#mapHome #communityPage .circleBubble{width:76px;height:76px}
+#mapHome #communityPage .circleBubble video{position:absolute;inset:4px;width:calc(100% - 8px);height:calc(100% - 8px);border-radius:50%;object-fit:cover;pointer-events:none}
+#mapHome #communityPage #urbanPoolsMore{display:block;margin:10px 0;color:var(--pu-indigo);background:none;font-weight:700}
+#communityPage .urbanPlaceDetails{border-top:1px solid var(--pu-line);padding:15px 0 0;margin:15px 0;color:var(--pu-ink)}
+#communityPage .urbanPlaceDetails summary{font-size:15px;font-weight:750;cursor:pointer}
+#mapHome #communityPage #communityAR{display:none!important}
+#mapHome #communityPage #communityRouteBlock{margin-top:15px}
+#mapHome #communityPage #urbanCouponOverlay{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:var(--pu-cream);color:var(--pu-ink);padding:calc(env(safe-area-inset-top) + 60px) 25px calc(env(safe-area-inset-bottom) + 25px);overflow:auto}
+#mapHome #communityPage #urbanCouponClose{position:absolute;top:calc(env(safe-area-inset-top) + 12px);right:16px;width:44px;height:44px;border:0;background:none;color:var(--pu-ink);font-size:32px}
+#communityPage .urbanCouponContent{width:100%;max-width:360px;text-align:center}
+#mapHome #communityPage #urbanCouponHeading{font-size:32px;margin:0 0 10px}
+#communityPage #urbanCouponQR:not(:empty){width:min(100%,310px);margin:18px auto;padding:10px;border-radius:20px;background:#fff}
+#communityPage #urbanCouponQR svg{display:block;width:100%;height:auto}
+#communityPage #urbanCouponStatus{font-size:14px;line-height:1.5;margin:16px 0}
+#mapHome #communityPage #urbanCouponRefresh,#mapHome #communityPage #urbanCouponAR{display:block;width:100%;padding:12px;margin:10px 0;border-radius:999px;background:var(--pu-indigo);color:white}
+#mapHome #communityPage #urbanCouponAR{background:transparent;color:var(--pu-indigo);border:1px solid var(--pu-indigo)}
+#mapHome #communityPage #urbanCouponOverlay[hidden],#mapHome #communityPage #urbanPlaceCoupon[hidden],#mapHome #communityPage #urbanPoolsMore[hidden],#mapHome #communityPage #urbanCouponRefresh[hidden]{display:none!important}
+#mapHome #communityPage #communityRouteBlock[hidden]{display:none!important}
+@media(max-width:350px){#communityPage .urbanPlacePanel{padding-left:12px;padding-right:12px}#mapHome #communityPage #communityFollow{min-width:90px;padding:10px}}
+
+#mapHome #communityPage #communityMessage:empty{display:none}
+#mapHome #communityPage #communityMessage:not(:empty){margin:12px 0;color:var(--pu-indigo)}
+#mapHome #communityPage #communityAbout>h2{display:none}
+
+/* Flat place disclosure rows and route links. */
+#communityPage .urbanPlaceDetails{padding:0;margin:0;border-top:1px solid var(--pu-line)}
+#communityPage .urbanPlaceDetails>summary,#routeGuideDetails>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 0;min-height:44px;font-weight:750;color:var(--pu-ink);cursor:pointer}
+#communityPage .urbanPlaceDetails>summary::-webkit-details-marker,#routeGuideDetails>summary::-webkit-details-marker{display:none}
+#communityPage .urbanPlaceDetails>summary::marker,#routeGuideDetails>summary::marker{content:''}
+#communityPage .urbanPlaceDetails>summary::after,#routeGuideDetails>summary::after{content:'';flex:none;width:8px;height:8px;border-right:2px solid var(--pu-muted);border-bottom:2px solid var(--pu-muted);transform:rotate(45deg);margin:0 6px 4px 0;transition:transform .18s ease}
+#communityPage .urbanPlaceDetails[open]>summary::after,#routeGuideDetails[open]>summary::after{transform:rotate(225deg);margin-bottom:0}
+#communityPage #communityGuideDetails p,#communityPage #communityDescription{white-space:pre-line;line-height:1.55}
+#mapHome #communityPage #communityAbout{margin:0 0 15px}
+#mapHome #communityPage .communityRouteLink{min-height:44px;gap:10px;border-color:var(--pu-line);color:var(--pu-indigo)}
+#mapHome #communityPage .communityRouteLink span:nth-child(2){flex:1}
+#mapHome #communityPage .communityRouteLink::after{content:'';width:7px;height:7px;border-top:2px solid var(--pu-muted);border-right:2px solid var(--pu-muted);transform:rotate(45deg);margin-right:5px;flex:none}
+@media(prefers-reduced-motion:reduce){#communityPage .urbanPlaceDetails>summary::after,#routeGuideDetails>summary::after{transition:none}}
+

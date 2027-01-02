@@ -1,0 +1,45 @@
+/* Urban Pop map — clear visual hierarchy; local demo fixtures never use production APIs. */
+#mapHome.urbanHomeLive .worldMarker:not(.person):not(.urbanHomeStoryPin):not(.urbanHomeSelectedPin):not(.urbanHomeFilteredPin){filter:saturate(.72)}
+#mapHome.urbanHomeLive .worldMarker .placeName{color:#655f79;font-weight:550;font-size:10px}
+#mapHome.urbanHomeLive .worldMarker.urbanHomeStoryPin .placeName{color:#535ccb;font-weight:650}
+#mapHome.urbanHomeLive .worldMarker.urbanHomeStoryPin:not(.categoryPin){outline:none;box-shadow:0 0 0 3px #f47771,0 0 0 6px #ffcb5570,0 3px 12px #29283d25}
+.urbanRealStoryBadge{position:absolute;right:-9px;top:-8px;width:25px;height:25px;border:2px solid #fff;border-radius:50%;background:linear-gradient(145deg,#f47771,#535ccb);box-shadow:0 2px 6px #29283d40;z-index:5;pointer-events:none}
+.urbanRealStoryBadge img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.urbanRealStoryBadge:after{content:attr(data-count);position:absolute;right:-5px;bottom:-4px;min-width:14px;height:14px;display:grid;place-items:center;background:#535ccb;color:#fff;border:1px solid #fff;border-radius:10px;font-size:9px}
+#mapHome.urbanDemoOn .worldMarker,#mapHome.urbanDemoOn #urbanMapFriends,#mapHome.urbanDemoOn #urbanFriendEdges{visibility:hidden!important;pointer-events:none!important}
+#mapHome #urbanDemoExit{position:absolute;z-index:8;top:calc(68px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:auto;padding:6px 11px;background:#29283d;color:#ffcb55;border:0;border-radius:999px;font-size:10px;font-weight:600;white-space:nowrap;box-shadow:0 2px 9px #29283d30}
+#mapHome #urbanDemoFriends{position:absolute;z-index:6;left:10px;display:flex;flex-direction:column;gap:8px;padding:8px 6px;background:linear-gradient(160deg,#535ccb,#3d3769);border-radius:24px;box-shadow:0 4px 12px #29283d30}
+#mapHome #urbanDemoExit[hidden],#mapHome #urbanDemoFriends[hidden],#urbanDemoDetail[hidden],#urbanDemoDetailNav[hidden]{display:none!important}
+#mapHome .urbanDemoFriend,#mapHome .urbanDemoPin{position:relative;display:grid;place-items:center;border:0;padding:0;margin:0;background:transparent;color:#29283d;box-shadow:none;width:auto;height:auto;overflow:visible}
+#mapHome .urbanDemoFriend{width:38px;height:38px;border:2px solid #f4f0e7;border-radius:50%}
+.urbanDemoFriend img,.personDemo img{display:block;width:100%;height:100%;object-fit:cover;border-radius:50%}
+.urbanDemoOnline{position:absolute;right:-2px;bottom:0;width:11px;height:11px;border:2px solid #fff;border-radius:50%;background:#20be78}
+#mapHome .urbanDemoPin{position:absolute;cursor:pointer}
+#mapHome .urbanDemoPin.personDemo{width:40px;height:40px;border:3px solid white;border-radius:50%;box-shadow:0 3px 12px #29283d35}
+.urbanDemoPinArt{display:grid;place-items:center;width:45px;height:45px;border:3px solid white;border-radius:15px;overflow:hidden;background:#535ccb;color:white;box-shadow:0 4px 12px #29283d30}
+.urbanDemoPinArt img{width:100%;height:100%;object-fit:cover}
+.storyDemo .urbanDemoPinArt{width:53px;height:53px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 3px #f47771,0 0 0 6px #ffcb5560,0 5px 16px #535ccb40}
+.giftDemo .urbanDemoPinArt{background:linear-gradient(145deg,#ffe17c,#f4a346);color:#29283d;transform:rotate(-8deg)}
+.eventDemo .urbanDemoPinArt{background:linear-gradient(145deg,#ffa493,#f47771);color:#29283d}
+.activityDemo .urbanDemoPinArt{background:linear-gradient(145deg,#a9e3cb,#43b7aa);color:#29283d;transform:rotate(8deg)}
+.urbanDemoPinCount{position:absolute;top:-6px;right:-6px;padding:2px 5px;border:2px solid white;background:#535ccb;color:white;border-radius:10px;font-size:10px}
+.urbanDemoPinLabel{position:absolute;top:calc(100% + 5px);left:50%;transform:translateX(-50%);max-width:125px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#29283de8;color:#fff;padding:3px 7px;border-radius:9px;font-size:10px;font-weight:500;pointer-events:none}
+#mapHome .urbanDemoPin.demoSelected .urbanDemoPinArt{outline:3px solid #ffcb55;outline-offset:3px}
+#mapHome .urbanDemoPin.demoMuted{opacity:.3}
+#urbanDemoDetail{position:fixed;inset:0;z-index:1500;display:grid;place-items:center;background:#29283dbb;padding:20px;overscroll-behavior:contain}
+.urbanDemoDetailCard{position:relative;width:min(100%,400px);background:#29283d;color:#fff;border-radius:26px;padding:18px;box-shadow:0 12px 50px #0005}
+#urbanDemoDetailClose{position:absolute;right:9px;top:9px;border:0;background:transparent;color:#fff;width:35px;height:35px;font-size:27px}
+.urbanDemoKicker{display:block;color:#ffcb55;font-size:11px;letter-spacing:.5px;padding:5px 40px 12px 0}
+#urbanDemoDetailArt{aspect-ratio:4/3;border-radius:18px;overflow:hidden;background:#535ccb}
+#urbanDemoDetailArt img{width:100%;height:100%;object-fit:cover}
+#urbanDemoDetailTitle{font-size:21px;margin:15px 0 5px}
+#urbanDemoDetailText{color:#ded9ed;font-size:14px;line-height:1.45;margin:0 0 8px}
+#urbanDemoDetailNav{display:flex;align-items:center;justify-content:space-between;font-size:12px}
+#urbanDemoDetailNav button{background:#535ccb;color:white;border:0;border-radius:12px;width:45px;height:35px;font-size:23px}
+#urbanDemoDetailNav button:disabled{opacity:.3}
+
+#mapHome #urbanDemoExit{z-index:12;top:calc(78px + env(safe-area-inset-top))}
+#mapHome:not(.urbanDemoOn) #urbanDemoExit{background:#535ccb;color:#fff}
+#mapHome.urbanDemoOn #urbanDemoFriends{visibility:visible}
+#mapHome.urbanDemoOn .urbanDemoPin{z-index:4}
+

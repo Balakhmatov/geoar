@@ -1,0 +1,90 @@
+/* Flat profile v17: wave artwork, no panel backplates, real content tabs. */
+#mapHome #socialProfile{padding:env(safe-area-inset-top) 16px calc(var(--pu-dock-height) + 24px);background:var(--pu-cream);color:var(--pu-ink)}
+#socialProfile .socialInner{position:relative;max-width:560px;min-height:0}
+#socialProfile .urbanProfileCover{height:clamp(135px,23dvh,180px);margin:0 -16px;overflow:hidden}
+#socialProfile .urbanProfileCover svg{display:block;width:100%;height:100%}
+#mapHome #socialProfile .socialTop{position:absolute;top:10px;left:0;right:0;z-index:4;margin:0;pointer-events:none}
+#mapHome #socialProfile .socialTop>*{pointer-events:auto}
+#mapHome #socialProfile .socialTop .socialBrand{visibility:hidden}
+#mapHome #socialProfile .socialTop .socialCircle{background:transparent;color:var(--pu-ink);border:0;box-shadow:none}
+#mapHome #socialProfile .socialHero{margin-top:-55px;position:relative;z-index:2;isolation:auto;overflow:visible;text-align:left;padding:0 0 12px;background:none;border:0;border-radius:0;box-shadow:none}
+#mapHome #socialProfile .socialHero:before,#mapHome #socialProfile .socialHero:after{display:none}
+#socialProfile .socialFace{width:108px;height:108px;border:4px solid var(--pu-cream);margin:0 0 8px;box-shadow:none;font-size:43px}
+#socialProfile h1{font-size:30px;font-weight:850;margin:4px 0;letter-spacing:-.9px;line-height:1.12}
+#mapHome #socialProfile .socialNick{color:var(--pu-ink);font-size:13px;margin:2px 0 4px}
+#socialProfile .socialActivity{background:none;color:var(--pu-muted);border-radius:0;padding:0;margin:4px 0;font-size:12px}
+#socialProfile .socialStatus{font-size:15px;margin:7px 0;color:var(--pu-ink);max-width:none}
+#socialProfile .urbanProfileCity{display:flex;align-items:center;gap:5px;font-size:13px;margin:8px 0;color:var(--pu-ink)}
+#socialProfile .urbanProfileStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center;align-items:center;gap:0;margin:16px 0}
+#socialProfile .urbanProfileStats div+div{border-left:1px solid var(--pu-line)}
+#socialProfile .urbanProfileStats b{display:block;font-size:23px;line-height:1.1;font-weight:850;color:var(--pu-ink)}
+#socialProfile .urbanProfileStats span{display:block;font-size:11px;color:var(--pu-muted);margin-top:4px}
+#mapHome #socialProfile .socialAction{background:none;border:0;box-shadow:none;padding:8px 12px;border-radius:0;color:var(--pu-indigo);margin:6px 4px 0 0;font-size:13px;min-height:36px}
+#mapHome #socialProfile #socialAction{display:block;width:100%;padding:11px 12px;border:1px solid #d5cfc4;border-radius:999px;color:var(--pu-ink);font-size:14px;font-weight:750;margin:8px 0}
+#mapHome #socialProfile #socialAction:disabled{opacity:.65}
+#mapHome #socialProfile #socialDirect{background:transparent!important;color:var(--pu-indigo)!important}
+#mapHome #socialProfile #socialFriends{background:transparent;color:var(--pu-indigo)}
+#mapHome #socialProfile .communityBlock,#mapHome #socialProfile .socialBlock{margin:12px 0 0;padding:10px 0 0;background:none;border:0;border-radius:0;box-shadow:none}
+#mapHome #socialProfile .achievementTabs button{background:transparent;border:0;border-bottom:1px solid var(--pu-line);border-radius:0;color:var(--pu-ink);padding:10px 0}
+#mapHome #socialProfile .achievementTabs button[aria-expanded=true]{color:var(--pu-indigo);border-color:var(--pu-indigo)}
+#mapHome #socialProfile #socialAccountActions button{background:transparent!important;padding:7px 10px!important}
+#socialProfile .urbanProfileTabs{display:flex;align-items:center;justify-content:space-between;gap:4px;margin:6px 0 13px;overflow:auto;scrollbar-width:none}
+#mapHome #socialProfile .urbanProfileTabs button{flex:none;padding:8px 12px;background:none;border-radius:999px;font-size:12px;color:var(--pu-ink)}
+#mapHome #socialProfile .urbanProfileTabs button[aria-pressed=true]{background:var(--pu-indigo);color:white}
+#urbanProfileContentStatus{font-size:13px;color:var(--pu-muted);margin:10px 0}
+#socialProfile .urbanProfileGrid,#socialProfile #socialFollowedPlaces{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#mapHome #socialProfile .urbanProfileTile,#mapHome #socialProfile .followedPlace{display:block;text-align:left;width:100%;min-width:0;padding:0;overflow:hidden;background:none;border:0;border-radius:0;font-size:11px;color:var(--pu-ink)}
+#socialProfile .urbanProfileTilePhoto{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:1;border-radius:13px;overflow:hidden;background:var(--pu-soft);color:var(--pu-indigo);font-size:23px}
+#socialProfile .urbanProfileTilePhoto img,#socialProfile .urbanProfileTilePhoto video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit;pointer-events:none}
+#socialProfile .urbanProfileTilePhoto .urbanProfilePlay{position:absolute;right:5px;bottom:5px;color:white;background:#29283d99;border-radius:50%;width:24px;height:24px;display:grid;place-items:center;font-size:12px}
+#socialProfile .urbanProfileTileLabel{display:block;font-size:11px;line-height:1.25;font-weight:650;padding:5px 1px;overflow-wrap:anywhere}
+#socialProfile[data-profile-tab=circles] #socialFollowedBlock,#socialProfile[data-profile-tab=circles] #socialToursBlock,#socialProfile[data-profile-tab=events] #socialFollowedBlock,#socialProfile[data-profile-tab=events] #socialToursBlock{display:none!important}
+
+/* Urban Pop v18: raised avatar, descending cover, public handles and circular story playback. */
+#socialProfile .urbanProfileCover{height:clamp(142px,21dvh,184px)}
+#mapHome #socialProfile .socialHero{margin-top:-103px}
+#socialProfile .socialFace{width:clamp(142px,39vw,166px);height:clamp(142px,39vw,166px);border:4px solid var(--pu-cream);margin:0 0 8px;box-shadow:none}
+#mapHome #socialProfile #socialAction{background:var(--pu-cream);box-shadow:0 2px 6px #29283d13}
+#mapHome #socialProfile .socialNick.usernameUnset{color:var(--pu-indigo);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+#profilePanel .usernameHint{font-size:11px;line-height:1.35;color:var(--pu-muted);margin:5px 0 9px}
+#communityPage .circleBubble[data-circle-theme],#socialProfile .urbanCircleTile .urbanProfileTilePhoto{position:relative;overflow:hidden;border-radius:50%;isolation:isolate}
+#communityPage .circleBubble img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
+#communityPage .circleMiniPlay{position:absolute;bottom:2px;right:2px;font-size:10px;width:19px;height:19px;display:grid;place-items:center;border-radius:50%;background:#29283dbb;color:white}
+#socialProfile .urbanCircleTile .urbanProfileTilePhoto{width:calc(100% - 8px);margin:4px auto;outline:2px solid var(--pu-indigo);outline-offset:2px}
+#socialProfile .urbanCircleTile .urbanProfileTileLabel{text-align:center}
+#socialProfile .urbanCircleTile .urbanProfilePlay{right:50%;bottom:5px;transform:translateX(50%)}
+#mapHome #communityPage #circlePreview.circleFullscreen{background:linear-gradient(155deg,#535CCB,#29283D);gap:14px}
+#mapHome #communityPage #circlePreview.circleFullscreen[data-circle-theme="1"]{background:linear-gradient(155deg,#8c466d,#29283D)}
+#mapHome #communityPage #circlePreview.circleFullscreen[data-circle-theme="2"]{background:linear-gradient(155deg,#876339,#29283D)}
+#mapHome #communityPage #circlePreview.circleFullscreen[data-circle-theme="3"]{background:linear-gradient(155deg,#535CCB,#70465a 60%,#29283D)}
+#mapHome #communityPage #circlePreview.circleFullscreen[data-circle-theme="4"]{background:linear-gradient(155deg,#7566a1,#29283D)}
+#mapHome #communityPage .circleBubble[data-circle-theme="0"],#socialProfile .urbanCircleTile [data-circle-theme="0"]{background:linear-gradient(140deg,#535CCB,#29283D);color:#fff}
+#mapHome #communityPage .circleBubble[data-circle-theme="1"],#socialProfile .urbanCircleTile [data-circle-theme="1"]{background:linear-gradient(140deg,#F47771,#F4F0E7);color:#29283D}
+#mapHome #communityPage .circleBubble[data-circle-theme="2"],#socialProfile .urbanCircleTile [data-circle-theme="2"]{background:linear-gradient(140deg,#FFCB55,#F47771);color:#29283D}
+#mapHome #communityPage .circleBubble[data-circle-theme="3"],#socialProfile .urbanCircleTile [data-circle-theme="3"]{background:linear-gradient(140deg,#535CCB,#F47771);color:#fff}
+#mapHome #communityPage .circleBubble[data-circle-theme="4"],#socialProfile .urbanCircleTile [data-circle-theme="4"]{background:linear-gradient(140deg,#F4F0E7,#535CCB);color:#29283D}
+#communityPage .circleCameraWrap{isolation:isolate}
+#communityPage .circleProgress{position:absolute;inset:-5px;width:calc(100% + 10px);height:calc(100% + 10px);pointer-events:none;overflow:visible}
+#communityPage .circlePlayGlyph{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:60px;height:60px;display:grid;place-items:center;border-radius:50%;color:white;background:#29283d80;font-size:24px;pointer-events:none}
+#mapHome #communityPage #circlePreview.circleFullscreen .circleCameraWrap{width:min(calc(100vw - 44px),calc(100dvh - 230px),640px)}
+#mapHome #communityPage #circlePreview.circleFullscreen .circleVideo{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover;border-radius:50%;cursor:pointer}
+#communityPage .circleVideo::-webkit-media-controls,#communityPage .circleVideo::-webkit-media-controls-enclosure{display:none!important}
+#circleProgress[hidden],#circlePlayGlyph[hidden]{display:none!important}
+@media(max-height:500px) and (orientation:landscape){#socialProfile .urbanProfileCover{height:142px}}
+
+/* Urban Pop v19 — aligned profile wave, coherent actions, mandatory handle and smooth viewed stories. */
+#mapHome #socialProfile .urbanProfileActions{display:flex;align-items:center;gap:8px;margin:6px 0 0}
+#mapHome #socialProfile .urbanProfileActions:has(button:not([hidden])){margin-bottom:5px}
+#mapHome #socialProfile .urbanProfileActions #socialDirect,#mapHome #socialProfile .urbanProfileActions #socialFriends{background:transparent!important;color:var(--pu-ink)!important;border:1px solid var(--pu-line);border-radius:999px;min-height:36px;margin:0;padding:8px 14px;font-size:12px;font-weight:700}
+#mapHome #socialProfile .urbanProfileActions #socialDirect[aria-pressed=true],#mapHome #socialProfile .urbanProfileActions #socialFriends[aria-pressed=true],#mapHome #socialProfile .urbanProfileActions #socialDirect:active,#mapHome #socialProfile .urbanProfileActions #socialFriends:active{background:var(--pu-indigo)!important;color:white!important;border-color:var(--pu-indigo)}
+#mapHome #socialProfile .socialHero{padding-bottom:5px}
+#mapHome #profilePanel.usernameRequired{position:fixed;inset:0;z-index:110;max-height:none;max-width:none;width:auto;height:auto;border-radius:0;padding:calc(env(safe-area-inset-top) + 22px) 20px calc(env(safe-area-inset-bottom) + 25px);background:var(--pu-cream);box-shadow:none;overflow-y:auto}
+#mapHome #profilePanel.usernameRequired #profileClose{display:none!important}
+#mapHome #profilePanel #usernameRequiredNotice{font-size:14px;line-height:1.45;color:var(--pu-indigo);margin:8px 0 16px}
+#mapHome #profilePanel.usernameRequired #profileUsernameField{border:1px solid var(--pu-indigo);border-radius:14px;padding:12px;margin:10px 0}
+#mapHome #profilePanel.usernameRequired #profileIntroHelp,#mapHome #profilePanel.usernameRequired .analyticsPrivacy,#mapHome #profilePanel.usernameRequired #profileAdminOpen{display:none!important}
+#mapHome #communityPage .circleBubble[data-circle-key]{outline:2px solid var(--pu-indigo);outline-offset:1px}
+#mapHome #communityPage .circleBubble[data-circle-seen=true],#socialProfile .urbanCircleTile .urbanProfileTilePhoto[data-circle-seen=true]{outline-color:#c8c4cc}
+#circlePlayGlyph,#communityPage .circleMiniPlay,#socialProfile .urbanProfilePlay{display:none!important}
+#circleProgressArc{transition:none}
+

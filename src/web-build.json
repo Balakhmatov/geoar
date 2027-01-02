@@ -1,0 +1,91 @@
+{
+  "template": "src/index.template.html",
+  "output": "index.html",
+  "groups": {
+    "styles": [
+      "src/styles/base-legacy.css",
+      "src/styles/ar.css",
+      "src/styles/tourism.css",
+      "src/styles/map-legacy.css",
+      "src/styles/onboarding-legacy.css",
+      "src/styles/social-legacy.css",
+      "src/styles/urban-pop.css",
+      "src/styles/map-navigation.css",
+      "src/styles/profile.css",
+      "src/styles/friends.css",
+      "src/styles/messages.css",
+      "src/styles/places.css",
+      "src/styles/settings.css",
+      "src/styles/discovery-brand.css",
+      "src/styles/feed.css",
+      "src/styles/social-map.css",
+      "src/styles/home.css",
+      "src/styles/create.css",
+      "src/styles/notifications-legacy.css",
+      "src/styles/demo-map.css",
+      "src/styles/pool-viewer.css",
+      "src/styles/home-activities.css",
+      "src/styles/mascot-inbox.css"
+    ],
+    "startup-style": [
+      "src/styles/startup.css"
+    ],
+    "qr": [
+      "src/vendor/qrcode.js"
+    ],
+    "startup": [
+      "src/core/startup.js"
+    ],
+    "application": [
+      "src/features/ar/runtime.js",
+      "src/features/ar/vision-worker-source.js",
+      "src/features/ar/vision-and-tracking.js",
+      "src/features/map/core.js",
+      "src/assets/venue-atlas.js",
+      "src/features/map/markers-and-location.js",
+      "src/features/tourism/routes-and-map.js",
+      "src/assets/achievement-stickers.js",
+      "src/features/tourism/achievements.js",
+      "src/features/tourism/route-navigation.js",
+      "src/features/map/labels-and-effects.js",
+      "src/features/map/poi.js",
+      "src/core/offline-and-map-boot.js",
+      "src/features/admin/objects.js",
+      "src/features/admin/native-photo-editor.js",
+      "src/core/account-api.js",
+      "src/features/messages/inbox.js",
+      "src/features/places/community-and-pools.js",
+      "src/features/profile/profile.js",
+      "src/features/friends/friends-and-notices.js",
+      "src/core/presence-and-session.js",
+      "src/features/mascot/animation.js",
+      "src/features/analytics/telemetry.js",
+      "src/features/navigation/directory.js",
+      "src/features/profile/tabs.js",
+      "src/features/places/coupons.js",
+      "src/features/settings/settings.js",
+      "src/features/friends/suggestions.js",
+      "src/features/feed/feed.js",
+      "src/features/map/social.js",
+      "src/features/search/people.js",
+      "src/features/home/00-context.fragment.js",
+      "src/demo/fixtures.fragment.js",
+      "src/demo/viewer-and-map.fragment.js",
+      "src/features/home/10-carousel.fragment.js",
+      "src/features/pools/gesture-controller.fragment.js",
+      "src/features/pools/viewer-bindings.fragment.js",
+      "src/features/notifications/mascot-inbox.fragment.js",
+      "src/features/home/20-layout.fragment.js",
+      "src/features/pools/comments.fragment.js",
+      "src/features/home/30-init.fragment.js",
+      "src/features/create/menu.js",
+      "src/core/finish-boot.js"
+    ],
+    "onboarding": [
+      "src/features/onboarding/intro.js"
+    ],
+    "install": [
+      "src/features/onboarding/install-coach.js"
+    ]
+  }
+}

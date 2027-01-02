@@ -1,0 +1,28 @@
+/* PullUp! tourism beta */
+#mapHome .routeFilter[aria-pressed=true]{background:#f83d42;border-color:#f83d42;color:#fff}
+#mapHome #routePanel{background:#fff;border-radius:20px;box-shadow:0 6px 24px #20263224;padding:11px 12px;max-height:44dvh;overflow:auto;overscroll-behavior:contain}
+#routePanel .routeHead{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#202632;font-size:14px}
+#mapHome #routeClose{width:26px;height:26px;flex:none;border-radius:50%;background:#f2f3f5;font-size:19px;color:#56606e}
+#routePanel .routeChoices{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:8px 0}
+#mapHome .routeChoice{flex:none;width:142px;border:1px solid #e4e6eb;border-radius:13px;text-align:left;overflow:hidden;background:#fff;padding:0 0 7px;box-shadow:none}
+#mapHome .routeChoice[aria-pressed=true]{border:2px solid var(--route-color);padding:0 0 6px}
+#routePanel .routeThumb{height:45px;background:#eceef1;display:block;position:relative;overflow:hidden}
+#routePanel .routeThumb img{width:100%;height:100%;object-fit:cover;display:block}
+#routePanel .routeThumb:after{content:'';position:absolute;left:0;bottom:0;height:3px;background:var(--route-color);width:100%}
+#routePanel .routeChoice strong{display:block;color:#202632;font-size:12px;line-height:1.2;padding:6px 8px 2px}
+#routePanel .routeChoice small{display:block;color:#6b7280;font-size:10px;padding:0 8px}
+#routeSummary{color:#5d6777;font-size:11px;line-height:1.35;margin:1px 0 7px}
+#routePanel .routeModes{display:flex;gap:4px;border:1px solid #e9ebee;border-radius:11px;padding:3px}
+#mapHome .routeModes button{flex:1;padding:7px 3px;border-radius:8px;color:#526174;font-size:11px;white-space:nowrap}
+#mapHome .routeModes button[aria-pressed=true]{background:#f83d42;color:white}
+#routePanel .routeStops{display:flex;overflow-x:auto;gap:5px;scrollbar-width:none;padding:8px 0}
+#mapHome .routeStop{flex:none;display:flex;align-items:center;gap:5px;max-width:170px;padding:6px 7px;border-radius:10px;border:1px solid #e6e9ed;font-size:11px;color:#202632}
+#mapHome .routeStop[aria-pressed=true]{border-color:var(--route-color);color:var(--route-color)}
+#routePanel .routeStop span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.routeStopNo{display:grid;place-items:center;flex:none;width:18px;height:18px;border-radius:50%;background:var(--route-color,#f83d42);color:white;font-size:10px;font-weight:800}
+#routePanel .routeActions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#mapHome .routeActions button,#routePanel .routeActions a{display:block;background:#f2f5ff;color:#2459c4;border-radius:9px;padding:8px 9px;font-size:11px;font-weight:750;text-decoration:none}
+#routePanel .routeActions a[aria-disabled=true]{opacity:.5;pointer-events:none}
+#routeHint{font-size:10px;color:#707887;margin-top:6px}
+#mapHome .routeNumber{position:absolute;top:-7px;right:-7px;width:20px;height:20px;display:grid;place-items:center;border:2px solid #fff;background:var(--route-color,#f83d42);color:#fff;border-radius:50%;font-size:11px;line-height:1;font-weight:850;z-index:4;box-shadow:0 2px 6px #20263230;pointer-events:none}
+

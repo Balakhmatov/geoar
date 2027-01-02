@@ -1,0 +1,62 @@
+/* Public AR: PullUp! red, white and compact camera-first navigation. Admin calibration stays unchanged. */
+#publicArUI{position:fixed;inset:0;z-index:5;pointer-events:none;color:#242333;font:15px system-ui}
+#publicArUI button{width:auto;margin:0;padding:0;border:0;border-radius:14px;background:#fff;color:#252333;cursor:pointer;touch-action:manipulation}
+#publicArUI .arTop{position:absolute;top:calc(10px + env(safe-area-inset-top));left:12px;right:12px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;pointer-events:auto;background:#fffffff4;border:1px solid #fff9;border-radius:20px;padding:7px;box-shadow:0 4px 20px #20263228}
+#publicArUI #arBack{justify-self:start;display:flex;align-items:center;gap:5px;padding:10px 12px;background:#f2f3f5;font-weight:750}
+#publicArUI .arTopTitle{font-size:19px;font-weight:850;letter-spacing:-.6px}
+#publicArUI .arTopTitle b{color:#f83d42}
+#publicArUI #arAdminSettings{position:absolute;right:13px;top:calc(140px + env(safe-area-inset-top));width:43px;height:43px;background:#fff;color:#252333;box-shadow:0 3px 14px #0003;pointer-events:auto;font-size:23px}
+#publicArUI #arAdminPanel{position:absolute;bottom:calc(12px + env(safe-area-inset-bottom));right:8px;left:8px;max-width:440px;margin:auto;background:#fffffff0;border-radius:14px;padding:8px;box-shadow:0 5px 25px #0004;pointer-events:auto;z-index:4;max-height:53dvh;overflow:auto}
+#publicArUI #arAdminPanel .arAdminRow{display:flex;gap:7px;align-items:center;margin-top:8px}
+#publicArUI #arAdminPanel button{flex:1;background:#f0f0f4;min-height:28px;padding:4px;font-size:11px;font-weight:750}
+#publicArUI #arAdminPanel button[aria-pressed=true]{background:#fce5e4;color:#c62e34}
+#publicArUI #arAdminPanel .arAdminLabel{font-size:12px;color:#686675}
+#publicArUI #arAdminPanel #arAdminReadout{white-space:pre-line;font-size:12px;line-height:1.45;color:#55515d;margin-top:9px}
+#publicArUI #arHelp{justify-self:end;width:40px;height:40px;background:#f2f3f5;font-size:19px;font-weight:800}
+#publicArUI #arRouteInfo{position:absolute;top:calc(72px + env(safe-area-inset-top));left:12px;right:12px;max-width:460px;margin:auto;display:flex;align-items:center;gap:10px;background:#fffffff4;border-radius:17px;padding:10px 12px;box-shadow:0 3px 20px #20263228;pointer-events:none}
+#publicArUI #arRouteArrow{width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:50%;background:#fff0d6;color:#d98a12;font-size:23px;font-weight:850}
+#publicArUI #arRouteArrow span{display:block;transition:transform .15s linear}
+#publicArUI #arRouteName{font-size:12px;font-weight:850;color:#252333;line-height:1.3}
+#publicArUI #arRouteHint{font-size:11px;color:#686675;line-height:1.4;margin-top:3px}
+#publicArUI #arHelpText{z-index:3;position:absolute;top:calc(72px + env(safe-area-inset-top));left:14px;right:14px;background:#fffffff2;border-radius:16px;padding:12px 14px;font-size:13px;line-height:1.45;box-shadow:0 3px 20px #20263228;pointer-events:auto}
+#publicArUI #arAim{position:absolute;left:50%;top:43%;width:112px;height:92px;transform:translate(-50%,-50%);opacity:.85}
+#arAim i{position:absolute;width:24px;height:24px;border:2px solid #fff;filter:drop-shadow(0 1px 3px #0009)}
+#arAim i:nth-child(1){left:0;top:0;border-right:0;border-bottom:0;border-radius:10px 0 0 0}
+#arAim i:nth-child(2){right:0;top:0;border-left:0;border-bottom:0;border-radius:0 10px 0 0}
+#arAim i:nth-child(3){left:0;bottom:0;border-right:0;border-top:0;border-radius:0 0 0 10px}
+#arAim i:nth-child(4){right:0;bottom:0;border-left:0;border-top:0;border-radius:0 0 10px 0}
+#publicArUI #arMarkers{position:absolute;inset:0;overflow:hidden}
+#publicArUI .arWorldPin{position:absolute;top:0;left:0;width:104px;display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;padding:0;transform-origin:50% 24px;pointer-events:auto;will-change:transform}
+#publicArUI .arWorldPin .arPinOrb{width:48px;height:48px;display:grid;place-items:center;background:#fffffff2;color:#272333;border:2px solid #fff;border-radius:50%;box-shadow:0 3px 15px #16162255;font-size:22px;font-weight:850}
+#publicArUI .arWorldPin.route .arPinOrb{background:#ffb52e;color:#41271b;box-shadow:0 0 14px #ffbd38bb,0 3px 10px #0006}
+#publicArUI .arWorldPin.next .arPinOrb,#publicArUI .arWorldPin.selected .arPinOrb{background:#f83d42;color:#fff;box-shadow:0 0 0 4px #f83d4244,0 4px 16px #f83d4299}
+#publicArUI .arWorldPin.selected .arPinCaption{position:absolute;bottom:calc(100% + 6px);width:max-content;max-width:155px;border:1px solid #fff}
+#publicArUI .arPinCaption{max-width:122px;min-width:42px;padding:4px 7px;background:#fffffff0;color:#242333;font-size:11px;line-height:1.25;font-weight:750;border-radius:10px;text-align:center;box-shadow:0 2px 9px #20263230;white-space:normal;overflow-wrap:anywhere}
+#publicArUI #arPanel{position:absolute;bottom:calc(12px + env(safe-area-inset-bottom));left:12px;right:12px;max-width:460px;margin:auto;background:#fffffff7;border:1px solid #fff;border-radius:23px;padding:14px;box-shadow:0 8px 32px #20263240;pointer-events:auto;max-height:54dvh;overflow:auto;overscroll-behavior:contain}
+#publicArUI .arPanelHead{display:flex;align-items:flex-start;gap:9px}
+#publicArUI .arPanelHeading{flex:1;min-width:0}
+#publicArUI #arPlaceTitle{font-size:18px;line-height:1.2;font-weight:850;letter-spacing:-.3px;margin:0;color:#242333}
+#publicArUI #arPlaceDistance{font-size:12px;color:#686675;margin-top:3px}
+#publicArUI #arPanelClose{width:34px;height:34px;flex:none;background:#f2f3f5;font-size:22px;line-height:1}
+#publicArUI .arActions{display:flex;gap:8px;margin-top:10px}
+#publicArUI .arActions button{min-height:44px;flex:1;padding:9px 10px;background:#f1f1f4;font-size:13px;font-weight:750}
+#publicArUI .arActions .arPrimary{background:#f83d42;color:#fff}
+#publicArUI #arTranscript{font-size:17px;line-height:1.5;color:#282633;margin:12px 0 3px;white-space:pre-wrap;min-height:44px}
+#publicArUI #arAudioProgress{color:#777380;font-size:12px;margin:6px 0}
+#publicArUI #arDetails{margin-top:11px;border-top:1px solid #e8e8ed;padding-top:10px}
+#publicArUI #arDetailPhoto{display:block;width:100%;max-height:150px;object-fit:cover;border-radius:14px;margin-bottom:10px}
+#publicArUI #arDetailText{font-size:14px;line-height:1.55;color:#454250;white-space:pre-line}
+#publicArUI #arVisitMessage{font-size:12px;color:#686675;line-height:1.4;margin-top:7px}
+body.publicAR #controls{display:none!important}
+body.publicAR #status{top:auto;bottom:calc(30px + env(safe-area-inset-bottom));background:#252333c7;color:#fff;z-index:6;max-width:calc(100% - 32px);font-size:12px}
+body.publicAR #arPublicError{z-index:8}
+body.publicAR #arPublicError button{background:#f83d42;color:#fff}
+body.publicAR #arPublicError #arErrorBack{background:#f0f0f3;color:#242333}
+body.publicAR.arReward #publicArUI,body.publicAR.arReward #status,body.publicAR.arReward #tourVisitToast{visibility:hidden}
+body.publicAR #achievementPopup{background:transparent;border:0;box-shadow:none;padding:12px;color:#fff}
+body.publicAR #achievementPopup::backdrop{background:#17131d88;backdrop-filter:blur(4px)}
+body.publicAR #achievementPopup h2{color:#fff;text-shadow:0 2px 5px #0009}
+body.publicAR #achievementPopup .achievementEyebrow,body.publicAR #achievementPopupTitle{color:#fff;text-shadow:0 2px 6px #0009}
+body.publicAR #achievementPopupText,body.publicAR #achievementPopupClose{display:none}
+body.publicAR #tourVisitToast{position:fixed;z-index:8;top:calc(78px + env(safe-area-inset-top))}
+

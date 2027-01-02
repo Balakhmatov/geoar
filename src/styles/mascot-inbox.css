@@ -1,0 +1,32 @@
+/* One activity inbox, full width with a real scroll viewport. */
+#mapHome #requestsOpen{display:none!important}
+#mapHome #urbanCatMoments{position:absolute;left:0!important;right:0;width:100%;height:auto;max-height:none;box-sizing:border-box;z-index:75;display:flex;flex-direction:column;overflow:hidden;padding:0;background:#f4f0e7;color:#29283d;border-radius:22px 22px 0 0;box-shadow:0 -4px 24px #29283d33;animation:urbanCatInFull .24s cubic-bezier(.2,.8,.2,1);touch-action:pan-y;overscroll-behavior:contain}
+@keyframes urbanCatInFull{from{transform:translateY(-18px);opacity:0}to{transform:translateY(0);opacity:1}}
+#mapHome #urbanCatMoments[hidden]{display:none!important}
+#mapHome #urbanCatList{flex:1 1 0;min-height:0;height:100%;width:100%;box-sizing:border-box;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding:5px 16px 18px;scrollbar-width:thin}
+#mapHome.urbanCatOpen #urbanHomeOpportunities,#mapHome.urbanCatOpen #urbanMapFriends,#mapHome.urbanCatOpen #urbanDemoFriends,#mapHome.urbanCatOpen #urbanFriendEdges,#mapHome.urbanCatOpen #urbanHomeBroadcast,#mapHome.urbanCatOpen #urbanHomeBottomModes{visibility:hidden!important;pointer-events:none!important}
+#mapHome .urbanCatItem{border-bottom:1px solid #29283d13}
+#mapHome .urbanCatRow{display:flex;width:100%;min-height:72px;gap:12px;padding:12px 0;border:0;color:#29283d;background:transparent;touch-action:pan-y}
+#mapHome .urbanCatArt{width:46px;height:46px;border-radius:50%;background:#ded9ed;color:#535ccb}
+#mapHome .urbanCatArt svg{width:23px;height:23px}
+#mapHome .urbanCatInfo{gap:4px;flex:1;min-width:0}
+#mapHome .urbanCatInfo b{font-size:14px;font-weight:550;color:#29283d}
+#mapHome .urbanCatDescription{font-size:13px;font-weight:400;color:#514e60;white-space:normal;overflow-wrap:anywhere;line-height:1.35}
+#mapHome .urbanCatInfo small{font-size:11px;color:#777181}
+#mapHome .urbanCatUnread{width:8px;height:8px;background:#535ccb;border-radius:50%;flex:none}
+#mapHome .urbanCatEmpty{text-align:center;color:#777181;padding:25px 0;font-size:14px}
+#mapHome .urbanCatRequestActions{display:flex;gap:8px;padding:0 0 12px 58px}
+#mapHome .urbanCatRequestActions button{width:auto;padding:8px 13px;border-radius:12px;border:0;font-size:12px;font-weight:500}
+#mapHome .urbanCatRequestActions .accept{background:#535ccb;color:#fff}
+#mapHome .urbanCatRequestActions .decline{background:#e5e0dc;color:#29283d}
+#mapHome #urbanDirectoryAlerts{position:relative;background:linear-gradient(145deg,#535ccb,#9470db);border-radius:16px;padding:2px;overflow:visible}
+#urbanDirectoryAlerts img{display:block;width:100%;height:100%;object-fit:contain}
+#urbanFeedCatDot{position:absolute;right:-2px;top:-2px;width:12px;height:12px;border:2px solid #fff;background:#ffcb55;border-radius:50%}
+#urbanFeedCatDot[hidden]{display:none!important}
+#geoMascot .mascotLook{position:relative}
+#geoMascot .mascotPaw{position:absolute;right:1%;bottom:-1%;width:27%;height:37%;opacity:0;transform-origin:50% 95%;transform:translateY(18%) rotate(16deg);pointer-events:none;filter:drop-shadow(0 1px 2px #29283d55)}
+#geoMascot.mascotAdjust .mascotPaw,#geoMascot.mascotReading .mascotPaw{animation:mascotPawLift 1.35s cubic-bezier(.3,.7,.25,1) both}
+#geoMascot.mascotReading .mascotBody{animation:mascotRead 1.05s ease-in-out both}
+@keyframes mascotPawLift{0%,100%{opacity:0;transform:translateY(20%) rotate(16deg)}20%{opacity:1}46%,68%{opacity:1;transform:translate(-12%,-105%) rotate(-22deg)}83%{opacity:1;transform:translate(-5%,-25%) rotate(5deg)}}
+@keyframes mascotRead{0%,100%{transform:rotate(0) scale(1)}25%{transform:translateY(1px) scale(1.05,.95)}60%{transform:translateY(-2px) rotate(-5deg) scale(1.02)}}
+@media(prefers-reduced-motion:reduce){#mapHome #urbanCatMoments{animation:none}#geoMascot .mascotPaw{animation:none!important;opacity:0!important}}

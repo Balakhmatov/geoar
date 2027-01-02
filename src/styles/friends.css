@@ -1,0 +1,54 @@
+/* Urban Pop v20 — profile presence dot and flat friends/notifications screen. */
+#mapHome #socialProfile .socialActivity{display:none!important}
+#socialProfile .urbanAvatarWrap{position:relative;width:fit-content;margin:0 0 8px;isolation:isolate}
+#socialProfile .urbanAvatarWrap .socialFace{margin:0}
+.urbanOnlineDot{display:block;position:absolute;z-index:2;border-radius:50%;background:#20b879;border:3px solid var(--pu-cream);pointer-events:none}
+.urbanOnlineDot[hidden]{display:none!important}
+#socialProfile .urbanOnlineDot{width:24px;height:24px;right:9%;bottom:8%}
+#mapHome #friendsScreen{background:var(--pu-cream);color:var(--pu-ink);padding:calc(env(safe-area-inset-top) + 18px) 18px calc(var(--pu-dock-height) + 22px);box-shadow:none}
+#mapHome #friendsScreen .socialSheetHeader{flex-direction:row-reverse;justify-content:flex-end;gap:12px;margin:0 0 18px}
+#mapHome #friendsScreen .socialSheetHeader h2{font-size:28px;line-height:1.15;letter-spacing:-.8px;font-weight:850;margin:0}
+#mapHome #friendsScreen #friendsClose{display:grid;place-items:center;flex:none;width:38px;height:38px;background:transparent;color:var(--pu-ink);border:0;box-shadow:none;padding:0}
+#mapHome #friendsScreen .friendsTabs{display:flex;gap:8px;padding:0;background:transparent;border-radius:0;margin:0 0 20px}
+#mapHome #friendsScreen .friendsTabs button{flex:1;background:transparent;color:var(--pu-ink);border:1px solid var(--pu-line);border-radius:999px;padding:10px 6px;font-size:13px;font-weight:750;box-shadow:none;white-space:nowrap}
+#mapHome #friendsScreen .friendsTabs button[aria-pressed=true]{background:var(--pu-indigo);border-color:var(--pu-indigo);color:white;box-shadow:none}
+#mapHome #friendsScreen .friendsTabs span{color:inherit;font-weight:800;margin-left:4px;opacity:.85}
+#mapHome #friendsScreen #friendsPanel,#mapHome #friendsScreen #circleNotificationsBlock{position:static;inset:auto;z-index:auto;width:auto;height:auto;max-height:none;overflow:visible;padding:0;background:none;color:var(--pu-ink);border:0!important;border-radius:0;backdrop-filter:none;box-shadow:none;margin:0!important}
+#mapHome #friendsScreen #friendsAddBlock{margin-bottom:20px}
+#friendsScreen .urbanFriendHandle{display:flex;flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:5px 12px;color:var(--pu-muted);font-size:12px;line-height:1.4;padding-bottom:12px;border-bottom:1px solid var(--pu-line)}
+#friendsScreen .urbanFriendHandle b{font-size:13px;color:var(--pu-indigo);overflow-wrap:anywhere}
+#mapHome #friendsScreen #friendsPanel label{font-size:13px;color:var(--pu-ink);font-weight:750;margin:15px 0 7px}
+#friendsScreen .urbanFriendSearch{display:flex;gap:8px;align-items:center}
+#friendsScreen .urbanFriendInput{display:flex;align-items:center;gap:8px;min-width:0;flex:1;border:1px solid var(--pu-line);border-radius:15px;background:var(--pu-surface);padding:0 11px;color:var(--pu-muted)}
+#friendsScreen .urbanFriendInput:focus-within{border-color:var(--pu-indigo)}
+#friendsScreen .urbanFriendInput svg{flex:none}
+#mapHome #friendsScreen #friendLogin{border:0;background:transparent;border-radius:0;min-width:0;outline:none;padding:12px 0;font-size:16px;color:var(--pu-ink)}
+#mapHome #friendsScreen #friendAdd{background:var(--pu-indigo);color:white;min-height:44px;padding:0 13px;border-radius:14px;font-size:12px;font-weight:750}
+#mapHome #friendsScreen .urbanFriendGroup,#mapHome #friendsScreen #friendRequestsHeading,#mapHome #friendsScreen #circleNotificationsBlock h3{display:flex;align-items:center;gap:7px;font-size:17px;font-weight:850;letter-spacing:-.3px;margin:22px 0 6px;color:var(--pu-ink)}
+#friendsScreen .urbanFriendGroup span{font-size:12px;color:var(--pu-muted);font-weight:650}
+#mapHome #friendsScreen #friendRequestsHeading[hidden]{display:none!important}
+#friendsScreen .urbanFriendRow{display:flex;align-items:center;gap:9px;padding:12px 0;border-bottom:1px solid var(--pu-line)}
+#mapHome #friendsScreen #friendRows .friendProfileLink{gap:11px;min-width:0;flex:1}
+#friendsScreen .urbanFriendAvatarWrap{position:relative;display:block;flex:none}
+#mapHome #friendsScreen #friendRows .friendProfileFace{width:49px;height:49px;background:var(--pu-soft);color:var(--pu-indigo)}
+#friendsScreen .urbanFriendAvatarWrap .urbanOnlineDot{width:15px;height:15px;bottom:0;right:0;border-width:2px}
+#friendsScreen .urbanFriendIdentity{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0;overflow-wrap:anywhere}
+#friendsScreen .urbanFriendIdentity b{font-size:15px;font-weight:800;line-height:1.2;color:var(--pu-ink)}
+#friendsScreen .urbanFriendUsername,#friendsScreen .urbanFriendState{font-size:11px;color:var(--pu-muted);line-height:1.3}
+#friendsScreen .urbanFriendState{color:var(--pu-indigo)}
+#friendsScreen .urbanFriendActions{display:flex;align-items:center;justify-content:flex-end;gap:5px;flex:none}
+#mapHome #friendsScreen #friendsPanel .urbanFriendActions button{min-height:38px;padding:7px 10px;font-size:11px;font-weight:700;border-radius:999px;background:transparent;color:var(--pu-ink);border:1px solid var(--pu-line)}
+#mapHome #friendsScreen #friendsPanel .urbanFriendActions .friendAccept{border-color:var(--pu-indigo);background:var(--pu-indigo)!important;color:white!important}
+#mapHome #friendsScreen #friendsPanel .urbanFriendActions .urbanFriendMessage,#mapHome #friendsScreen #friendsPanel .urbanFriendActions .urbanFriendRemove{display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;background:transparent;color:var(--pu-muted)}
+#mapHome #friendsScreen #friendsPanel .urbanFriendActions .urbanFriendMessage{color:var(--pu-indigo)}
+#mapHome #friendsScreen #friendsPanel .urbanFriendActions .urbanFriendRemove:active{color:var(--pu-coral)}
+#friendsScreen .urbanFriendEmpty,#friendsScreen #circleNotificationsRows,#friendsScreen #friendMessage,#friendsScreen #circleNotificationsStatus{font-size:13px;color:var(--pu-muted);line-height:1.4}
+#friendsScreen .urbanFriendEmpty{margin:12px 0 18px}
+#friendsScreen #friendMessage:not(:empty){margin:12px 0;color:var(--pu-indigo)}
+#mapHome #friendsScreen #circleNotificationsRows .circleNotice{background:transparent;border:0;border-bottom:1px solid var(--pu-line);border-radius:0;padding:13px 0;margin:0;gap:12px;color:var(--pu-ink)}
+#mapHome #friendsScreen .circleNoticeAvatar{width:46px;height:46px;background:var(--pu-soft);color:var(--pu-indigo)}
+#mapHome #friendsScreen .circleNoticeText{color:var(--pu-ink)}
+#mapHome #friendsScreen .circleNoticeText span,#mapHome #friendsScreen .circleNoticeText small{color:var(--pu-muted);font-size:12px}
+#mapHome #friendsScreen .circleNoticePlay{background:transparent;color:var(--pu-indigo);width:32px;height:32px}
+@media(max-width:350px){#mapHome #friendsScreen{padding-left:12px;padding-right:12px}#friendsScreen .urbanFriendRow{gap:5px}#friendsScreen .urbanFriendActions{gap:3px}#mapHome #friendsScreen #friendRows .friendProfileFace{width:42px;height:42px}}
+

@@ -1,0 +1,31 @@
+/* First-run product tour, independent from map and install coach. */
+#geoIntro{position:fixed;inset:0;z-index:40;background:#fff;color:#202632;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;font:15px system-ui}
+#geoIntro[hidden],#geoIntro [hidden]{display:none!important}
+#geoIntro .introInner{width:min(100%,520px);margin:0 auto;min-height:100dvh;display:flex;flex-direction:column;padding:calc(16px + env(safe-area-inset-top)) 24px calc(18px + env(safe-area-inset-bottom))}
+#geoIntro .introTop{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:42px}
+#geoIntro .introBrand{display:flex;align-items:center;gap:9px;font-size:21px;letter-spacing:-.7px;font-weight:850}
+#geoIntro .introBrand img{width:37px;height:37px;border-radius:12px;background:#f83d42}
+#geoIntro .introBrand b{color:#f83d42}
+#geoIntro button{cursor:pointer;width:auto;margin:0;font:inherit;touch-action:manipulation}
+#geoIntro .introSkip{background:none;color:#667085;padding:10px 0;font-size:14px;font-weight:650}
+#geoIntro .introBody{flex:1;display:flex;flex-direction:column;justify-content:center;min-height:0;padding:16px 0 24px}
+#geoIntro .introArt{height:clamp(155px,35dvh,310px);display:flex;align-items:center;justify-content:center;margin:0 -4px 20px;overflow:hidden}
+#geoIntro .introArt svg{height:100%;width:100%;max-width:390px;overflow:visible}
+#geoIntro .introKicker{color:#f83d42;font-size:12px;letter-spacing:1px;text-transform:uppercase;font-weight:800;margin-bottom:8px}
+#geoIntro h1{font-size:clamp(28px,7vw,37px);letter-spacing:-1.3px;line-height:1.07;font-weight:850;margin:0 0 12px;color:#202632}
+#geoIntro .introDesc{color:#586475;font-size:16px;line-height:1.5;margin:0}
+#geoIntro .introNote{display:block;color:#697383;font-size:12px;line-height:1.45;margin:12px 0 0}
+#geoIntro .introDots{display:flex;align-items:center;gap:6px;margin:0 0 18px}
+#geoIntro .introDots button{padding:0;width:8px;height:8px;border-radius:8px;background:#e1e5eb;transition:width .25s,background .25s;position:relative}
+#geoIntro .introDots button:after{content:'';position:absolute;inset:-8px -3px}
+#geoIntro .introDots button[aria-current=step]{width:24px;background:#f83d42}
+#geoIntro .introActions{display:flex;gap:10px}
+#geoIntro .introPrev{flex:none;width:52px;background:#f2f4f6;color:#202632;border-radius:16px;font-size:25px;line-height:1;padding:13px}
+#geoIntro .introNext{flex:1;background:#f83d42;color:white;padding:16px 12px;border-radius:16px;font-size:16px;font-weight:800}
+#geoIntro .introBody.entering{animation:geoIntroAppear .26s ease-out both}
+@keyframes geoIntroAppear{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){#geoIntro .introBody.entering{animation:none}#geoIntro .introDots button{transition:none}}
+@media(max-height:520px) and (orientation:landscape){#geoIntro .introBody{padding:8px 0;display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:center}#geoIntro .introArt{height:155px;margin:0}#geoIntro h1{font-size:26px}#geoIntro .introDesc{font-size:14px}}
+#mapHome #profileIntroHelp{width:100%;padding:12px 0;color:#2459c4;text-align:left;font-size:14px;border-bottom:1px solid #e6e9ed;margin-bottom:12px;border-radius:0}
+
+

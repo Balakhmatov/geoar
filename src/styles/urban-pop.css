@@ -1,0 +1,142 @@
+/* Urban Pop — PullUp! visual system v15. Existing DOM IDs and interaction contracts are retained. */
+:root{
+ --pu-indigo:#535CCB;--pu-cream:#F4F0E7;--pu-yellow:#FFCB55;--pu-coral:#F47771;--pu-ink:#29283D;
+ --pu-surface:#fffdf8;--pu-muted:#696578;--pu-line:#e4dfd6;--pu-soft:#e9e9fa;
+ --pu-radius:20px;--pu-pill:999px;--pu-shadow:0 6px 24px #29283d18;--pu-font:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+#mapHome,#directPanel,#geoIntro,#installCoach,#startupRecovery{font-family:var(--pu-font);color:var(--pu-ink)}
+#mapHome,#cityMap{background:#e8e4ee}
+#mapHome button:focus-visible,#directPanel button:focus-visible,#geoIntro button:focus-visible,#installCoach button:focus-visible{outline:2px solid var(--pu-indigo);outline-offset:3px}
+#mapHome .mapTop{gap:9px}
+#mapHome .mapHeader{background:var(--pu-surface);border:1px solid #fff9;border-radius:22px;box-shadow:var(--pu-shadow);padding:8px 10px;gap:6px}
+#mapHome .mapBrand{font-size:21px;font-weight:850;letter-spacing:-.9px;color:var(--pu-ink)}
+#mapHome .mapBrand b,.socialBrand b{color:var(--pu-indigo)}
+#mapHome .mapSub{font-size:11px;color:var(--pu-muted)}
+#mapHome .brandCluster{gap:6px}
+#mapHome .headerActions{gap:5px}
+#mapHome .squareBtn{background:var(--pu-cream);color:var(--pu-indigo);border-radius:15px}
+#mapHome .headerActions .squareBtn{width:42px;height:42px}
+#mapHome .profileAvatar{background:var(--pu-soft);color:var(--pu-indigo)}
+#mapHome .mapFilters{gap:6px;scrollbar-width:none}
+#mapHome .chip{background:var(--pu-surface);color:var(--pu-ink);border:1px solid #fff9;border-radius:var(--pu-pill);font-weight:650;padding:9px 13px;box-shadow:0 3px 12px #29283d12}
+#mapHome .chip[aria-pressed=true]{background:var(--pu-indigo);color:#fff;border-color:var(--pu-indigo)}
+#mapHome .mapBottom{gap:8px}
+#mapHome .mapNav{align-self:center;gap:6px;padding:5px;background:var(--pu-surface);border:1px solid #fff9;border-radius:var(--pu-pill);box-shadow:var(--pu-shadow);max-width:100%}
+#mapHome .navBtn{flex-direction:row;gap:7px;min-width:108px;height:44px;padding:0 15px;border-radius:var(--pu-pill);font-size:13px;font-weight:750;color:#fff;background:var(--pu-indigo)}
+#mapHome .navBtn svg{width:21px;height:21px;flex:none}
+#mapHome .cameraBtn{background:var(--pu-yellow);color:var(--pu-ink);width:auto;height:44px}
+#mapHome .locateBtn{background:var(--pu-surface);color:var(--pu-indigo);box-shadow:var(--pu-shadow)}
+#mapHome #inviteFriends{background:var(--pu-yellow);color:var(--pu-ink);border:2px solid var(--pu-surface);box-shadow:var(--pu-shadow);border-radius:var(--pu-pill)}
+#mapHome #mapRetry,#mapHome .cardAction{background:var(--pu-indigo);color:#fff}
+#mapNotice{background:var(--pu-surface);color:var(--pu-muted);border-color:var(--pu-line);box-shadow:var(--pu-shadow)}
+#mapHome #mapCard{background:var(--pu-surface);color:var(--pu-ink);border:1px solid #fff;border-radius:24px;padding:13px;box-shadow:var(--pu-shadow)}
+#mapCard h2{font-size:20px;font-weight:850;letter-spacing:-.55px}
+#mapCard p,#objectMeta,#mapCardCredit,#presenceDetails div{color:var(--pu-muted)}
+#mapHome .tag{color:var(--pu-indigo)}
+#mapHome .cardClose{background:var(--pu-cream);color:var(--pu-ink);width:34px;height:34px}
+#mapCardPhoto{border-radius:17px;background:var(--pu-soft)}
+#mapHome .personName{background:var(--pu-surface);color:var(--pu-ink)}
+#mapHome .meDot{background:var(--pu-indigo);box-shadow:0 0 0 7px #535ccb30,0 2px 6px #29283d55}
+#mapHome #communityPage,#mapHome #socialProfile,#mapHome #friendsScreen,#directPanel,#geoIntro{background:var(--pu-cream);color:var(--pu-ink)}
+#communityPage .communityInner,#socialProfile .socialInner{max-width:560px}
+#mapHome #communityPage .communityTop{gap:10px;margin-bottom:12px;color:var(--pu-ink)}
+#mapHome #communityPage .communityTop b{font-size:18px;font-weight:800;letter-spacing:-.4px}
+#mapHome #communityBack,#mapHome #socialProfile .socialCircle{background:var(--pu-surface);color:var(--pu-indigo);border:1px solid #fff;border-radius:50%;box-shadow:0 2px 8px #29283d12}
+#mapHome #communityPage .communityHero,#mapHome #communityPage.landmarkPage .communityHero{display:flex;flex-direction:column;justify-content:flex-start;min-height:0;padding:0;overflow:hidden;border-radius:24px;background:var(--pu-surface);color:var(--pu-ink);box-shadow:var(--pu-shadow)}
+#mapHome #communityPage .communityHero:after{display:none}
+#mapHome #communityPage .communityHero img,#mapHome #communityPage.landmarkPage .communityHero img{position:relative;inset:auto;display:block;width:100%;height:clamp(170px,30dvh,290px);object-fit:cover;opacity:1;border-radius:0}
+#mapHome #communityPage .communityHeroText,#mapHome #communityPage.landmarkPage .communityHeroText{padding:18px 17px 20px}
+#mapHome #communityPage .communityTag,#mapHome #communityPage.landmarkPage .communityTag{color:var(--pu-indigo);font-size:11px;font-weight:750;letter-spacing:.5px}
+#mapHome #communityPage h1,#mapHome #communityPage.landmarkPage h1{font-size:30px;font-weight:850;line-height:1.13;color:var(--pu-ink);letter-spacing:-.9px;margin:6px 0 0;overflow-wrap:anywhere}
+#mapHome #communityPage .communityBlock,#mapHome #socialProfile .communityBlock,#socialProfile .socialBlock{margin:12px 0 0;padding:16px;background:var(--pu-surface);border:1px solid #fff;border-radius:var(--pu-radius);box-shadow:0 3px 12px #29283d08}
+#mapHome #communityPage h2,#socialProfile .socialBlockHead{font-size:19px;font-weight:800;letter-spacing:-.45px;color:var(--pu-ink);margin-bottom:10px}
+#mapHome #communityPage p,#mapHome #communityPage .communityMessage,#mapHome #communityPage .communityMemberEmpty,#mapHome #communityPage .communityGoingSummary,#socialProfile .socialMeta{color:var(--pu-muted)}
+#mapHome #communityFollow,#mapHome #communityAR,#mapHome #communityLogin,#mapHome #communityPost{background:var(--pu-indigo);color:#fff;border-radius:16px;min-height:44px}
+#mapHome #communityFollow[aria-pressed=true]{background:var(--pu-soft);color:var(--pu-indigo)}
+#mapHome #communityPage .communityButtons button{background:var(--pu-soft);color:var(--pu-indigo);min-height:44px}
+#mapHome #communityPage .communityButtons button[aria-pressed=true],#mapHome #communityPage #circleStart{background:var(--pu-indigo);color:#fff}
+#mapHome #communityPage .communityMemberTabs{border-color:var(--pu-line);gap:5px}
+#mapHome #communityPage .communityMemberTabs button[aria-pressed=true]:after{background:var(--pu-indigo)}
+#mapHome #communityPage .communityMemberTabs button[aria-pressed=true] b,#mapHome #communityPage .communityMemberTabs button[aria-pressed=true] span{color:var(--pu-indigo)}
+#mapHome #communityPage .communityMemberTabs button{color:var(--pu-ink)}
+#mapHome #communityPage .communityAvatar,#mapHome .followedPlaceIcon{background:var(--pu-soft);color:var(--pu-indigo)}
+#mapHome #communityPage .communityPostRow{border-color:var(--pu-line)}
+#mapHome #communityPage a,#mapHome #communityPage .communityRouteLink,#communityVenueInfo a{color:var(--pu-indigo)}
+#mapHome #communityPage input{background:var(--pu-cream);border:1px solid var(--pu-line);color:var(--pu-ink)}
+#mapHome #communityPage .circleRail{gap:13px;padding:5px 3px 9px}
+#mapHome #communityPage .circleBubble{width:64px;height:64px;background:var(--pu-soft);outline-color:var(--pu-indigo);color:var(--pu-indigo)}
+#mapHome #communityPage #circleRecord .circleBubble{background:var(--pu-yellow);outline-color:var(--pu-yellow);color:var(--pu-ink)}
+#mapHome #communityPage .circlePreview:not(.circleFullscreen){background:var(--pu-cream);border-radius:20px}
+#mapHome #circleReactions button[aria-pressed=true],#mapHome #communityPage #circlePreview.circleFullscreen #circleLike[aria-pressed=true]{background:var(--pu-coral);color:var(--pu-ink)}
+#mapHome #communityPage #circlePreview.circleFullscreen #circleClose{background:#29283d;color:white}
+#mapHome #communityPage #circlePreview.circleFullscreen #circleDelete{color:#fff;background:transparent}
+#mapHome #communityPage #circlePreview.circleFullscreen .communityButtons button:not(#circleClose):not(#circleDelete){color:white;background:#29283d}
+#mapHome #communityPage #circlePreview.circleFullscreen .communityButtons #circleStart{background:var(--pu-indigo)}
+#mapHome #communityPage #circlePreview.circleFullscreen .communityButtons #circleSend{background:var(--pu-indigo)}
+#mapHome #communityPage #circlePreview.circleFullscreen .communityButtons #circleStop{background:var(--pu-coral);color:var(--pu-ink)}
+#mapHome #socialProfile .socialTop{margin-bottom:9px}
+#socialProfile .socialBrand{font-size:20px;color:var(--pu-ink)}
+#mapHome #socialProfile .socialHero{position:relative;isolation:isolate;text-align:left;background:var(--pu-surface);border-radius:25px;padding:20px 17px 18px;overflow:hidden;border:1px solid #fff;box-shadow:var(--pu-shadow)}
+#mapHome #socialProfile .socialHero:before{content:'';position:absolute;z-index:-1;top:0;left:0;right:0;height:112px;background:var(--pu-coral);border-radius:0 0 65% 12%;opacity:.9;pointer-events:none}
+#mapHome #socialProfile .socialHero:after{content:'';position:absolute;z-index:-1;top:0;right:0;width:67%;height:112px;background:var(--pu-indigo);clip-path:polygon(0 100%,0 65%,12% 65%,12% 42%,23% 42%,23% 19%,31% 19%,31% 42%,42% 42%,42% 54%,53% 54%,53% 28%,65% 28%,65% 5%,72% 5%,72% 28%,83% 28%,83% 46%,93% 46%,93% 27%,100% 27%,100% 100%);pointer-events:none}
+#socialProfile .socialFace{width:112px;height:112px;margin:34px 0 0;border:4px solid var(--pu-surface);background:var(--pu-soft);color:var(--pu-indigo);box-shadow:0 4px 16px #29283d20;font-size:43px}
+#socialProfile h1{font-size:29px;font-weight:850;margin:12px 0 4px;letter-spacing:-.9px}
+#mapHome #socialProfile .socialNick{color:var(--pu-muted);margin-bottom:6px}
+#socialProfile .socialActivity{background:var(--pu-cream);color:var(--pu-muted);margin-top:5px}
+#socialProfile .socialStatus{font-size:16px;color:var(--pu-ink);margin:12px 0 0;max-width:none}
+#mapHome #socialProfile .socialAction{width:auto;min-width:0;min-height:44px;margin:12px 5px 0 0;padding:10px 16px;border-radius:16px;background:var(--pu-indigo);color:white}
+#mapHome #socialProfile #socialDirect{background:var(--pu-indigo)!important;color:#fff!important}
+#mapHome #socialProfile #socialFriends{background:var(--pu-soft);color:var(--pu-indigo)}
+#mapHome .achievementTabs button{background:var(--pu-cream);color:var(--pu-ink);border-color:var(--pu-line)}
+#mapHome .achievementTabs button[aria-expanded=true]{background:var(--pu-soft);color:var(--pu-indigo);border-color:var(--pu-indigo)}
+#mapHome .followedPlace{border-color:var(--pu-line);padding:12px 0}
+#mapHome #profilePanel,#mapHome .authPopupCard,#installCoach,#startupRecovery .recoveryCard{background:var(--pu-surface);color:var(--pu-ink);border-radius:25px;box-shadow:var(--pu-shadow)}
+#profilePanel h2,#directPanel header strong,#mapHome #friendsScreen h2,#mapHome .authPopupCard h2{font-size:24px;font-weight:850;letter-spacing:-.6px;color:var(--pu-ink)}
+#profilePanel label,#mapHome #friendsPanel label,#mapHome #authPopup label{color:var(--pu-muted)}
+#profilePanel input,#profilePanel select,#mapHome #friendsPanel input,#mapHome #authPopup input,#directComposer textarea{background:var(--pu-cream);border-color:var(--pu-line);color:var(--pu-ink);border-radius:14px}
+#mapHome #profilePanel button,#mapHome #friendsPanel button,#mapHome #authPopupForm button,#mapHome #authPopupGuest{background:var(--pu-soft);color:var(--pu-indigo)}
+#mapHome #profilePanel .primary,#mapHome #friendsPanel button.friendAccept,#mapHome #authPopupForm button.primary,#mapHome #profileDirect{background:var(--pu-indigo)!important;color:white!important}
+#mapHome #friendsScreen #circleNotificationsBlock,#mapHome #circleNotificationsRows .circleNotice,#directPanel header{border-color:var(--pu-line)}
+#mapHome #friendsScreen #circleNotificationsBlock h3{font-size:18px;color:var(--pu-ink)}
+#mapHome #friendsScreen #circleNotificationsRows .circleNotice{background:var(--pu-surface);border-radius:15px;padding:12px;margin:6px 0}
+#requestsBadge,#directBadge,#directList .dmUnread{background:var(--pu-coral);color:var(--pu-ink)}
+#directPanel button{background:var(--pu-soft);color:var(--pu-indigo)}
+#directPanel #directSend{background:var(--pu-indigo);color:white;min-width:44px;min-height:44px}
+#directPanel #directTitleProfile{color:var(--pu-ink)}
+#directList .dmFace,#directPanel .dmRow .dmFace{background:var(--pu-soft);color:var(--pu-indigo)}
+#directList .dmBubble{background:var(--pu-surface);color:var(--pu-ink);border:1px solid var(--pu-line);border-radius:18px}
+#directList .dmBubble.mine{background:var(--pu-indigo);color:#fff;border-color:var(--pu-indigo)}
+#directList .dmBubble.mine .dmTime{color:#eeedff}
+#directStatus,#directList .dmDetails small{color:var(--pu-muted)}
+#mapHome #routePanel{background:var(--pu-surface);color:var(--pu-ink);border-radius:22px;box-shadow:var(--pu-shadow)}
+#mapHome #routePanel.catalog{background:var(--pu-cream);border-radius:0;box-shadow:none}
+#routePanel .routeHead,#routePanel .routeChoice strong{color:var(--pu-ink);font-weight:850}
+#mapHome .routeChoice,#mapHome .routeChoice[aria-pressed=true]{background:var(--pu-surface);border-radius:22px;padding:10px;box-shadow:0 3px 12px #29283d0b}
+#routePanel .routeThumb{border-radius:16px}
+#routePanel .routeChoice small,#routePanel .routeOriginRow{color:var(--pu-muted)}
+#mapHome .routeModes button[aria-pressed=true],#mapHome #routeAction:not(.done):not(.auto){background:var(--pu-indigo);color:#fff}
+#mapHome .routeActions button,#routePanel .routeActions a{background:var(--pu-soft);color:var(--pu-indigo)}
+#routeGuideDetails summary,#communityGuideDetails summary{color:var(--pu-indigo)}
+#geoIntro .introKicker,#geoIntro .introBrand b{color:var(--pu-indigo)}
+#geoIntro h1{color:var(--pu-ink)}
+#geoIntro .introDesc,#geoIntro .introNote{color:var(--pu-muted)}
+#geoIntro .introNext,#geoIntro .introDots button[aria-current=step],#installCoach .installPrimary,#startupRecovery a,#startupRecovery button{background:var(--pu-indigo);color:#fff}
+#geoIntro .introPrev,#installCoach .installStep,#startupRecovery .recoverySecondary{background:var(--pu-soft);color:var(--pu-indigo)}
+#startupRecovery{background:var(--pu-cream)}
+#installCoach .installGlyph{color:var(--pu-indigo)}
+#publicArUI .arTop{background:#f4f0e7f2;color:var(--pu-ink)}
+#publicArUI .arTopTitle b{color:var(--pu-indigo)}
+@media(max-width:430px){
+ #mapHome .mapHeader{padding:7px 8px;gap:4px}
+ #mapHome .headerActions{gap:4px}
+ #mapHome .headerActions .squareBtn{width:38px;height:38px}
+ #mapHome .headerActions .profileAvatar{width:38px;height:38px}
+ #mapHome .mapBrand{font-size:19px}
+ #mapHome #geoMascot{width:42px;height:42px}
+ #mapHome .mapSub{font-size:10px}
+ #mapHome .navBtn{min-width:100px;padding:0 12px}
+}
+@media(prefers-reduced-motion:no-preference){
+ #mapHome .chip,#mapHome .squareBtn,#mapHome .navBtn,#mapHome #communityFollow{transition:background-color .15s,color .15s,box-shadow .15s}
+}
+

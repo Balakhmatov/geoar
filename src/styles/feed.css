@@ -1,0 +1,106 @@
+/* Social feed: flat Urban Pop, real city activity cards and private perks. */
+#urbanDirectory.feedMode .urbanDirectoryFilters,#urbanDirectory.feedMode #urbanDirectoryList,#urbanDirectory.feedMode #urbanDirectoryStatus,#urbanDirectory.feedMode #urbanDirectoryMore{display:none!important}
+#urbanDirectory #urbanFeed[hidden],#urbanDirectory #urbanFeedBack[hidden],#urbanFeed [hidden]{display:none!important}
+#urbanDirectory #urbanFeedBack{color:var(--pu-indigo);background:transparent;padding:8px 0;margin:0 0 9px}
+.urbanFeedTabs{display:flex;align-items:center;gap:7px;overflow-x:auto;scrollbar-width:none;margin:0 0 14px}
+#mapHome .urbanFeedTabs button{flex:none;padding:9px 14px;background:transparent;color:var(--pu-ink);border:1px solid var(--pu-line);border-radius:999px;font-size:13px;font-weight:500;white-space:nowrap}
+#mapHome .urbanFeedTabs button[aria-pressed=true]{background:var(--pu-indigo);color:white;border-color:var(--pu-indigo)}
+#mapHome #urbanFeedPlaces{display:flex;align-items:center;gap:5px;margin-left:auto;border:0;color:var(--pu-indigo);padding:7px}
+#urbanFeedPlaces svg{width:16px;height:16px}
+#mapHome #urbanFeedNew{display:flex;align-items:center;width:100%;gap:11px;background:transparent;border:0;border-bottom:1px solid var(--pu-line);border-radius:0;color:var(--pu-muted);text-align:left;padding:10px 0 15px;font-size:15px;font-weight:400}
+#urbanFeedAvatar,.urbanFeedAuthorAvatar{width:41px;height:41px;flex:none;border-radius:50%;overflow:hidden;display:grid;place-items:center;color:var(--pu-indigo);background:var(--pu-soft);font-weight:600}
+#urbanFeedAvatar img,.urbanFeedAuthorAvatar img{width:100%;height:100%;object-fit:cover}
+.urbanFeedPlus{display:grid;place-items:center;margin-left:auto;border-radius:50%;width:35px;height:35px;background:var(--pu-yellow);color:var(--pu-ink)}
+#urbanFeedEditor{padding:14px 0;border-bottom:1px solid var(--pu-line)}
+.urbanFeedEditorHead{display:flex;justify-content:space-between;align-items:center;margin:0 0 12px}
+#mapHome #urbanFeedCancel,#mapHome .urbanFeedRemove{background:transparent;color:var(--pu-muted);padding:5px 10px;font-size:23px}
+#mapHome #urbanFeed textarea,#mapHome #urbanFeed input:not([type=file]),#mapHome #urbanFeed select,#mapHome #urbanPrivilegesPane input{background:var(--pu-surface);border:1px solid var(--pu-line);border-radius:13px;padding:12px;font:16px var(--pu-font);color:var(--pu-ink);width:100%;min-width:0}
+#urbanFeedPollFields{display:grid;gap:8px;margin:9px 0}
+.urbanFeedPhotoPick{display:block;color:var(--pu-indigo);font-size:13px;padding:12px 0}
+#urbanFeedPhoto{display:block;margin-top:8px;font-size:12px}
+#urbanFeedPreview{width:100%;max-height:250px;object-fit:contain;border-radius:14px}
+#mapHome #urbanFeedPhotoRemove{background:transparent;color:var(--pu-indigo)}
+.urbanFeedAudience{display:flex;align-items:center;gap:12px;margin:12px 0;font-size:13px}
+#mapHome #urbanFeed .urbanFeedAudience select{width:auto;margin-left:auto}
+#mapHome .urbanFeedPrimary{background:var(--pu-indigo);color:#fff;padding:10px 15px;border-radius:999px;font-size:13px;font-weight:600;border:0;min-height:37px}
+#urbanFeedPublish{width:100%}
+.urbanFeedCard{padding:16px 0;border-bottom:1px solid var(--pu-line);min-width:0}
+.urbanFeedAuthor{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.urbanFeedAuthorInfo{min-width:0;flex:1}
+.urbanFeedAuthorInfo b{display:block;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.urbanFeedAuthorInfo small,.urbanFeedMuted,#urbanFeedStatus,#urbanFeedEditStatus{display:block;color:var(--pu-muted);font-size:12px;line-height:1.45;margin:5px 0}
+.urbanFeedBody{font-size:15px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 12px}
+.urbanFeedImage{width:100%;max-height:460px;object-fit:cover;display:block;border-radius:16px;margin:8px 0}
+#mapHome #urbanFeed .urbanFeedPool{display:block;position:relative;isolation:isolate;box-sizing:border-box;flex:0 0 104px;width:104px;height:104px;min-width:104px;min-height:104px;max-width:104px;max-height:104px;margin:0;padding:4px;border:0;border-radius:50%;background:linear-gradient(145deg,#FFCB55,#F47771,#535CCB);overflow:hidden}
+#mapHome #urbanFeed .urbanFeedPool[data-circle-seen=true]{background:#c8c4cc}
+#urbanFeed .urbanFeedPool video,#urbanFeed .urbanFeedPoolFallback{position:absolute;inset:4px;width:96px;height:96px;max-width:96px;max-height:96px;box-sizing:border-box;display:block;object-fit:cover;border-radius:50%;background:var(--pu-ink);border:2px solid var(--pu-cream);pointer-events:none}
+#urbanFeed .urbanFeedPoolFallback{display:grid;place-items:center;overflow:hidden;background:var(--pu-soft);color:var(--pu-indigo);font-size:28px}
+#urbanFeed .urbanFeedPoolFallback img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+#urbanFeed .urbanFeedPool video{visibility:hidden}
+#urbanFeed .urbanFeedPool video[data-ready=true]{visibility:visible}
+#urbanFeed .urbanFeedPoolRow{display:flex;align-items:center;gap:14px;min-width:0;margin:8px 0 2px}
+#urbanFeed .urbanFeedPoolInfo{flex:1;min-width:0}
+#urbanFeed .urbanFeedPoolInfo b{display:block;font-weight:600;font-size:15px;overflow-wrap:anywhere}
+#mapHome #urbanFeed .urbanFeedPoolOpen{display:block;text-align:left;background:transparent;color:var(--pu-indigo);font-weight:500;font-size:13px;padding:8px 0}
+#urbanFeed .urbanFeedPoolMetrics{display:flex;align-items:center;gap:12px;color:var(--pu-muted);font-size:12px}
+#urbanFeed .urbanFeedPoolMetrics svg{width:15px;height:15px}
+#urbanFeed .urbanFeedPoolMetrics span{display:inline-flex;align-items:center;gap:4px}
+.urbanFeedFeature{display:flex;flex-direction:column;align-items:flex-start;gap:9px;padding:18px;border-radius:18px;background:var(--pu-soft);color:var(--pu-ink)}
+.urbanFeedFeature b{font-size:21px;font-weight:750;line-height:1.2}
+.urbanFeedFeature span{font-size:14px;line-height:1.4}
+.urbanFeedFeature.offer{background:var(--pu-yellow)}
+.urbanFeedFeature.activity,.urbanFeedFeature.achievement{background:var(--pu-indigo);color:#fff}
+#mapHome .urbanFeedFeature.activity button,#mapHome .urbanFeedFeature.achievement button{background:var(--pu-yellow);color:var(--pu-ink)}
+.urbanFeedFeature.achievement>span:first-child{color:var(--pu-yellow)}
+.urbanFeedActions{display:flex;gap:17px;margin-top:10px}
+#mapHome .urbanFeedReaction{display:flex;align-items:center;gap:5px;padding:6px 0;background:transparent;color:var(--pu-ink);font-size:13px;font-weight:400}
+#mapHome .urbanFeedReaction[data-liked=true]{color:var(--pu-coral)}.urbanFeedReaction[data-liked=true] svg{fill:currentColor}
+.urbanFeedPoll{display:grid;gap:7px}
+#mapHome .urbanFeedVote{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;overflow:hidden;background:transparent;color:var(--pu-ink);border:1px solid var(--pu-line);border-radius:12px;padding:12px;text-align:left;font-size:14px;font-weight:400}
+#mapHome .urbanFeedVote[aria-pressed=true]{border-color:var(--pu-indigo)}
+.urbanFeedVoteFill{position:absolute;inset:0 auto 0 0;background:#535ccb20;pointer-events:none}
+.urbanFeedVote>span:not(.urbanFeedVoteFill),.urbanFeedVote small{position:relative;z-index:1}
+.urbanFeedComments{margin-top:12px}
+.urbanFeedComment{display:flex;align-items:flex-start;gap:8px;padding:8px 0;border-top:1px solid var(--pu-line)}
+.urbanFeedComment>div{flex:1;min-width:0}.urbanFeedComment b{font-size:12px;font-weight:600}.urbanFeedComment p{margin:4px 0;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.urbanFeedCommentForm{display:flex;align-items:center;gap:8px}
+#mapHome #urbanFeedMore{display:block;margin:16px auto;padding:10px 16px;background:var(--pu-soft);color:var(--pu-indigo);border-radius:999px}
+#mapHome #communityPage #urbanStudentCoupon{display:flex;align-items:center;justify-content:space-between;width:100%;gap:12px;margin:0 0 15px;text-align:left;background:var(--pu-indigo);color:#fff;border:0;border-radius:18px;padding:15px 17px}
+#urbanStudentCoupon b{display:block;font-size:22px;font-weight:750}#urbanStudentCoupon small{display:block;font-size:12px;margin-top:3px}
+#urbanStudentCoupon .urbanCouponGlyph{background:transparent;color:white;transform:none}#urbanPlaceCoupon .urbanCouponGlyph{background:transparent;color:var(--pu-ink);transform:none}
+#urbanStudentCoupon .urbanCouponGlyph svg,#urbanPlaceCoupon .urbanCouponGlyph svg{width:33px;height:33px}
+#mapHome #communityPage #urbanStudentCoupon[hidden],#mapHome #socialProfile #urbanProfilePrivileges[hidden]{display:none!important}
+#mapHome #socialProfile #urbanProfilePrivileges{display:flex;align-items:center;gap:8px;width:100%;border:0;border-bottom:1px solid var(--pu-line);border-radius:0;padding:12px 0;background:transparent;color:var(--pu-indigo);font-size:14px;font-weight:400;text-align:left;margin:6px 0}
+#urbanProfilePrivileges span:nth-child(2){flex:1}
+#urbanPrivilegesPane h2{font-size:19px;font-weight:600;margin:20px 0 10px}
+#urbanPrivilegesPane label{font-size:13px;color:var(--pu-muted)}
+#urbanPrivilegeStatus{font-size:14px;color:var(--pu-indigo)}
+#urbanPrivilegeApply button{margin:12px 0}
+.urbanActivityHistoryRow{padding:12px 0;border-bottom:1px solid var(--pu-line);font-size:14px}
+
+#publicArUI #arActivityActions{margin-top:10px}#publicArUI #arClaimActivity{width:100%;min-height:44px;background:#535CCB;color:white;border:0;border-radius:12px;font-size:14px}#publicArUI #arActivityStatus{font-size:13px;color:#29283D;line-height:1.4;margin-top:8px}#publicArUI #arActivityStatus:empty{display:none}#publicArUI #arActivityStatus button{display:block;margin-top:8px;color:#535CCB;background:#F4F0E7}
+#urbanFeedEditor textarea{box-sizing:border-box;resize:vertical}
+
+/* Compact public post composer and bounded media gallery. */
+#mapHome #urbanFeed .urbanFeedTextBox{background:var(--pu-surface);border:1px solid var(--pu-line);border-radius:16px;overflow:hidden}
+#mapHome #urbanFeed .urbanFeedTextBox textarea{display:block;background:transparent;border:0;border-radius:0;padding:13px 14px;min-height:84px;outline:none;resize:vertical;box-shadow:none}
+#mapHome #urbanFeed .urbanFeedPhotoBar{display:flex;align-items:center;gap:8px;padding:4px 10px 8px;min-height:44px}
+#mapHome #urbanFeed .urbanFeedPhotoPick{position:relative;display:grid;place-items:center;flex:none;width:40px;height:40px;padding:0;color:var(--pu-indigo);border-radius:12px;cursor:pointer}
+#mapHome #urbanFeed #urbanFeedPhoto{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;padding:0;cursor:pointer;z-index:2}
+#mapHome #urbanFeed .urbanFeedPhotoPick:has(input:disabled){opacity:.45}
+#urbanFeedPhotoCount{font-size:12px;color:var(--pu-muted)}
+#mapHome #urbanFeed #urbanFeedPreview{display:flex;width:auto;max-height:none;gap:8px;overflow-x:auto;padding:5px 12px;scrollbar-width:none}
+#urbanFeed .urbanFeedDraftPhoto{position:relative;flex:0 0 72px;width:72px;height:72px}
+#urbanFeed .urbanFeedDraftPhoto img{display:block;width:100%;height:100%;object-fit:cover;border-radius:10px}
+#mapHome #urbanFeed .urbanFeedDraftRemove{position:absolute;right:2px;top:2px;width:24px;height:24px;border-radius:50%;background:#29283dd9;color:white;font-size:19px;line-height:1;padding:0;display:grid;place-items:center}
+#mapHome #urbanFeedPublish{display:block;width:100%;margin:12px 0 0;min-height:42px}
+#urbanFeed .urbanFeedGallery.multiple{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:thin}
+#urbanFeed .urbanFeedGallery.multiple .urbanFeedImage{flex:0 0 86%;width:86%;height:clamp(190px,65vw,340px);object-fit:cover;scroll-snap-align:start}
+#urbanFeed .urbanFeedPoolInfo{align-self:stretch;display:flex;flex-direction:column;justify-content:center;min-height:104px}
+#mapHome #urbanFeed .urbanFeedPoolPlace{display:block;text-align:left;background:transparent;color:var(--pu-ink);font-weight:600;font-size:15px;overflow-wrap:anywhere;padding:4px 0}
+#urbanFeed .urbanFeedPoolMetrics{justify-content:flex-end;margin-top:auto;padding-top:10px;gap:13px}
+#mapHome #urbanFeed .urbanFeedPoolLike{display:inline-flex;align-items:center;gap:4px;color:var(--pu-muted);font-size:12px;font-weight:400;background:transparent;padding:4px 0}
+#mapHome #urbanFeed .urbanFeedPoolLike[data-liked=true]{color:var(--pu-coral)}
+#urbanFeed .urbanFeedPoolLike[data-liked=true] svg{fill:currentColor}
+#mapHome #urbanFeed .urbanFeedPoolLike:disabled{opacity:1}
+

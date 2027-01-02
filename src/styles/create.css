@@ -1,0 +1,46 @@
+/* Creation menu: one universal entry point, no duplicated feed composer. */
+#urbanCreateOverlay{position:fixed;inset:0;z-index:1000;background:#29283d68;display:flex;align-items:flex-end;justify-content:center;overscroll-behavior:contain}
+#urbanCreateOverlay[hidden]{display:none!important}
+#urbanCreateSheet{position:relative;width:min(100%,520px);max-height:calc(100dvh - env(safe-area-inset-top) - 18px);overflow-y:auto;overscroll-behavior:contain;background:#f4f0e7;color:#29283d;border-radius:28px 28px 0 0;padding:9px 18px calc(17px + env(safe-area-inset-bottom));box-shadow:0 -8px 40px #29283d33;animation:urbanCreateSlide .23s cubic-bezier(.2,.8,.2,1) both}
+@keyframes urbanCreateSlide{from{transform:translateY(100%)}to{transform:translateY(0)}}
+.urbanCreateHandle{width:37px;height:4px;background:#c9c4d2;border-radius:9px;margin:0 auto 13px}
+.urbanCreateHeader{display:flex;align-items:center;gap:8px;margin:0 0 9px}
+.urbanCreateHeader h2{flex:1;margin:0;font-size:23px;font-weight:650;letter-spacing:-.4px}
+#urbanCreateSheet button{margin:0;width:auto;padding:0;background:transparent;color:inherit;font-weight:400;border:0;touch-action:manipulation;cursor:pointer}
+#urbanCreateSheet #urbanCreateClose,#urbanCreateSheet #urbanCreateBack{width:38px;height:38px;display:grid;place-items:center;font-size:27px;color:#29283d}
+#urbanCreateMenu{display:flex;flex-direction:column}
+#urbanCreateSheet .urbanCreateAction{display:flex;align-items:center;width:100%;gap:13px;text-align:left;padding:9px 0;min-height:65px;border-radius:0}
+.urbanCreateGlyph{flex:none;width:47px;height:47px;display:grid;place-items:center;border-radius:16px;background:linear-gradient(145deg,#535ccb,#9470db);color:white;box-shadow:0 3px 8px #535ccb22}
+.urbanCreateAction.place .urbanCreateGlyph{background:linear-gradient(145deg,#f47771,#f5a078)}
+.urbanCreateAction.post .urbanCreateGlyph{background:linear-gradient(145deg,#ffdf81,#ffb751);color:#29283d}
+.urbanCreateAction.checkin .urbanCreateGlyph{background:linear-gradient(145deg,#30a99d,#77d5b6)}
+.urbanCreateAction.status .urbanCreateGlyph{background:linear-gradient(145deg,#7771d8,#b68bdd)}
+.urbanCreateText{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.urbanCreateText b,.urbanCreatePlaceRow b{font-size:15px;font-weight:550}
+.urbanCreateText small,.urbanCreatePlaceRow small{font-size:12px;color:#746e80;line-height:1.35}
+.urbanCreateChevron{color:#8e879d;font-size:22px}
+#urbanCreateSheet p{color:#746e80;font-size:13px;line-height:1.45;margin:7px 0 10px}
+#urbanCreateSheet #urbanCreateQuery{display:block;width:100%;font-size:16px;background:#fffdf6;color:#29283d;border:1px solid #dcd7cf;padding:11px 13px;border-radius:15px}
+#urbanCreatePlaceList{display:flex;flex-direction:column;max-height:47dvh;overflow-y:auto;margin-top:8px}
+#urbanCreateSheet .urbanCreatePlaceRow{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 3px;border-bottom:1px solid #ded9d1;border-radius:0}
+.urbanCreatePlaceRow>span:first-child{display:flex;flex-direction:column;gap:3px;min-width:0}
+#urbanCreateStatusList{display:flex;flex-wrap:wrap;gap:8px}
+#urbanCreateSheet .urbanCreateStatusChoice{padding:10px 14px;border:1px solid #d9d4db;border-radius:999px;font-size:14px}
+#urbanCreateSheet .urbanCreateStatusChoice[aria-pressed=true]{background:#535ccb;color:white;border-color:#535ccb}
+#urbanCreateSheet #urbanCreateFeedback{margin:12px 0 0;color:#535ccb;overflow-wrap:anywhere}
+#mapHome #urbanFeedEditor{padding:9px 0 12px}
+#mapHome #urbanFeedEditor .urbanFeedEditorHead{margin-bottom:7px}
+#mapHome #urbanFeedEditor .urbanFeedTextBox textarea{min-height:55px;padding:10px 12px}
+#mapHome #urbanFeedEditor .urbanFeedPhotoBar{min-height:35px;padding:0 8px 4px}
+#mapHome #urbanFeedEditor #urbanFeedPublish{margin-top:8px;min-height:38px}
+#mapHome #urbanFeedEditStatus:empty{display:none}
+#urbanFreePoolHeader{display:none}
+#mapHome #communityPage.urbanFreePool .communityHero,#mapHome #communityPage.urbanFreePool .urbanPlacePanel>*:not(#communityCircleBlock){display:none!important}
+#mapHome #communityPage.urbanFreePool .urbanPlacePanel{padding:calc(env(safe-area-inset-top) + 18px) 16px 16px;margin:0;background:#f4f0e7}
+#mapHome #communityPage.urbanFreePool #communityCircleBlock{display:block;padding:0;margin:0}
+#mapHome #communityPage.urbanFreePool .urbanPoolsHeading,#mapHome #communityPage.urbanFreePool #circleList,#mapHome #communityPage.urbanFreePool #urbanPoolsMore{display:none!important}
+#mapHome #communityPage.urbanFreePool #urbanFreePoolHeader{display:flex;align-items:center;gap:12px;margin:0 0 16px;font-size:20px}
+#mapHome #urbanFreePoolBack{width:38px;height:38px;font-size:30px}
+#mapHome #communityPage #circlePreview.circleFullscreen #circleClose{background:transparent}
+@media(prefers-reduced-motion:reduce){#urbanCreateSheet{animation:none}}
+

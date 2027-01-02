@@ -1,0 +1,7 @@
+/* Notifications are a standalone view, not a tab of the friends list. */
+#mapHome #friendsScreen.notificationsOnly .socialSheetHeader{margin:0 0 12px}
+#mapHome #friendsScreen.notificationsOnly #notificationsEmpty{margin:28px 0 0;text-align:center;font-size:15px;font-weight:400;color:var(--pu-muted);line-height:1.45}
+#mapHome #friendsScreen.notificationsOnly #friendMessage:empty,#mapHome #friendsScreen.notificationsOnly #circleNotificationsStatus:empty{display:none}
+#mapHome #friendsScreen.notificationsOnly #friendRows,#mapHome #friendsScreen.notificationsOnly #circleNotificationsRows{margin:0}
+#mapHome #friendsScreen.notificationsOnly #friendMessage:not(:empty),#mapHome #friendsScreen.notificationsOnly #circleNotificationsStatus:not(:empty){font-size:13px;margin:10px 0}
+

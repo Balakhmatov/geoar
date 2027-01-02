@@ -1,0 +1,317 @@
+/* PullUp! social layer: flat vector effects, original venue art unchanged. */
+
+/* One rounded pin silhouette for all ranks. Small integrated pearl accents. */
+.categoryPinArt .pinRankPearls{display:none}
+#mapHome .worldMarker[data-achievement-tier="1"] .pinRankPearls,#mapHome .worldMarker[data-achievement-tier="2"] .pinRankPearls,#mapHome .worldMarker[data-achievement-tier="3"] .pinRankPearls{display:inline}
+.categoryPinArt .pinRankPearls .rankPearl2,.categoryPinArt .pinRankPearls .rankPearl3{display:none}
+#mapHome .worldMarker[data-achievement-tier="1"] .rankPearlBase{transform:translateX(15px) scaleX(.53)}
+#mapHome .worldMarker[data-achievement-tier="2"] .rankPearlBase{transform:translateX(6px) scaleX(.81)}
+#mapHome .worldMarker[data-achievement-tier="2"] .rankPearl1{transform:translateX(4.1px)}
+#mapHome .worldMarker[data-achievement-tier="2"] .rankPearl2{transform:translateX(4.1px)}
+#mapHome .worldMarker[data-achievement-tier="2"] .rankPearl2,#mapHome .worldMarker[data-achievement-tier="3"] .rankPearl2,#mapHome .worldMarker[data-achievement-tier="3"] .rankPearl3{display:inline}
+#mapHome .pinRankTab{position:absolute;left:2px;top:-5px;height:12px;padding:0 3px;display:flex;align-items:center;gap:2px;background:#ff353d;border:1.5px solid white;border-radius:10px;z-index:3;pointer-events:none}
+#mapHome .pinRankTab i{display:block;width:4px;height:4px;border-radius:50%;background:#fff}
+
+#mapHome .placeSocialFx{position:absolute;inset:0;pointer-events:none;overflow:visible}
+#mapHome .placeSocialFx svg{position:absolute;overflow:visible;pointer-events:none}
+#mapHome .placeFxBack,#mapHome .placeFxFront{position:absolute;inset:0;pointer-events:none;overflow:visible}
+#mapHome .placeFxBack{z-index:0}
+#mapHome .categoryPinArt{position:relative;z-index:1}
+#mapHome .pinPhoto{z-index:1}
+#mapHome .placeFxFront{z-index:3}
+#mapHome .placeFxDisc{position:absolute;left:50%;top:40.8%;width:112%;height:auto;aspect-ratio:1;transform:translate(-50%,-50%);overflow:visible}
+#mapHome .photoPin .placeFxDisc{top:50%;width:110%}
+#mapHome .placeFxSpark{transform-box:fill-box;transform-origin:center;animation:placeFxSpark var(--spark-duration,6.6s) ease-in-out var(--spark-delay,0s) infinite;filter:drop-shadow(0 0 2px #efb43e70)}
+#mapHome .placeFxSpark:nth-child(2n){--spark-duration:7.3s}
+#mapHome .placeFxSpark:nth-child(3n){--spark-duration:6.1s}
+#mapHome .placeFxOrbit{transform-origin:50% 50%;animation:placeFxOrbit 15s linear infinite}
+#mapHome .placeFxRing{stroke-dasharray:84 12 43 12;animation:placeFxOrbit 18s linear infinite;transform-origin:center}
+#mapHome .placeFxHere{position:absolute;right:-20%;top:72%;min-width:20px;line-height:16px;padding:1px 5px;background:#28b779;color:#fff;border:2px solid #fff;border-radius:12px;font-size:10px;font-weight:850;font-variant-numeric:tabular-nums;white-space:nowrap;box-shadow:0 2px 6px #16594230}
+#mapHome .placeFxFriends{position:absolute;left:50%;top:64%;display:flex;justify-content:center;transform:translateX(-50%);gap:0;white-space:nowrap}
+#mapHome .placeFxFriend{width:24px;height:24px;border:2px solid white;border-radius:50%;background:#c9dcf9;color:#2459c4;font-size:10px;font-weight:800;display:grid;place-items:center;overflow:hidden;box-shadow:0 2px 5px #20263230}
+#mapHome .placeFxFriend+.placeFxFriend{margin-left:-5px}
+#mapHome .placeFxFriend img{width:100%;height:100%;object-fit:cover}
+#mapHome .placeFxFriends.hasCount{left:10%;transform:translateX(-50%)}
+#mapHome .placeFxFriends .sampleFriend:nth-child(2){background:#f9ddc9;color:#a4673c}
+#mapHome .placeFxDemo{position:absolute;top:-23px;left:50%;transform:translateX(-50%);white-space:nowrap;border:1px solid #efb450;color:#9b6212;background:#fff9e8;padding:2px 5px;border-radius:7px;font-size:9px;font-weight:800}
+@keyframes placeFxSpark{
+ 0%,32%{opacity:0;transform:scale(.5)}
+ 10%{opacity:1;transform:scale(1.12)}
+ 22%{opacity:.94;transform:scale(.93)}
+ 33%,65%{opacity:0;transform:translate(var(--spark-x1),var(--spark-y1)) scale(.5)}
+ 43%{opacity:1;transform:translate(var(--spark-x1),var(--spark-y1)) scale(1.12)}
+ 55%{opacity:.94;transform:translate(var(--spark-x1),var(--spark-y1)) scale(.93)}
+ 66%,99%{opacity:0;transform:translate(var(--spark-x2),var(--spark-y2)) scale(.5)}
+ 76%{opacity:1;transform:translate(var(--spark-x2),var(--spark-y2)) scale(1.12)}
+ 89%{opacity:.94;transform:translate(var(--spark-x2),var(--spark-y2)) scale(.93)}
+ 100%{opacity:0;transform:scale(.5)}
+}
+@keyframes placeFxOrbit{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#mapHome .placeFxSpark,#mapHome .placeFxOrbit,#mapHome .placeFxRing{animation:none}}
+#mapHome #adminFxPanel{position:absolute;left:10px;right:10px;bottom:calc(120px + env(safe-area-inset-bottom));z-index:8;background:#fffffff5;border:1px solid #e8ebef;box-shadow:0 5px 25px #20263226;border-radius:18px;padding:12px;color:#202632;max-width:500px;margin:auto}
+#mapHome #adminFxPanel .fxTitle{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:800}
+#mapHome #adminFxPanel .fxTitle span{color:#d82f38}
+#mapHome #adminFxPanel select{display:block;width:100%;font:inherit;font-size:14px;color:#202632;border:1px solid #e2e5e9;border-radius:10px;background:#fff;padding:7px 8px;margin:6px 0}
+#mapHome #adminFxPanel .fxButtons{display:flex;gap:5px;flex-wrap:wrap}
+#mapHome #adminFxPanel button{padding:7px 9px;border-radius:9px;background:#f0f3f6;color:#4b5565;font-size:12px}
+#mapHome #adminFxPanel button[aria-pressed=true]{background:#e8f0ff;color:#2459c4;box-shadow:inset 0 0 0 1px #91b5f9}
+#mapHome #adminFxPanel .fxFooter{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;font-size:11px;color:#697383}
+#mapHome #adminFxPanel #adminFxDone{background:#f83d42;color:white}
+#mapHome #communityAchievements{display:flex;align-items:center;gap:9px;border-bottom:1px solid #e8ebef;padding:10px 0 13px;color:#8f6117;font-size:13px;font-weight:750}
+#mapHome #communityAchievements svg{width:26px;height:26px;flex:none}
+
+
+/* Route passport / completed stops */
+#mapHome #routeProgressBox{padding:10px 0 2px}
+#mapHome .routeProgressHead{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:800;color:#202632;margin-bottom:6px}
+#mapHome .routeProgressTrack{height:6px;border-radius:8px;background:#edf0f3;overflow:hidden}
+#mapHome #routeProgressFill{height:100%;width:0;background:#28b779;border-radius:8px;transition:width .35s ease}
+#mapHome #routeNextTitle{font-size:13px;color:#2459c4;font-weight:650;margin:9px 0 5px}
+#mapHome #routeAction{display:block;width:100%;padding:12px 10px;border-radius:12px;background:#f83d42;color:white;font-size:15px;font-weight:800;margin-top:8px}
+#mapHome #routeAction:disabled{opacity:.55}
+#mapHome #routeAction.done{background:#e5f7ed;color:#16804b}
+#routeProgressMsg{font-size:12px;color:#657184;line-height:1.35;margin-top:6px}
+#mapHome .routeNumber.visited,#mapHome .routeStopNo.visited{background:#28b779!important;color:white}
+#mapHome .routeNumber.next{box-shadow:0 0 0 3px #2563eb38,0 2px 6px #20263230;background:#2563eb!important}
+#mapHome .routeStop.next{color:#2459c4;font-weight:800}
+#mapHome .routeCatalogProgress{display:block;font-size:13px;font-weight:750;color:#16804b;margin-top:7px}
+#mapHome #socialToursBlock{margin-top:12px}
+#mapHome .achievementTabs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#mapHome .achievementTabs button{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:44px;background:#fff;border:1px solid #e8e8ed;border-radius:14px;padding:10px 12px;color:#332b45;font-size:13px;font-weight:750;text-align:left}
+#mapHome .achievementTabs button[aria-expanded=true]{background:#f0ecff;border-color:#cfc4ed;color:#514087}
+#mapHome .achievementTabs small{font-size:11px;color:#716b80;font-weight:650;white-space:nowrap}
+#mapHome #socialAchievementPanel{margin-top:14px}
+#mapHome .achievementGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 8px}
+#mapHome .achievementTile{display:flex;flex-direction:column;align-items:center;gap:7px;min-width:0;background:transparent;border:0;padding:4px 2px;color:#382f48;text-align:center}
+#mapHome .achievementTile span.achievementName{font-size:11px;line-height:1.3;font-weight:700;overflow-wrap:anywhere}
+#mapHome .achievementTile small{font-size:10px;color:#706b7a}
+#mapHome .achievementArt{width:58px;height:58px;border:1px solid #dfe1e6;border-radius:18px;background:#eef0f3;color:#969ba6;display:grid;place-items:center;flex:none;position:relative}
+#mapHome .achievementArt svg{width:27px;height:27px}
+#mapHome .achievementArt.hasSticker{background:transparent;border:0;border-radius:0}
+#mapHome .achievementArt.hasSticker img{width:100%;height:100%;object-fit:contain;display:block}
+#mapHome .achievementArt.hasSticker:not(.earned) img{filter:grayscale(.8) brightness(.48);opacity:.85}
+#mapHome .achievementTile .achievementArt.hasSticker{width:clamp(72px,23vw,106px);height:clamp(72px,23vw,106px)}
+#mapHome .objectAchievement .achievementArt.hasSticker{width:66px;height:66px}
+#mapHome .achievementArt.hasSticker.earned{background:transparent;border:0}
+#achievementPopup:not([open]){display:none}
+#achievementPopup{position:fixed;inset:0;margin:auto;width:min(88vw,370px);max-height:88dvh;overflow:visible;padding:22px 18px 17px;border:2px solid #fff4d8;border-radius:28px;background:radial-gradient(ellipse at 50% 34%,#fffdf2,#fff1ce 64%,#ffdfb1);color:#441b1b;text-align:center;box-shadow:0 12px 70px #32132266;z-index:90}
+#achievementPopup::backdrop{background:#211b2aaa;backdrop-filter:blur(4px)}
+#achievementPopup[open]{animation:achievementEnter .4s cubic-bezier(.15,.85,.25,1.25) both}
+#achievementPopup h2{margin:0 0 6px;font-family:Georgia,'Times New Roman',serif;font-weight:900;font-size:clamp(27px,8vw,36px);line-height:1.04;letter-spacing:-.7px;color:#a42e24;text-shadow:0 2px 0 #fff,0 3px 0 #ffc66a}
+#achievementPopup .achievementEyebrow{font-size:11px;letter-spacing:.15em;font-weight:850;text-transform:uppercase;color:#a75c25;margin-bottom:8px}
+#achievementPopupImage{display:block;width:min(66vw,240px);height:min(66vw,240px);object-fit:contain;margin:4px auto;position:relative;z-index:1;filter:drop-shadow(0 6px 6px #7f401f35)}
+#achievementPopupTitle{font-family:Georgia,'Times New Roman',serif;font-size:23px;font-weight:800;line-height:1.15;margin:6px 0;color:#52221e}
+#achievementPopupText{font-size:13px;line-height:1.4;margin:8px 0 15px;color:#77513d}
+#achievementPopupClose{position:relative;z-index:3;display:block;width:100%;min-height:44px;background:linear-gradient(180deg,#ef7541,#d83d31);border:1px solid #b9372a;border-radius:15px;color:#fff;font-size:15px;font-weight:850;text-shadow:0 1px 1px #8f3025;box-shadow:0 3px 0 #ad3026}
+#achievementStars{position:absolute;inset:0;pointer-events:none;overflow:visible;z-index:2}
+.achievementStar{position:absolute;left:50%;top:43%;color:#ffbd27;text-shadow:0 1px 0 #a85b1f,0 0 5px #fff3a8;font-size:var(--star-size);opacity:0;animation:achievementBurst 1.05s var(--star-delay) ease-out both}
+@keyframes achievementEnter{from{opacity:0;transform:scale(.82) translateY(14px)}to{opacity:1;transform:scale(1) translateY(0)}}
+@keyframes achievementBurst{0%{opacity:0;transform:translate(-50%,-50%) scale(.25) rotate(0)}15%{opacity:1}72%{opacity:1}100%{opacity:0;transform:translate(calc(-50% + var(--star-x)),calc(-50% + var(--star-y))) scale(.55) rotate(var(--star-rotate))}}
+@media(prefers-reduced-motion:reduce){#achievementPopup[open]{animation:none}.achievementStar{animation:none}}
+#mapHome .achievementArt .achievementLock{position:absolute;inset:0;display:grid;place-items:center}
+#mapHome .achievementArt .achievementLock svg{width:20px;height:20px;filter:drop-shadow(0 1px 3px #0008);color:white}
+#mapHome .achievementArt.earned{color:#16804b;border-color:#bbdcc8;background:#e6f5eb}
+#mapHome .achievementArt .achievementTick{position:absolute;right:-4px;bottom:-4px;border:2px solid #fff;background:#16804b;color:#fff;border-radius:50%;width:18px;height:18px;display:grid;place-items:center;font-size:11px;font-weight:850}
+#mapHome .objectAchievement{display:flex;align-items:center;gap:10px;margin-bottom:2px}
+#mapHome .objectAchievement .achievementArt{width:46px;height:46px;border-radius:13px}
+#mapHome .objectAchievement .achievementArt svg{width:23px;height:23px}
+#mapHome .objectAchievementCopy{min-width:0;flex:1}
+#mapHome .objectAchievementCopy b{display:block;color:#27372e;font-size:13px;font-weight:800;line-height:1.3}
+#mapHome .objectAchievementCopy small{display:block;color:#657184;font-size:11px;line-height:1.3;margin-top:3px}
+#mapHome .achievementRoutes{margin-top:14px;border-top:1px solid #e8e8ed;padding-top:10px}
+#mapHome .achievementRoutes summary{font-size:13px;color:#504965;font-weight:700;cursor:pointer}
+#mapHome .tourPassportRow{display:flex;align-items:center;gap:12px;width:100%;padding:11px 0;text-align:left;border-bottom:1px solid #e8ebef}
+#mapHome .tourPassportMedal{flex:none;width:44px;height:44px;border-radius:14px;background:#e8f0ff;display:grid;place-items:center;color:#2459c4;font-size:20px;font-weight:850}
+#mapHome .tourPassportMedal.completed{background:#fff1cf;color:#bb8319}
+#mapHome .tourPassportCopy{flex:1;min-width:0}
+#mapHome .tourPassportCopy b{display:block;font-size:14px;color:#202632}
+#mapHome .tourPassportCopy small{display:block;font-size:12px;color:#667085;margin-top:3px}
+#mapHome .tourPassportEmpty{font-size:13px;color:#667085;line-height:1.45}
+@media(prefers-reduced-motion:reduce){#mapHome #routeProgressFill{transition:none}}
+
+
+#mapHome .tourVisitedMark{position:absolute;right:-5px;bottom:-4px;width:19px;height:19px;display:grid;place-items:center;border:2px solid #fff;background:#28b779;color:#fff;border-radius:50%;font-size:12px;font-weight:850;box-shadow:0 2px 6px #16594230;z-index:5;pointer-events:none}
+#mapHome .tourVisitLabel{display:inline-flex;align-items:center;gap:6px;color:#16804b;font-size:13px;font-weight:750;margin:8px 0}
+#mapHome #communityVisitStatus,#mapHome #mapVisitStatus{padding:0;color:#657184;font-size:12px;line-height:1.4}
+#mapHome #communityVisitBlock,#mapHome #mapVisitBlock{display:grid;gap:7px;background:#f4f8f6;border:1px solid #dcebe3;border-radius:14px;padding:12px;margin:10px 0}
+#mapHome .tourVisitHeading{font-size:12px;font-weight:750;color:#52675a}
+#mapHome #communityVisitBlock .tourVisitLabel,#mapHome #mapVisitBlock .tourVisitLabel{margin:0;color:#16804b}
+#mapHome #communityVisitAction,#mapHome #mapVisitAction{width:100%;min-height:44px;background:#16804b;color:#fff;border:0;border-radius:12px;font-size:15px;font-weight:750;padding:10px 14px;cursor:pointer}
+#mapHome #communityVisitAction:disabled,#mapHome #mapVisitAction:disabled{opacity:.55;cursor:default}
+#mapHome #routeManualVisit{color:#2459c4;background:#edf3ff;border-radius:10px;padding:8px 10px;font-size:13px;font-weight:700}
+#mapHome #routeManualVisit{display:block;width:100%;margin-top:5px}
+#mapHome #routeAction.auto{background:#e5f7ed;color:#16804b;opacity:1}
+#mapHome .communityRouteLink.visited .communityRouteDot{background:#28b779!important}
+.tourVisitToast{position:absolute;z-index:10;left:16px;right:16px;top:calc(118px + env(safe-area-inset-top));max-width:380px;margin:auto;background:#fff;border:1px solid #ccebd9;box-shadow:0 6px 25px #20263224;border-radius:16px;padding:13px;color:#16804b;font-weight:800;font-size:14px;pointer-events:none}
+
+
+#mapHome #routeCompact{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#fff;border-radius:15px;box-shadow:0 3px 14px #20263224;border-left:4px solid var(--route-color,#f83d42)}
+#mapHome #routeCompactOpen{flex:1;min-width:0;text-align:left;background:transparent;color:#202632;padding:0}
+#mapHome #routeCompactTitle{display:block;font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mapHome #routeCompactMeta{display:block;font-size:11px;color:#657184;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mapHome #routeCompactHide,#mapHome #routeHide{background:#f0f3f6;color:#576274;border-radius:9px;padding:8px 10px;font-size:12px;font-weight:750}
+#mapHome #routeHide{display:block;width:100%;margin-top:7px}
+
+#routeGuide{margin:4px 0 12px;color:#202632}
+#routeGuideShort{font-size:14px;line-height:1.45;margin:4px 0 8px}
+#routeGuideDetails,#communityGuideDetails{font-size:14px;line-height:1.55}
+#routeGuideDetails summary,#communityGuideDetails summary{color:#d82e3d;font-weight:750;cursor:pointer;padding:6px 0}
+#routeGuideDetails p,#communityGuideDetails p{margin:8px 0}
+#routeGuideTime{color:#657184;font-size:12px}
+#communityVenueInfo{margin:12px 0;color:#202632}#communityVenueInfo h3{font-size:15px;margin:12px 0 6px}#communityVenueInfo p{margin:4px 0;font-size:13px;line-height:1.45}#communityVenueInfo small{display:block;color:#697383;font-size:11px;line-height:1.4;margin:3px 0}#communityVenueInfo a{display:block;color:#2459c4;font-size:12px;margin:5px 0}#communityVenueInfo .venueSpace{border:1px solid #e6e9ed;border-radius:13px;padding:10px;margin:6px 0;background:#fff}#communityVenueInfo .venueSpace b{font-size:14px}
+.routeNumber.food,.routeStopNo.food{background:#e77b13;color:#fff}.routePhotoCredit{font-size:10px;color:#657184;display:block;margin-top:-18px;overflow-wrap:anywhere}
+#routeFoodBox{background:#fff5ee;border:1px solid #f4dfcf;border-radius:14px;padding:10px;margin:9px 0}
+#routeFoodBox small{color:#697383;font-size:11px;line-height:1.35;display:block}
+.routeFoodHead{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;margin-bottom:6px}
+.routeFoodHead label{display:flex;align-items:center;gap:3px;font-size:11px;white-space:nowrap;margin:0}
+.routeFoodHead input{width:16px;height:16px;accent-color:#e73742}
+#mapHome .routeFoodCard{width:100%;display:flex;gap:9px;align-items:center;text-align:left;background:#fff;border-radius:10px;padding:7px;margin:3px 0 6px}
+.routeFoodCard b{display:block;font-size:13px}.routeFoodIcon{width:38px;flex:none}.routeFoodIcon svg{width:100%;display:block}
+
+
+#adminPanel:has(#adminAnalytics:not([hidden])){max-width:1000px;margin:auto;background:#f8f9fb;color:#202632}
+#adminAnalytics{font-size:13px}#adminAnalytics[hidden]{display:none!important}
+#adminAnalytics .analyticsPeriods{display:flex;align-items:center;gap:12px;margin:10px 0}
+#adminAnalytics .analyticsPeriods select{width:auto;flex:1}
+#adminAnalytics .analyticsTabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:10px 0}
+#mapHome #adminAnalytics .analyticsTabs button{padding:9px 3px;background:#e9edf1;color:#384250}
+#mapHome #adminAnalytics .analyticsTabs button[aria-pressed=true]{background:#f83d42;color:white}
+#analyticsStatus{color:#657184;font-size:12px;line-height:1.45;margin:10px 0}
+#analyticsContent h3{margin:18px 0 8px;font-size:16px}
+#analyticsContent p{font-size:12px;color:#657184;line-height:1.45;margin:8px 0}
+#analyticsContent .analyticsKpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:7px}
+#analyticsContent .analyticsKpi{background:white;border:1px solid #e3e7ec;border-radius:13px;padding:10px;min-width:0}
+#analyticsContent .analyticsKpi b{display:block;font-size:23px;line-height:1.2;color:#202632;overflow-wrap:anywhere}
+#analyticsContent .analyticsKpi span{display:block;font-size:11px;color:#657184;line-height:1.4;margin-top:3px}
+#analyticsContent .analyticsTable{overflow-x:auto;background:white;border-radius:12px;border:1px solid #e3e7ec}
+#analyticsContent table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+#analyticsContent th,#analyticsContent td{padding:9px 8px;text-align:right;border-bottom:1px solid #edf0f3;white-space:nowrap}
+#analyticsContent th:first-child,#analyticsContent td:first-child{text-align:left;white-space:normal;min-width:95px}
+#analyticsContent th{font-size:11px;color:#657184;background:#f5f7f9}
+#analyticsContent .analyticsBar{height:8px;border-radius:5px;background:#e9edf1;margin-top:5px;overflow:hidden}
+#analyticsContent .analyticsBar i{height:100%;display:block;background:#f83d42;border-radius:5px}
+#analyticsContent .analyticsRow{background:white;border:1px solid #e3e7ec;padding:9px 11px;border-radius:10px;margin-bottom:5px}
+#analyticsContent .analyticsRow div:first-child{display:flex;justify-content:space-between;gap:6px}
+#analyticsContent .analyticsChart{background:white;border:1px solid #e3e7ec;border-radius:12px;padding:8px}
+#analyticsContent .analyticsChart svg{display:block;width:100%;height:auto}
+#analyticsContent .analyticsCampaign{background:white;padding:10px;border-radius:12px;border:1px solid #e3e7ec}
+#analyticsContent .analyticsCampaign input{margin-bottom:5px}
+.analyticsPrivacy{font-size:12px;color:#657184;margin:8px 0;line-height:1.4}
+.analyticsPrivacy summary{cursor:pointer}.analyticsPrivacy label{display:flex;align-items:center;gap:7px}
+@media print{body.geoarAnalyticsPrint *{visibility:hidden!important}body.geoarAnalyticsPrint #analyticsContent,body.geoarAnalyticsPrint #analyticsContent *{visibility:visible!important}body.geoarAnalyticsPrint #mapHome,body.geoarAnalyticsPrint #adminPanel,body.geoarAnalyticsPrint #adminAnalytics{position:static!important;height:auto!important;max-height:none!important;overflow:visible!important;box-shadow:none!important;padding:0!important;margin:0!important}body.geoarAnalyticsPrint #analyticsContent{position:absolute;inset:0;background:white;color:#111;padding:12px}body.geoarAnalyticsPrint #analyticsContent button{display:none!important}body.geoarAnalyticsPrint .analyticsTable{overflow:visible!important}body.geoarAnalyticsPrint .analyticsKpi,body.geoarAnalyticsPrint tr{break-inside:avoid}body.geoarAnalyticsPrint #analyticsContent th,body.geoarAnalyticsPrint #analyticsContent td{white-space:normal!important}}
+
+#mapHome .pinDisplacement{position:absolute;left:50%;top:100%;height:2px;transform-origin:0 50%;background:#687e96a6;border-radius:3px;pointer-events:none;z-index:0}
+#mapHome .photoPin .pinDisplacement{top:50%}
+
+
+#mapHome #socialProfile .socialNick{font-size:14px;color:#625970;margin-top:3px;overflow-wrap:anywhere}
+#mapHome .profileLink{cursor:pointer;touch-action:manipulation}
+#mapHome .profileLink:focus-visible,#directPanel .profileLink:focus-visible{outline:2px solid #f83d42;outline-offset:3px}
+#mapHome #communityPage #circleAuthor{display:flex;align-items:center;gap:9px;text-align:left;width:max-content;max-width:100%;margin:0;padding:4px 8px 4px 0;background:transparent;color:#202632;box-shadow:none;border:0}
+#circleAuthor[hidden]{display:none!important}
+#circleAuthor .circleAuthorFace,#friendRows .friendProfileFace{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:50%;overflow:hidden;background:#e6d9fc;color:#61449b;font-size:16px;font-weight:800}
+#circleAuthor .circleAuthorFace img,#friendRows .friendProfileFace img,#directTitleFace img{width:100%;height:100%;object-fit:cover}
+#circleAuthor .circleAuthorText{min-width:0;display:flex;flex-direction:column;gap:2px}
+#circleAuthor small{font-size:12px;color:#777;overflow-wrap:anywhere}
+#circleAuthor b{overflow-wrap:anywhere}
+#friendRows .friendProfileLink{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
+#directPanel #directTitleProfile{display:flex;align-items:center;gap:7px;flex:1;min-width:0;background:transparent;padding:0;text-align:left}
+#directTitleFace{display:grid;place-items:center;flex:none;width:36px;height:36px;overflow:hidden;border-radius:50%;background:#ebe7fb;font-weight:800}
+#directTitleFace[hidden]{display:none!important}
+#directPanel #directTitleProfile:disabled{opacity:1;cursor:default}
+#directPanel .dmRow{cursor:pointer}
+#directPanel .dmRow .dmFace{padding:0;margin:0;background:#ebe7fb}
+#directPanel .dmRow .dmDetails{display:block;text-align:left;padding:0;background:transparent}
+#mapHome .circleMetric{display:inline-flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap;line-height:1.2}
+#mapHome .circleMetric svg{width:14px;height:14px;flex:none}
+#mapHome .circleTile .circleCounts{display:flex;align-items:center;gap:7px;color:#625970;font-size:12px}
+#mapHome #communityPage #circlePreview.circleFullscreen{position:fixed;inset:0;z-index:30;box-sizing:border-box;margin:0;padding:calc(env(safe-area-inset-top) + 72px) 16px calc(env(safe-area-inset-bottom) + 22px);border-radius:0;background:#111014;color:#fff;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px;overscroll-behavior:contain}
+#mapHome #communityPage #circlePreview.circleFullscreen .circleCameraWrap{width:min(calc(100vw - 32px),calc(100dvh - 220px),640px);margin:0;flex:none}
+#mapHome #communityPage #circlePreview.circleFullscreen .circleVideo{width:100%;height:auto;max-height:calc(100dvh - 220px);aspect-ratio:1;object-fit:cover;margin:0;background:#211e26}
+#mapHome #communityPage #circlePreview.circleFullscreen #circleAuthor{position:absolute;top:calc(env(safe-area-inset-top) + 14px);left:16px;max-width:calc(100% - 88px);color:white;background:transparent}
+#mapHome #communityPage #circlePreview.circleFullscreen #circleAuthor small{color:#c3becb}
+#mapHome #communityPage #circlePreview.circleFullscreen #circleHint{color:#c3becb;margin:0}
+#mapHome #communityPage #circlePreview.circleFullscreen #circleReactions{color:#fff;font-size:16px;margin:0;gap:22px}
+#mapHome #communityPage #circlePreview.circleFullscreen #circleReactions svg{width:22px;height:22px}
+#mapHome #communityPage #circlePreview.circleFullscreen #circleLike{background:#28252f;color:#fff;padding:10px 16px}
+#mapHome #communityPage #circlePreview.circleFullscreen #circleLike[aria-pressed=true]{background:#f83d42}
+#mapHome #communityPage #circlePreview.circleFullscreen #circleClose{position:absolute;top:calc(env(safe-area-inset-top) + 14px);right:16px;width:44px;height:44px;margin:0;padding:0;display:grid;place-items:center;border-radius:50%;background:#28252f;color:#fff;font-size:28px;line-height:1}
+#mapHome #communityPage #circlePreview.circleFullscreen #circleDelete{background:transparent;color:#d4cdd9;padding:8px 14px}
+#mapHome #communityPage #circlePreview.circleFullscreen .communityButtons{margin:0}
+#mapHome #communityPage.circlePlaying{overflow:hidden}
+#startupRecovery.startupLoading{background:#f4f0e7;color:#29283d}
+#startupRecovery.startupLoading .recoveryCard,#startupRecovery:not(.startupLoading) .launchArtwork{display:none}
+#startupRecovery .launchArtwork{display:flex;flex-direction:column;align-items:center;gap:12px;animation:pullupLaunchIn .35s ease-out both}
+#startupRecovery .launchArtwork img{width:min(190px,52vw);height:min(220px,32dvh);object-fit:contain}
+#startupRecovery .launchArtwork strong{font:850 33px system-ui;color:#29283d;letter-spacing:-1.1px}
+#startupRecovery.startupFade{opacity:0;pointer-events:none;transition:opacity .35s ease-in-out}
+@keyframes pullupLaunchIn{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){#startupRecovery .launchArtwork{animation:none}#startupRecovery.startupFade{transition:none}}
+
+#friendsScreen[hidden],#requestsOpen[hidden],#requestsBadge[hidden],#socialFriends[hidden],#friendToast[hidden],#authPopup[hidden],#authPopup [hidden],#friendsScreen [hidden]{display:none!important}
+#mapHome #requestsOpen{position:relative;flex:none}
+#requestsBadge{position:absolute;top:-5px;right:-5px;min-width:19px;height:19px;box-sizing:border-box;padding:2px 4px;border-radius:20px;background:#f83d42;color:white;font-size:10px;line-height:15px}
+#mapHome #friendsScreen{position:fixed;inset:0;z-index:85;max-width:620px;margin:auto;overflow:auto;background:#fafafa;color:#252633;padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 18px);box-shadow:0 0 0 100vmax #17261c66;overscroll-behavior:contain}
+#mapHome .socialSheetHeader{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+#mapHome .socialSheetHeader h2{margin:0;font-size:23px}
+#mapHome .socialSheetHeader button{flex:none;width:38px;height:38px;background:#ececf1;border-radius:50%;font-size:24px;color:#252633}
+#mapHome .friendsTabs{display:flex;gap:6px;padding:4px;background:#ececf1;border-radius:15px}
+#mapHome .friendsTabs button{flex:1;padding:10px 6px;border-radius:12px;font-size:13px;background:transparent;color:#575663}
+#mapHome .friendsTabs button[aria-pressed=true]{background:white;color:#252633;box-shadow:0 1px 5px #0001}
+#mapHome .friendsTabs span{margin-left:3px;font-size:11px;color:#f83d42}
+#mapHome #friendsPanel{border:0!important;margin-top:8px!important}
+#mapHome #friendsPanel input,#mapHome #authPopup input{width:100%;min-width:0;box-sizing:border-box;font:16px system-ui;background:#f2f3f5;border:1px solid #e1e2e8;border-radius:12px;padding:11px;color:#252633}
+#mapHome #friendsPanel label,#mapHome #authPopup label{display:block;font-size:12px;color:#62636e;margin:10px 0 4px}
+#mapHome #friendsPanel button,#mapHome #authPopupForm button{padding:9px 10px;border-radius:11px;background:#ececf1;color:#252633;font-size:12px;flex:none}
+#mapHome #friendsPanel button.friendAccept,#mapHome #authPopupForm button.primary{background:#f83d42;color:white}
+#mapHome #friendRows .friendProfileLink{min-width:0}
+#mapHome #friendRows .friendProfileFace{width:36px;height:36px}
+#mapHome #circleNotificationsBlock{margin-top:24px;padding-top:12px;border-top:1px solid #e8e8ed}
+#mapHome #circleNotificationsBlock h3{margin:0 0 10px;font-size:15px}
+#mapHome #circleNotificationsRows{font-size:13px;color:#62636e}
+#mapHome #circleNotificationsRows .circleNotice{width:100%;display:flex;align-items:center;text-align:left;gap:10px;padding:12px 0;background:transparent;border-radius:0;border-bottom:1px solid #e8e8ed}
+#mapHome .circleNoticeAvatar{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:50%;overflow:hidden;background:#e6d9fc;color:#61449b;font-weight:800}
+#mapHome .circleNoticeAvatar img{width:100%;height:100%;object-fit:cover}
+#mapHome .circleNoticeText{flex:1;min-width:0;display:grid;gap:3px;overflow-wrap:anywhere}
+#mapHome .circleNoticeText b{font-size:14px}
+#mapHome .circleNoticeText small,#circleNotificationsStatus{font-size:12px;color:#62636e}
+#mapHome .circleNoticePlay{background:#f83d42;color:white;border-radius:50%;width:30px;height:30px;display:grid;place-items:center;flex:none}
+
+#mapHome #friendToast{position:fixed;z-index:86;top:calc(env(safe-area-inset-top) + 110px);left:14px;right:14px;max-width:460px;margin:auto;display:flex;align-items:center;gap:4px;padding:5px;background:#252633;color:white;border-radius:16px;box-shadow:0 5px 25px #0003}
+#mapHome #friendToast button{background:transparent;color:white;padding:10px;font-size:13px}
+#mapHome #friendToastOpen{flex:1;text-align:left}
+#mapHome #authPopup{position:fixed;inset:0;z-index:91;display:grid;place-items:center;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 16px);background:#1d23366b;box-sizing:border-box}
+#mapHome .authPopupCard{width:min(100%,420px);box-sizing:border-box;max-height:100%;overflow:auto;background:white;color:#252633;padding:22px;border-radius:25px;box-shadow:0 16px 70px #0003;overscroll-behavior:contain}
+#mapHome .authPopupLead{font-size:14px;color:#62636e;margin:0 0 12px}
+#mapHome #authPopupForm .adminActions{display:flex;gap:8px;margin-top:12px}
+#mapHome #authPopupForm .adminActions button{flex:1;padding:12px}
+#mapHome #authPopupStatus{font-size:12px;color:#62636e;margin:10px 0}
+#mapHome #authPopupGuest{width:100%;background:#f2f3f5;color:#252633;border-radius:14px;padding:13px;font-size:14px;font-weight:650}
+@media(max-width:430px){#mapHome .mapHeader{padding:9px 9px;gap:5px}#mapHome .headerActions{gap:4px}#mapHome .headerActions .squareBtn{width:36px;height:36px;border-radius:12px}#mapHome .headerActions .profileAvatar{width:38px;height:38px}#mapHome .mapSub{font-size:10px;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#mapHome .mapBrand{font-size:18px}}
+
+#directPanel[hidden],#directOpen[hidden],#directBadge[hidden],#circleReactions[hidden],#socialDirect[hidden],#directComposer[hidden],#directOlder[hidden],#directBack[hidden]{display:none!important}
+#mapHome #directOpen{position:relative;display:grid;place-items:center}
+#directBadge{position:absolute;top:-5px;right:-5px;min-width:19px;height:19px;padding:2px 4px;border-radius:20px;background:#f83d42;color:#fff;font-size:10px;line-height:15px}
+#directPanel{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;max-width:620px;margin:auto;background:#fafafa;color:#252633;padding:calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 12px);box-shadow:0 0 0 100vmax #17261c66;font:15px system-ui}
+#directPanel header{display:flex;align-items:center;gap:9px;padding-bottom:12px;border-bottom:1px solid #e8e8ed}
+#directPanel header strong{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:18px}
+#directPanel button{margin:0;width:auto;border-radius:14px;padding:10px 12px;background:#e9e9ee;color:#252633}
+#directPanel #directSend{background:#f83d42;color:white}
+#directList{flex:1;overflow:auto;min-height:0;padding:12px 0}
+#directList .dmRow{width:100%;display:flex;align-items:center;gap:10px;background:white;border-bottom:1px solid #eee;text-align:left;border-radius:13px;margin:0 0 6px;padding:12px}
+#directList .dmFace{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:50%;background:#ebe7fb;overflow:hidden;font-weight:800}
+#directList .dmFace img{width:100%;height:100%;object-fit:cover}
+#directList .dmDetails{min-width:0;flex:1}
+#directList .dmDetails small{display:block;color:#777;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#directList .dmUnread{background:#f83d42;color:white;border-radius:20px;padding:3px 8px}
+#directList .dmBubble{max-width:83%;width:max-content;margin:6px 0;padding:10px 12px;border-radius:16px;background:#e9e9ef;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.35}
+#directList .dmBubble.mine{background:#ffe0e1;margin-left:auto}
+#directList .dmTime{display:block;color:#73717a;text-align:right;font-size:10px;margin-top:5px}
+#directComposer{display:flex;gap:7px;align-items:end;padding-top:8px}
+#directComposer textarea{flex:1;min-width:0;max-height:100px;border:1px solid #ddd;border-radius:15px;resize:vertical;padding:10px;background:white;color:#252633;font:16px system-ui}
+#directStatus{color:#777;font-size:12px;min-height:16px}
+#socialDirect,#profileDirect{background:#f83d42!important;color:#fff!important}
+#circleReactions{display:flex;align-items:center;justify-content:center;gap:10px;margin:8px 0;color:#625970;font-size:13px}
+#mapHome #circleReactions button{width:auto;margin:0;padding:8px 13px;border-radius:20px;background:#fff;color:#674663}
+#mapHome #circleReactions button[aria-pressed=true]{background:#f83d42;color:white}
+

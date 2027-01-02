@@ -1,0 +1,88 @@
+/* Story viewer: invisible edge gestures, persistent reactions, compact comment sheet. */
+#mapHome #circlePreview.circleFullscreen,#urbanDemoDetail{touch-action:pan-y}
+#mapHome #circlePreview.circleFullscreen .circleVideo{touch-action:pan-y}
+#mapHome #circlePreview.circleFullscreen #circleReactions{position:absolute;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 22px);display:flex;justify-content:flex-end;align-items:center;gap:15px;margin:0}
+#mapHome #circlePreview.circleFullscreen #circleViews{margin-right:auto;opacity:.8}
+#mapHome #circlePreview.circleFullscreen #circleLike,#mapHome #circlePreview.circleFullscreen #circleCommentsOpen{display:flex;align-items:center;justify-content:center;min-width:44px;height:44px;background:transparent;color:#fff;padding:6px;border:0;border-radius:0}
+#mapHome #circlePreview.circleFullscreen #circleLike[aria-pressed=true]{background:transparent;color:#ff8286}
+#mapHome #circlePreview.circleFullscreen #circleReactions svg{width:26px;height:26px}
+#mapHome #circlePreview.circleFullscreen #circleDelete{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 78px)}
+.pullStoryBars{position:absolute;top:calc(env(safe-area-inset-top) + 5px);left:16px;right:16px;display:flex;gap:3px;height:3px;pointer-events:none}
+.pullStoryBars[hidden],.pullCommentsOverlay[hidden],.pullCommentsForm[hidden],#urbanDemoReactions[hidden]{display:none!important}
+.pullStorySegment{flex:1;background:#ffffff42;border-radius:3px}.pullStorySegment.isSeen{background:#ffffffbb}.pullStorySegment.isCurrent{background:#ffcb55}
+#urbanDemoDetail{padding:0;background:linear-gradient(155deg,#535ccb,#29283d);color:white;overflow:hidden}
+#urbanDemoDetail .urbanDemoDetailCard{width:100%;height:100%;max-width:none;display:flex;flex-direction:column;justify-content:center;align-items:center;border-radius:0;background:transparent;box-shadow:none;padding:calc(env(safe-area-inset-top) + 70px) 25px calc(env(safe-area-inset-bottom) + 95px);box-sizing:border-box}
+#urbanDemoDetail .urbanDemoKicker{position:absolute;left:18px;top:calc(env(safe-area-inset-top) + 23px);padding:0;pointer-events:none}
+#urbanDemoDetail #urbanDemoDetailClose{top:calc(env(safe-area-inset-top) + 13px);right:13px;width:44px;height:44px;z-index:3}
+#urbanDemoDetailArt{width:min(calc(100vw - 50px),calc(100dvh - 260px),460px);aspect-ratio:4/3;flex:none}
+#urbanDemoDetail.isPool #urbanDemoDetailArt{aspect-ratio:1;border-radius:50%;border:3px solid #ffcb55;box-shadow:0 0 0 5px #ffffff25}
+#urbanDemoDetailTitle{text-align:center;font-size:21px;font-weight:550;margin:20px 0 8px}
+#urbanDemoDetailText{text-align:center;max-width:460px}
+#urbanDemoDetail #urbanDemoDetailNav{position:absolute;top:calc(env(safe-area-inset-top) + 5px);height:3px;display:flex;gap:3px}
+#urbanDemoReactions{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 22px);right:18px;display:flex;align-items:center;gap:18px}
+#urbanDemoReactions button{display:flex;align-items:center;gap:7px;min-width:44px;height:44px;border:0;background:transparent;color:#fff;font-size:14px;padding:4px}
+#urbanDemoReactions svg{width:27px;height:27px}
+#urbanDemoLike[aria-pressed=true]{color:#ff8286}#urbanDemoLike[aria-pressed=true] svg{fill:currentColor}
+.pullCommentsOverlay{position:fixed;inset:0;z-index:1600;background:#11101480;display:flex;align-items:flex-end;justify-content:center;touch-action:pan-y}
+.pullCommentsSheet{width:min(100%,520px);box-sizing:border-box;display:flex;flex-direction:column;background:#f4f0e7;color:#29283d;border-radius:24px 24px 0 0;padding:14px 16px calc(13px + env(safe-area-inset-bottom));max-height:70dvh;min-height:33dvh}
+.pullCommentsSheet header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.pullCommentsSheet header b{font-size:16px;font-weight:550}
+#mapHome .pullCommentsSheet button,.pullCommentsSheet button{color:#29283d;background:transparent;border:0;margin:0;padding:0;width:auto;font-size:22px;min-width:32px}
+.pullCommentsList{overflow:auto;overscroll-behavior:contain;flex:1;min-height:80px}
+.pullCommentEmpty{color:#857f90;font-size:13px;text-align:center;padding:20px 0}
+.pullCommentRow{display:flex;gap:10px;align-items:flex-start;padding:9px 0}
+.pullCommentAvatar{flex:none;width:34px;height:34px;display:grid;place-items:center;border-radius:50%;overflow:hidden;background:#d7d1ee;color:#535ccb;font-size:14px}
+.pullCommentAvatar img{width:100%;height:100%;object-fit:cover}
+.pullCommentBody{flex:1;min-width:0;text-align:left}.pullCommentBody b{font-size:12px;color:#535ccb;font-weight:550}.pullCommentBody p{margin:4px 0 0;font-size:14px;line-height:1.4;overflow-wrap:anywhere;white-space:pre-wrap}
+.pullCommentsStatus{font-size:12px;color:#535ccb;margin:5px 0;text-align:left}.pullCommentsStatus:empty{display:none}
+.pullCommentsForm{display:flex;align-items:center;gap:10px;margin-top:8px}
+#mapHome .pullCommentsForm input,.pullCommentsForm input{flex:1;min-width:0;width:auto;box-sizing:border-box;border-radius:22px;border:1px solid #d5cfdb;background:#fffdf9;color:#29283d;font-size:16px;padding:10px 12px}
+#mapHome .pullCommentsForm button,.pullCommentsForm button{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:#535ccb;color:#fff}
+.pullCommentsForm svg{width:22px;height:22px}.pullCommentsForm button:disabled{opacity:.5}
+
+/* Interactive story dismissal; lock gestures only outside the comment sheet. */
+#mapHome #communityPage #circlePreview.circleFullscreen:has(#circleCommentsPanel[hidden]),
+#mapHome #communityPage #circlePreview.circleFullscreen:has(#circleCommentsPanel[hidden]) .circleVideo,
+#urbanDemoDetail:has(#urbanDemoCommentsPanel[hidden]){touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#mapHome #communityPage #circlePreview.circleFullscreen:has(#circleCommentsPanel:not([hidden])),
+#urbanDemoDetail:has(#urbanDemoCommentsPanel:not([hidden])){touch-action:pan-y}
+#mapHome #communityPage #circlePreview.circleFullscreen.pullDragMoving,#urbanDemoDetail.pullDragMoving,
+#mapHome #communityPage #circlePreview.circleFullscreen.pullDragSettling,#urbanDemoDetail.pullDragSettling{
+ transform:translate3d(var(--pull-drag-x,0px),var(--pull-drag-y,0px),0) scale(var(--pull-drag-scale,1));opacity:var(--pull-drag-opacity,1);border-radius:24px;overflow:hidden;will-change:transform,opacity;transform-origin:center center}
+#mapHome #communityPage #circlePreview.circleFullscreen.pullDragMoving,#urbanDemoDetail.pullDragMoving{transition:none}
+#mapHome #communityPage #circlePreview.circleFullscreen.pullDragSettling,#urbanDemoDetail.pullDragSettling{transition:transform .19s cubic-bezier(.2,.8,.2,1),opacity .19s ease,border-radius .19s ease}
+@media(prefers-reduced-motion:reduce){#mapHome #communityPage #circlePreview.circleFullscreen.pullDragSettling,#urbanDemoDetail.pullDragSettling{transition:none}}
+
+/* Stationary gesture receiver and independently animated story surface. */
+#circlePreview>.pullGestureSurface{display:contents}
+#mapHome #communityPage #circlePreview.circleFullscreen{padding:0;gap:0;display:block;touch-action:none;overscroll-behavior:none}
+#mapHome #communityPage #circlePreview.circleFullscreen>.pullGestureSurface{position:absolute;inset:0;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px;padding:calc(env(safe-area-inset-top) + 72px) 16px calc(env(safe-area-inset-bottom) + 22px);background:var(--pull-story-bg,linear-gradient(155deg,#535ccb,#29283d));color:#fff}
+#mapHome #communityPage #circlePreview.circleFullscreen[data-circle-theme="1"]{--pull-story-bg:linear-gradient(155deg,#8c466d,#29283d)}
+#mapHome #communityPage #circlePreview.circleFullscreen[data-circle-theme="2"]{--pull-story-bg:linear-gradient(155deg,#876339,#29283d)}
+#mapHome #communityPage #circlePreview.circleFullscreen[data-circle-theme="3"]{--pull-story-bg:linear-gradient(155deg,#535ccb,#70465a 60%,#29283d)}
+#mapHome #communityPage #circlePreview.circleFullscreen[data-circle-theme="4"]{--pull-story-bg:linear-gradient(155deg,#7566a1,#29283d)}
+#mapHome #communityPage #circlePreview.circleFullscreen,#urbanDemoDetail{background:transparent!important;overflow:hidden}
+#urbanDemoDetail{position:fixed;inset:0;z-index:2000;display:block;touch-action:none;overscroll-behavior:none}
+#urbanDemoDetail .urbanDemoDetailCard{position:absolute;inset:0;background:linear-gradient(155deg,#535ccb,#29283d);touch-action:none}
+#mapHome #communityPage #circlePreview.circleFullscreen .circleVideo{touch-action:none}
+#mapHome #communityPage #circlePreview.circleFullscreen:has(#circleCommentsPanel:not([hidden])),#urbanDemoDetail:has(#urbanDemoCommentsPanel:not([hidden])){touch-action:pan-y}
+#urbanDemoDetail .pullCommentsOverlay{z-index:3;touch-action:pan-y}
+#mapHome #communityPage #circlePreview.circleFullscreen.pullGestureActive,#urbanDemoDetail.pullGestureActive{background:transparent!important}
+.pullGestureSurface.pullSurfaceMoving,.pullGestureSurface.pullSurfaceSettling{transform:translate3d(var(--pull-x,0px),var(--pull-y,0px),0) scale(var(--pull-scale,1));opacity:var(--pull-alpha,1);border-radius:24px!important;overflow:hidden;will-change:transform,opacity;transform-origin:center center}
+.pullGestureSurface.pullSurfaceMoving{transition:none!important}
+.pullGestureSurface.pullSurfaceSettling{transition:transform .20s cubic-bezier(.2,.8,.2,1),opacity .20s ease,border-radius .20s ease!important}
+@media(prefers-reduced-motion:reduce){.pullGestureSurface.pullSurfaceSettling{transition:none!important}}
+
+/* Full-screen hit plane: WebKit video never owns the touch sequence. */
+.pullFullHit{display:none;position:absolute;inset:0;z-index:100;touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;background:transparent;pointer-events:auto}
+#circlePreview.circleFullscreen.pullPlayback:has(#circleCommentsPanel[hidden])>.pullFullHit,#urbanDemoDetail:has(#urbanDemoCommentsPanel[hidden])>.pullFullHit{display:block}
+#circlePreview:not(.circleFullscreen)>.pullFullHit,#circlePreview:has(#circleCommentsPanel:not([hidden]))>.pullFullHit,#urbanDemoDetail:has(#urbanDemoCommentsPanel:not([hidden]))>.pullFullHit{display:none!important}
+#circlePreview.circleFullscreen>.pullGestureSurface,#urbanDemoDetail>.pullGestureSurface{z-index:1}
+#circlePreview.circleFullscreen>#circleCommentsPanel,#urbanDemoDetail>#urbanDemoCommentsPanel{z-index:110}
+#circlePreview.circleFullscreen.pullPlayback:has(#circleCommentsPanel[hidden]) #circleVideo{pointer-events:none}
+.pullGestureSurface.pullSurfaceMoving,.pullGestureSurface.pullSurfaceSettling{transform-origin:var(--pull-origin,50% 50%);transform:translate3d(var(--pull-x,0px),var(--pull-y,0px),0) scale(var(--pull-scale,1));opacity:var(--pull-alpha,1)}
+.pullGestureSurface.pullSurfaceMoving .pullGestureMedia,.pullGestureSurface.pullSurfaceSettling .pullGestureMedia{transform:translate3d(0,var(--pull-media-y,0px),0) scale(var(--pull-media-scale,1));transform-origin:var(--pull-origin,50% 50%);will-change:transform}
+.pullGestureSurface.pullSurfaceMoving .pullGestureMedia{transition:none!important}
+.pullGestureSurface.pullSurfaceSettling,.pullGestureSurface.pullSurfaceSettling .pullGestureMedia{transition:transform .22s cubic-bezier(.2,.8,.2,1),opacity .22s ease!important}
+@media(prefers-reduced-motion:reduce){.pullGestureSurface.pullSurfaceSettling,.pullGestureSurface.pullSurfaceSettling .pullGestureMedia{transition:none!important}}
+
